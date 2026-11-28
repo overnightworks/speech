@@ -1,5 +1,5 @@
 claim_id = "222a0b030b584bfe85aae0a88a39be46"
-agent = "Claude 4eb7a7ca-f6a5-4ebf-8b8f-4f83a029d5ee"
+agent = "Claude 7655497a-fac9-4f08-ade7-918f605d9131"
 role = "builder"
 base = "c439b73e48a23137f7ffdd191b76bcac581d4053"
 branch = "claude/issue-775-qwen-floor-100"
