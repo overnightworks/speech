@@ -67,7 +67,10 @@ def _tie_group_to_parent(expected_parent_pid: int) -> None:
 
 
 def _kill_group(_signal_number: int, _frame: FrameType | None) -> None:
-    # The launcher dies by its own group SIGKILL before coverage can write its data, test_the_whole_group_ends_with_the_service_even_before_a_stage_arms_its_own_signal drives it, and it goes when vLLM-Omni's stages end with a server SIGKILLed while they spawn, so the launcher can exec the server again.
+    # The launcher dies by its own group SIGKILL before coverage can write its data.
+    # test_the_whole_group_ends_with_the_service_even_before_a_stage_arms_its_own_signal
+    # drives it. The exception goes when vLLM-Omni's stages end with a server
+    # SIGKILLed while they spawn, so the launcher can exec the server again.
     os.killpg(os.getpgrp(), signal.SIGKILL)  # pragma: no cover
 
 
