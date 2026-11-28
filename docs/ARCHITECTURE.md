@@ -103,6 +103,12 @@ revisions, and the service has no route to a registry or hub.
   model on seeded noise and a CC0 clip before anything is written. The images
   take only the ONNX, its labels and the upstream `LICENSE` from that stage:
   its torch stays there, whatever torch the GPU image's Qwen environment brings.
+- The images are built so a release rewrites only the layers its diff changed
+  (file times are fixed, so unchanged layers keep their digests). Each
+  third-party environment (the service's, Qwen's, NVIDIA's libraries) and each
+  weights set is a layer of its own that changes with its lock or pinned
+  revision; the repository's own distributions land last, in layers a code change
+  alone rewrites, so a code release ships a few megabytes.
 - The service sits on external and internal networks, never a default one; an
   absent network stops the start, so a run has no egress. The root is
   read-only, the user not root, no capability kept.

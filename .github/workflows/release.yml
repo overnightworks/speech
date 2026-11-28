@@ -47,6 +47,7 @@ jobs:
     with:
       version: ${{ inputs.version }}
       push: true
+      reproducible-layers: true
 
   # The release's gpu build and push run on the paid larger runner
   # `speech-gpu-build`; only this job uses it.
@@ -64,6 +65,7 @@ jobs:
       target: gpu
       runner: speech-gpu-build
       push: true
+      reproducible-layers: true
 
   tag:
     name: Tag
