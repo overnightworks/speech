@@ -435,8 +435,9 @@ audio, pre-roll included.
   out, it is the service's default, 400 ms. The duration is fixed for the session (WIRE-58).
   An app holds a speaking agent on this event instead of on `speech_started`, so a short
   "mhm", cough or laugh does not stop it.
-  At the default, measured over 755 trials of short sounds, 30.1 % raise the event
-  although the sound is no speech to hold on (backchannels 27.7 %).
+  At the default, measured by `scripts/probe_sustained_speech.py` over 755 pairs of short
+  sounds, 30.1 % raise the event although the sound is no speech to hold on (backchannels
+  27.7 %).
 - WIRE-173: The count is the item's voiced 32 ms windows since its last pause longer than
   0.15 s, the pre-roll's windows included (WIRE-66). A window is voiced as WIRE-66 hears a
   voice, a faint one included; a pause is a run of consecutive windows that are not voiced.
@@ -449,8 +450,9 @@ audio, pre-roll included.
   (which a duration of 30000 ms never beats), a client commit or a drain cut. An event
   sent stands, whatever the item hears afterwards. The 0.15 s is the service's own value,
   never the session's. At 400 ms and 0.15 s, measured on the service alone, the event comes
-  a median 0.496 s after an AMI onset, with 7.9 % of 127 onsets without it within 1.5 s, and
-  a median 0.416 s after a FLEURS onset, 0.448 s at the 95th percentile; transport and the
+  a median 0.496 s after an onset (the first voiced window of a speaker's turn) in AMI, English
+  meeting recordings, with 7.9 % of 127 onsets without it within 1.5 s, and a median 0.416 s
+  after an onset in FLEURS, German read speech, 0.448 s at the 95th percentile; transport and the
   playback's stop come on top.
 - WIRE-174: `session.updated` echoes the field with the duration the session applies,
   `{"duration_ms": <integer>}`, as asked or the default when the ask leaves it out;
