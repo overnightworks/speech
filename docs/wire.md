@@ -436,8 +436,8 @@ audio, pre-roll included.
   An app holds a speaking agent on this event instead of on `speech_started`, so a short
   "mhm", cough or laugh does not stop it.
   At the default, measured by `scripts/probe_sustained_speech.py` over 755 trials, single
-  short sounds and pairs of them, 30.1 % raise the event although the sound is no speech to hold on (backchannels
-  27.7 %).
+  short sounds and pairs of them, 30.1 % raise the event although the sound is no speech to
+  hold on (backchannels 27.7 %).
 - WIRE-173: The count is the item's voiced 32 ms windows since its last pause longer than
   0.15 s, the pre-roll's windows included (WIRE-66). A window is voiced as WIRE-66 hears a
   voice, a faint one included; a pause is a run of consecutive windows that are not voiced.
