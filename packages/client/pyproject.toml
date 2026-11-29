@@ -14,7 +14,10 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["overnightworks-logline @ git+https://github.com/overnightworks/logline@v1.15.0"]
+dev = ["overnightworks-logline"]
+
+[tool.uv.sources]
+overnightworks-logline = { git = "https://github.com/overnightworks/logline", rev = "v1.15.0", group = "dev" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/speech_client"]
