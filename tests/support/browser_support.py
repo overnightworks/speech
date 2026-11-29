@@ -23,9 +23,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from playwright.async_api import async_playwright
 from pydantic import SecretStr
-from webauth.admission import AdmissionConfig, NoAdmins
 from webauth.config import SessionLifetime, WebAuthConfig
-from webauth.oidc import OidcClientConfig
 from webauth.policies import (
     CsrfPolicy,
     SecurityHeadersPolicy,
@@ -33,10 +31,8 @@ from webauth.policies import (
 )
 from webauth.proxies import TrustedProxies
 from webauth.rate_limit import SingleProcessRateLimitBackend
-from webauth.sign_in_routes import SignInPaths
 from webauth.single_process_stores import SingleProcessStores
 from webauth.web_auth import (
-    SignInPages,
     WebAuth,
     WebAuthSettings,
     WebAuthStores,
@@ -51,10 +47,9 @@ from speech_client.realtime_wire import (
 from speech_client.relay import HOP_FRAME_BYTES, relay
 from speech_client.speak import Spoken, speak
 from speech_client.wire import Language, ResponseFormat, VoiceId
-from speech_service.config import app_group
 from speech_service.pcm import BYTES_PER_SAMPLE, wav_header
 from tests.support.fakes_support import SPEAK_SAMPLE_RATE, sine_pcm
-from tests.support.identity_support import ISSUER, valid_pair
+from tests.support.identity_support import valid_pair
 from tests.support.page_coverage_support import PageCoverage
 
 if TYPE_CHECKING:
@@ -188,33 +183,18 @@ def _web_auth_config() -> WebAuthConfig:
 
 
 class _NoAudit:
-    """An audit sink that keeps nothing: the stand-in app's sign-in is never driven."""
+    """An audit sink that keeps nothing: the stand-in app opens no sessions."""
 
     def account_event(self, event: AccountEvent) -> None:
         """Drop `event`."""
 
 
 def _stand_in_auth() -> WebAuth:
-    """The stand-in app's webauth host, over an issuer no test ever calls."""
+    """The stand-in app's webauth host, without a relying party."""
     stores = SingleProcessStores(audit=_NoAudit())
-    client = OidcClientConfig(
-        issuer=ISSUER,
-        authorization_endpoint=f"{ISSUER}/auth",
-        token_endpoint=f"{ISSUER}/token",
-        jwks_url=f"{ISSUER}/certs",
-        end_session_endpoint=f"{ISSUER}/logout",
-        client_id="stand-in",
-        client_secret=SecretStr("stand-in app client secret"),
-        redirect_uri=f"http://{LOOPBACK}/auth/callback",
-        post_logout_redirect_uri=f"http://{LOOPBACK}/",
-        leeway_seconds=0,
-    )
     return WebAuth.build(
         WebAuthSettings(
             config=_web_auth_config(),
-            client=client,
-            sign_in_paths=SignInPaths(start="/login/oidc", callback="/auth/callback"),
-            keeps_id_token=False,
             max_sessions=None,
             security_headers=SecurityHeadersPolicy(
                 content_security_policy=default_content_security_policy(),
@@ -222,20 +202,9 @@ def _stand_in_auth() -> WebAuth:
             ),
             csrf_origin=CsrfPolicy(),
         ),
+        oidc=None,
         stores=WebAuthStores(
             sign_in=stores.transaction, sessions=lambda: nullcontext(stores.sessions)
-        ),
-        groups=AdmissionConfig(
-            bound_issuer=ISSUER,
-            login_group=app_group("stand-in"),
-            admin_group=NoAdmins.IN_THIS_APP,
-        ),
-        pages=SignInPages(
-            refused=lambda _request, _refusal: Response(
-                status_code=HTTPStatus.FORBIDDEN
-            ),
-            logout_page_text=None,
-            ui_language=lambda _request: None,
         ),
         front=TrustedProxies(),
     )

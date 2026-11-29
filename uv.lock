@@ -804,7 +804,7 @@ requires-dist = [
     { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?rev=v1.15.0" },
     { name = "overnightworks-speech-client", editable = "packages/client" },
     { name = "overnightworks-speech-provider-contract", editable = "providers/provider-contract" },
-    { name = "overnightworks-webauth", git = "https://github.com/overnightworks/webauth?rev=v0.46.0" },
+    { name = "overnightworks-webauth", git = "https://github.com/overnightworks/webauth?rev=v0.47.0" },
     { name = "piper-tts", extras = ["alignment"], specifier = "==1.8.0" },
     { name = "pydantic-settings", specifier = "==2.16.3" },
     { name = "python-multipart", specifier = "==0.0.34" },
@@ -828,13 +828,12 @@ dev = [
 
 [[package]]
 name = "overnightworks-webauth"
-version = "0.46.0"
-source = { git = "https://github.com/overnightworks/webauth?rev=v0.46.0#b70f583c27a7f01b1f471d9dd84dd19d6992ab1d" }
+version = "0.47.0"
+source = { git = "https://github.com/overnightworks/webauth?rev=v0.47.0#40201d8cc9ee972a7e0647678e4273d9e60ecdfb" }
 dependencies = [
     { name = "anyio" },
     { name = "cryptography" },
     { name = "fastapi" },
-    { name = "opentelemetry-api" },
     { name = "overnightworks-logline" },
     { name = "pydantic" },
     { name = "pyjwt", extra = ["crypto"] },
