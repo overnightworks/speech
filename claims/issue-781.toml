@@ -1,0 +1,7 @@
+claim_id = "63a3878dc671417d88a6aeb48fbc7204"
+agent = "Claude d70e050a-e913-4865-b2c5-decc8fbfe50d"
+role = "builder"
+base = "2aa2987aa97ae5b17989421e69484ac98a170bac"
+branch = "claude/issue-781-speech-client-names-logline-s-git-url-in"
+scope = ["packages/client/pyproject.toml", "uv.lock"]
+opened_commit = "10ba8e29b2e196bfa4f2c8b7744f1bf6d63834d0"
