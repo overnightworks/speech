@@ -1,8 +1,0 @@
-claim_id = "8b3c6c5636e34c4b99e93a1b3478dba9"
-agent = "Claude d70e050a-e913-4865-b2c5-decc8fbfe50d"
-role = "builder"
-base = "9a973ca2ea728656cc30d29d6fb9f38f0e134014"
-branch = "claude/issue-763-speech-is-released-with-the-moment-for-s"
-scope = ["packages/browser/package.json", "packages/client/pyproject.toml", "providers/provider-contract/pyproject.toml", "providers/qwen/uv.lock", "pyproject.toml", "uv.lock"]
-opened_commit = "6e93d5a98ac7ad0b429ca60b77117df731658794"
-whole_reason = "One version bump touches every manifest and both locks together, and a partial bump fails the release check."
