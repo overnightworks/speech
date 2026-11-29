@@ -1,7 +1,0 @@
-claim_id = "ec904c28416646709b370623bc189ea1"
-agent = "Claude d70e050a-e913-4865-b2c5-decc8fbfe50d"
-role = "builder"
-base = "6bab1ce202a319be12dedd699f6cdaedb39967be"
-branch = "claude/issue-783-the-live-announcement-match-has-no-fall"
-scope = [".github/workflows/ci.yml", "src/speech_service/live_session.py"]
-opened_commit = "ecfd9fa5488ca1aca06194f4b5ae1fd04a6479fe"
