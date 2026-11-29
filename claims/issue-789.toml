@@ -1,0 +1,7 @@
+claim_id = "15094c6dbf284b5faadaf7554edd8b6a"
+agent = "Claude d70e050a-e913-4865-b2c5-decc8fbfe50d"
+role = "builder"
+base = "4773cc973a3e1603ba2eee95e2945118ee78a47c"
+branch = "claude/issue-789-the-browser-flows-job-runs-every-module"
+scope = [".github/workflows/ci.yml"]
+opened_commit = "4a125c17ec6e1f47e6d7c5f03683841061532d57"
