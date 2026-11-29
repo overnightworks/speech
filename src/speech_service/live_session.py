@@ -12,7 +12,7 @@ import base64
 import logging
 from collections import deque
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Final, get_args
+from typing import TYPE_CHECKING, Final, assert_never, get_args
 
 from logline import StepTimer, current_traceparent, unit_trace
 from starlette.status import WS_1000_NORMAL_CLOSURE
@@ -417,6 +417,8 @@ class LiveSession:
                 return SpeechSustainedFrom(
                     item_id=item_id, from_ms=event.from_ms, audio_end_ms=event.audio_ms
                 )
+            case unreachable:
+                assert_never(unreachable)
 
     def _open_item_id(self) -> str:
         if self._open_item is None:
