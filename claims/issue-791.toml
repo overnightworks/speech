@@ -1,0 +1,7 @@
+claim_id = "d78ce1641a724246bd94449e72d0ea83"
+agent = "Claude d70e050a-e913-4865-b2c5-decc8fbfe50d"
+role = "builder"
+base = "dca3359059a2bc9c012cb52fdcdff07a98e0401a"
+branch = "claude/issue-791-the-browser-flow-layer-holds-a-coverage"
+scope = ["AGENTS.md", "packages/browser/scripts/page-coverage-report.js"]
+opened_commit = "805c9c2e89db88b72277e5a2e62dcc53f3be7c19"
