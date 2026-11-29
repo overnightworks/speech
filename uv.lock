@@ -739,7 +739,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?rev=v1.15.0" },
+    { name = "overnightworks-logline", specifier = ">=1.15,<2" },
     { name = "pydantic", specifier = ">=2.13,<3" },
     { name = "websockets", specifier = ">=17.4,<18" },
 ]
