@@ -60,12 +60,12 @@ const lcov = existsSync(lcovPath) ? await readFile(lcovPath, "utf8") : "";
 const records = lcov
   .split("end_of_record")
   .map((record) => record.split("\n").filter(Boolean))
-  .filter((lines) => lines.length > 0);
-const reported = new Set(records.map((lines) => lines.find((line) => line.startsWith("SF:")).slice("SF:".length)));
+  .filter((lines) => lines.length > 0)
+  .map((lines) => ({ file: lines.find((line) => line.startsWith("SF:")).slice("SF:".length), lines }));
+const reported = new Set(records.map(({ file }) => file));
 // A line is missed with 0 hits; a branch with 0 hits or "-" (its block never ran).
 const MISSED_BRANCH_HITS = new Set(["0", "-"]);
-const shortOfFull = records.flatMap((lines) => {
-  const file = lines.find((line) => line.startsWith("SF:")).slice("SF:".length);
+const shortOfFull = records.flatMap(({ file, lines }) => {
   const fields = (prefix) => lines.filter((line) => line.startsWith(prefix)).map((line) => line.slice(prefix.length).split(","));
   const missedLines = fields("DA:").filter(([, hits]) => hits === "0").map(([line]) => `line ${line}`);
   const missedBranches = fields("BRDA:")
