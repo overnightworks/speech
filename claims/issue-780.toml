@@ -1,7 +1,0 @@
-claim_id = "c5d6dd6674cc425caeec13cacf96ae09"
-agent = "Claude d70e050a-e913-4865-b2c5-decc8fbfe50d"
-role = "builder"
-base = "9a973ca2ea728656cc30d29d6fb9f38f0e134014"
-branch = "claude/issue-780-take-webauth-0-47-0"
-scope = ["pyproject.toml", "tests/support/browser_support.py", "uv.lock"]
-opened_commit = "132377a8e62b3afdc37a77fb9af45cea3a54a01d"
