@@ -27,6 +27,7 @@ from tests.support.browser_player_support import (
     CUT_LATE,
     EDGE_SECONDS,
     JUNK,
+    LEAD_SECONDS,
     LONG,
     OTHER,
     SHORT,
@@ -59,8 +60,6 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.browser
 
-# The seconds the streamed sound's first chunk holds before the rest arrives.
-LEAD_SECONDS = 1.0
 # A distance from a position that is under any edge: a few render quanta.
 WITHIN_AN_EDGE = 0.005
 # How long the stepped page is late between the fade's end and the suspend.

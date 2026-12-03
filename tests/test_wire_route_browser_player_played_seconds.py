@@ -19,6 +19,7 @@ from tests.support.browser_player_support import (
     EDGE_SECONDS,
     FIRST_SAMPLE_SILENT_FRAMES,
     HEARD,
+    LEAD_SECONDS,
     LONG,
     SHORT,
     SOUND_SECONDS,
@@ -42,8 +43,7 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.browser
 
-# The late-chunk sound's first chunk; how far its read must grow after the next.
-LEAD_SECONDS = 1.0
+# How far its read must grow after the next chunk.
 GROWTH_SECONDS = 0.3
 # How far past a stop's edge the clock reads when the cut comes.
 PAST_THE_EDGE_SECONDS = 0.5

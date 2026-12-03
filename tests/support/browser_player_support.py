@@ -79,6 +79,8 @@ SILENT_PEAK = 0.05 * TONE_PEAK
 FULL_PEAK = 0.95 * TONE_PEAK
 # The longest an edge of the volume may take; the largest step between its quanta.
 EDGE_SECONDS = 0.2
+# The seconds a streamed sound's first chunk holds before the rest arrives.
+LEAD_SECONDS = 1.0
 CLICK_STEP = TONE_PEAK / 2
 # Fewest quanta between full volume and silence that a ramp, not a cut, shows.
 EDGE_QUANTA = 2
