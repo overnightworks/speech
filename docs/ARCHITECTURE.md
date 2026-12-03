@@ -13,7 +13,7 @@ that speak or have audio heard for a person. It stores nothing.
 ```mermaid
 flowchart LR
     app["App (both tokens)"] -->|speak, hear a recording, live hearing| listener[TCP listener]
-    edge["Edge, app network"] -->|health| listener
+    monitor["Uptime monitor"] -->|health| listener
     listener --> service[speech_service]
     service -->|starts it; HTTP over a Unix socket| providers["providers/*"]
     service -->|key set, https| issuer[Identity issuer]
@@ -52,7 +52,7 @@ flowchart TB
   shared source is `providers/provider-contract`. Qwen's launcher is the
   service's direct child and runs vLLM-Omni's server as its own child; both stay
   in the launcher's process group.
-- `Dockerfile`, `compose.yaml`, `deploy/`: the images, see Deployment View.
+- `Dockerfile`: the images, see Deployment View.
 
 ## Runtime View
 
@@ -82,13 +82,16 @@ sounds never wait for a decode nor a decode for sounds.
 ## Deployment View
 
 The release builds, attests and pushes two images to GHCR, the gpu one first.
-hal builds its own small image from the dated tag, so the tag fixes the code,
-locked dependencies, voices, hearing model, catalogue and caller table. Nothing
-is fetched at start: shipped commands fetch voices and models at pinned
-revisions, and the service has no route to a registry or hub.
+The platform (`apps/speech`) is the one deploy path: it runs the small image
+from the dated tag, so the tag fixes the code, locked dependencies, voices,
+hearing model and catalogue. The caller table is no part of an image: the
+platform's ConfigMap `speech` is the one live table, mounted at
+`SPEECH_CONFIG_FILE`, and a start without it fails. Nothing is fetched at
+start: shipped commands fetch voices and models at pinned revisions, and the
+service has no code that reaches a registry or hub.
 
 - The small image has the Piper voices and hears with `small` on the CPU. Its
-  healthcheck requires Piper and hearing ready; Qwen offered on it is refused
+  readiness probe requires Piper and hearing ready; Qwen offered on it is refused
   `unavailable` and `/health` reports it not ready.
 - The gpu image offers every catalogue voice, bakes Qwen's weights and
   large-v3, and loads both at start. Qwen's environment is uv-managed CPython
@@ -108,9 +111,9 @@ revisions, and the service has no route to a registry or hub.
   weights set is a layer of its own that changes with its lock or pinned
   revision; the repository's own distributions land last, in layers a code change
   alone rewrites.
-- The service sits on external and internal networks, never a default one; an
-  absent network stops the start, so a run has no egress. The root is
-  read-only, the user not root, no capability kept.
+- The platform's NetworkPolicy admits ingress only, from the namespaces of the
+  apps that call the service and of Gatus, on the service's port; it restricts
+  no egress. The root is read-only, the user not root, no capability kept.
 - One instance serves one address and one device; the platform starts one per card.
 - On SIGTERM or SIGINT the service reports not ready, refuses new work and
   drains, bounded as [wire.md](wire.md#hearing-live) (WIRE-147) states. Each of
@@ -126,7 +129,8 @@ revisions, and the service has no route to a registry or hub.
   config, and can only slow another, bounded by the busy wait and input limit (WIRE-160).
 - Every capability passes the caller check. Only `GET /health` and the refusals
   that carry no capability (404 `not_found`, 400 `unsupported_version`) answer
-  before it. `/health` is reachable only inside edge's app network: the code
+  before it. `/health` is reachable only from the namespaces the platform's
+  NetworkPolicy admits (the apps that call the service and Gatus): the code
   binds `127.0.0.1` and the deployment sets `SPEECH_HOST`.
 - Webauth verifies both tokens against the issuer's key set. The workload token
   carries the realm role of a registered app's client; the person's token names
@@ -196,7 +200,7 @@ torch-bound conversion and parity check are reached by no other layer.
 - **The operator owns the card.** The service arbitrates nothing; `SPEECH_VOICES`
   is his switch, and a loaded GPU voice keeps the card until the process ends.
 - **The service never downloads**, so the dated tag fixes what runs and the
-  container needs no egress.
+  container needs no egress beyond the issuer's key set.
 - **A replica holds connections only**: a live session stays on the process that
   serves its socket and is drained on a stop, so replicas need no sticky routing.
   speech holds no truth and no state shared across pods: speaking and hearing
@@ -240,8 +244,6 @@ torch-bound conversion and parity check are reached by no other layer.
 
 ## Risks and Technical Debt
 
-- The platform moves to k3s and Flux, which replace Compose and hal. Until then
-  `compose.yaml` runs the service, naming no GPU voice and reserving no card.
 - A long Qwen synthesis can outlast `SPEECH_BUSY_WAIT_SECONDS`, so a second request
   may answer `busy` meanwhile. Without the start setting the first request also
   waits about five minutes for the server to load.

@@ -1,8 +1,8 @@
 """The image proof's GPU voice cells: the image does not carry the GPU voice.
 
 Every registered app may name a GPU voice. By default the image does not offer
-it; `tests/fixtures/image/compose.gpu-voice.yaml` offers it as hal's override
-will, and the service then finds the voice not installed.
+it; `tests/fixtures/image/compose.gpu-voice.yaml` offers it as the gpu image
+does, and the service then finds the voice not installed.
 """
 
 # ruff: noqa: T201 - the proof prints its cell lines as the command line output
@@ -89,7 +89,7 @@ def cell_gpu_voice_offered(session: Session, wav: bytes) -> None:
     started = container_start(stack)
     require_refused_unavailable(offered, voice)
     print(
-        f"cell 23: held; {offered.baked.app} naming {voice} refused as"
+        f"cell 23: held; {offered.speaker.app} naming {voice} refused as"
         f" {RefusalCode.UNAVAILABLE} param={VOICE_PARAM}, the voice is not installed"
     )
     require_gpu_voice_down(health_of(offered), voice)
@@ -101,7 +101,8 @@ def cell_gpu_voice_offered(session: Session, wav: bytes) -> None:
     )
     print(
         f"cell 23: held; then {voice} not ready, speaking and hearing ready,"
-        f" {offered.baked.voice} speaks and {offered.baked.app}'s recording is heard"
+        f" {offered.speaker.voice} speaks"
+        f" and {offered.speaker.app}'s recording is heard"
     )
     require_container_unrestarted(started, container_start(stack))
     session.collect_log()

@@ -1,0 +1,15 @@
+# The caller table the image proof mounts. The issuer and the key-set host exist
+# only inside the proof's networks; the key-set server answers for the host.
+[identity]
+issuer = "https://issuer.proof.test/realms/proof"
+jwks_url = "https://keys.proof.test/realms/proof/protocol/openid-connect/certs"
+audience = "speech-service"
+workload_role = "speech-workload"
+group_claim = "groups"
+service_group = "/services/speech-service"
+
+[apps.hopin]
+workload_client = "hopin"
+
+[apps.presentator]
+workload_client = "presentator"

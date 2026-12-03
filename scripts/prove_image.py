@@ -1,9 +1,9 @@
-"""Image proof: build the image and run the real compose file on isolated networks.
+"""Image proof: build the image and run it under Compose on isolated networks.
 
-`tests/fixtures/image/compose.proof.yaml` is laid over `compose.yaml`: the
-external networks become internal ones, a test CA takes the secret's place, and
-a key-set server and a caller container join. The tokens carry the issuer,
-audience, group and caller of the baked `deploy/speech.toml`. The proof takes
+`tests/fixtures/image/compose.proof.yaml` holds the service as the proof runs
+it, with a test CA, a key-set server and a caller container per app on internal
+networks, and mounts `tests/fixtures/image/speech.toml` as its caller table. The
+tokens carry the issuer, audience, group and caller of that table. The proof takes
 `probe-run` like `prove_speech.py`, builds the run's image before it, and removes
 everything it made.
 `image_judgement` holds what the proof judges and `image_stack` what it drives.
@@ -36,14 +36,13 @@ from image_judgement import (
     ImageReport,
     SealedState,
     TmpUsage,
-    baked_caller,
-    external_networks,
     first_english_voice,
     heard_words,
     is_speaking_alone,
     live_texts,
     locked_distributions,
     minting_for,
+    proof_caller,
     require_built_within,
     require_fails,
     require_final,
@@ -74,6 +73,8 @@ from image_stack import (
     FIXTURES,
     HEARING_LANGUAGE,
     KEY_SERVER,
+    PROOF_COMPOSE,
+    PROOF_TABLE,
     REPOSITORY,
     SERVICE,
     STOP_TIMEOUT_SECONDS,
@@ -119,15 +120,12 @@ from speech_service.hearing_models import HearingModel
 from wav_audio import pcm_from_wav
 
 THIS_SCRIPT: Final = Path(__file__).resolve()
-COMPOSE_FILE: Final = REPOSITORY / "compose.yaml"
-BAKED_CONFIG: Final = REPOSITORY / "deploy" / "speech.toml"
 SOUND_REFERENCE: Final = REPOSITORY / "scripts" / "sound_reference" / "laughter.wav"
-PROOF_OVERRIDE: Final = FIXTURES / "compose.proof.yaml"
 LOOPBACK_OVERRIDE: Final = FIXTURES / "compose.loopback.yaml"
 NO_MODEL_OVERRIDE: Final = FIXTURES / "compose.no-model.yaml"
 MISSING_MODEL_OVERRIDE: Final = FIXTURES / "compose.missing-model.yaml"
 
-# hal builds with a cap of 1800 s; a build past half of it is a finding.
+# A build as long as the CI job `Speech: image` may run (15 minutes) is a finding.
 BUILD_LIMIT_SECONDS: Final = 900
 PROJECT_ENV: Final = "SPEECH_PROOF_PROJECT"
 PUBLIC_ADDRESSES: Final = (
@@ -181,9 +179,9 @@ def _locked_set() -> set[str]:
     return locked_distributions(export, _project_name)
 
 
-def cell_contents(plain: Compose) -> None:
+def cell_contents(compose: Compose) -> None:
     """Cell 2: the image holds the locked set, the pinned voices and hearing model."""
-    environment = service_config(plain)["environment"]
+    environment = service_config(compose)["environment"]
     voice_hashes = {
         Path(file.path).name: file.sha256
         for voice in CATALOGUE.values()
@@ -193,7 +191,7 @@ def cell_contents(plain: Compose) -> None:
     script = (FIXTURES / "inspect_image.py").read_text()
     output = docker(
         "run", "--rm", "--interactive", "--network", "none", "--entrypoint", "python",
-        plain.project, "-", environment[setting_variable("voice_cache")],
+        compose.project, "-", environment[setting_variable("voice_cache")],
         environment[setting_variable("huggingface_cache")],
         environment[HEARING_MODEL_SETTING],
         *FORBIDDEN_EXECUTABLES,
@@ -205,27 +203,6 @@ def cell_contents(plain: Compose) -> None:
         f"cell 2: held; user={report.user} distributions={len(report.distributions)}"
         " no_nvidia=yes hearing_model=pinned_revision"
     )
-
-
-def require_networks_absent(names: list[str]) -> None:
-    """A network of that name belongs to someone else, and a start would join it."""
-    existing = docker("network", "ls", "--format", "{{.Name}}").split()
-    present = sorted(set(names) & set(existing))
-    if present:
-        message = f"the host already has {present}; the proof will not touch them"
-        raise SystemExit(message)
-
-
-def cell_absent_networks(plain: Compose, names: list[str]) -> None:
-    """Cell 4: without its external networks the start fails loud and nothing runs."""
-    started = plain.run("up", "--detach", "--no-build", check=False)
-    refused = started.returncode != 0 and any(n in started.stderr for n in names)
-    if not refused or plain.run("ps", "--all", "--quiet").stdout.strip():
-        message = (
-            f"compose up did not refuse the absent networks: {started.stderr[-300:]}"
-        )
-        raise SystemExit(message)
-    print("cell 4: held; compose up refused the absent networks")
 
 
 def cell_start(session: Session) -> float:
@@ -276,18 +253,18 @@ def cell_speak(session: Session) -> bytes:
 def cell_refusals(session: Session) -> None:
     """Cell 6: no token and a token outside the group are refused."""
     outside = replace(
-        minting_for(session.config, session.baked, session.signing),
+        minting_for(session.config, session.speaker, session.signing),
         service_group=f"{session.config.identity.service_group}-outside",
     )
     pair = session.pair(outside)
     cases = [
-        ("no token", {}, session.baked.voice, RefusalCode.UNAUTHORIZED),
+        ("no token", {}, session.speaker.voice, RefusalCode.UNAUTHORIZED),
         (
             "a token outside the group",
             speech_request_headers(
                 workload_token=pair.workload, person_token=pair.person
             ),
-            session.baked.voice,
+            session.speaker.voice,
             RefusalCode.FORBIDDEN,
         ),
     ]
@@ -302,7 +279,7 @@ def cell_key_server_stopped(session: Session) -> None:
     compose = session.compose
     compose.run("stop", "--timeout", str(STOP_TIMEOUT_SECONDS), KEY_SERVER)
     compose.up(SERVICE, recreate=True)
-    reply = session.speak(session.admitted_headers(), session.baked.voice)
+    reply = session.speak(session.admitted_headers(), session.speaker.voice)
     require_refusal(reply, RefusalCode.UNAVAILABLE)
     require_health_ready_without_key_server(session.health())
     session.collect_log()
@@ -333,8 +310,8 @@ def reached(session: Session, addresses: list[str]) -> dict[str, bool]:
 
 
 def key_server_address(session: Session) -> str:
-    """The host and port the baked caller's key set is served from."""
-    return f"{session.baked.key_set_host}:{session.baked.key_set_port}"
+    """The host and port the speaker's key set is served from."""
+    return f"{session.speaker.key_set_host}:{session.speaker.key_set_port}"
 
 
 def cell_no_egress(session: Session) -> None:
@@ -349,12 +326,12 @@ def cell_no_egress(session: Session) -> None:
     )
 
 
-def cell_hearing_ready(session: Session, plain: Compose, seconds: float) -> None:
+def cell_hearing_ready(session: Session, seconds: float) -> None:
     """Cell 13: hearing is ready, the healthcheck passes, and it did so in time.
 
     `seconds` is cell 3's measure of the first start.
     """
-    service = service_config(plain)
+    service = service_config(session.compose)
     model = service["environment"][HEARING_MODEL_SETTING]
     passes = healthcheck_passes(session.compose, service["healthcheck"])
     require_hearing_ready(session.health(), model, healthcheck_passes=passes)
@@ -367,7 +344,7 @@ def cell_hearing_ready(session: Session, plain: Compose, seconds: float) -> None
 
 
 def cell_recording(session: Session, wav: bytes) -> None:
-    """Cell 14: every baked app gets text from one recording."""
+    """Cell 14: every app of the table gets text from one recording."""
     for app in sorted(session.config.apps):
         caller = session.as_app(app)
         reply = caller.hear(caller.admitted_headers(), wav, HEARING_LANGUAGE)
@@ -383,7 +360,7 @@ def cell_hearing_refusals(session: Session, wav: bytes) -> None:
     """Cell 16: no token, a foreign group and a foreign language are refused."""
     admitted = session.admitted_headers()
     outside = replace(
-        minting_for(session.config, session.baked, session.signing),
+        minting_for(session.config, session.speaker, session.signing),
         service_group=f"{session.config.identity.service_group}-outside",
     )
     pair = session.pair(outside)
@@ -513,14 +490,14 @@ def cell_recording_limit(session: Session, wav: bytes) -> None:
     )
 
 
-def cell_hearing_restart(session: Session, wav: bytes, plain: Compose) -> None:
+def cell_hearing_restart(session: Session, wav: bytes) -> None:
     """Cell 19: a restart with no way to a hub ends with both ready and hearing."""
     compose = session.compose
     peak_before = session.memory_peak_mib()
     session.collect_log()
     compose.run("restart", "--timeout", str(STOP_TIMEOUT_SECONDS), SERVICE)
     compose.up(SERVICE)
-    service = service_config(plain)
+    service = service_config(compose)
     require_hearing_ready(
         session.health(),
         service["environment"][HEARING_MODEL_SETTING],
@@ -603,8 +580,7 @@ def cell_hearing_negatives(session: Session, wav: bytes) -> None:
 
 def require_hearing_model_negatives(session: Session) -> None:
     """A start without the model and an image without it each fail."""
-    plain = session.compose.with_files(session.compose.files[:1])
-    model = service_config(plain)["environment"][HEARING_MODEL_SETTING]
+    model = service_config(session.compose)["environment"][HEARING_MODEL_SETTING]
     without = start_with(session, NO_MODEL_OVERRIDE)
     wait_until_speaking_alone(session)
     passes = healthcheck_passes(without, service_config(without)["healthcheck"])
@@ -694,51 +670,44 @@ def print_teardown(outcome: Teardown, project: str) -> None:
         print("torn_down", project)
 
 
-def hearing_cells(
-    session: Session, plain: Compose, wav: bytes, started_after: float
-) -> None:
+def hearing_cells(session: Session, wav: bytes, started_after: float) -> None:
     """Cells 13 to 19 and 24: hearing in the image, after a start of `started_after`."""
-    model = HearingModel(service_config(plain)["environment"][HEARING_MODEL_SETTING])
-    cell_hearing_ready(session, plain, started_after)
+    environment = service_config(session.compose)["environment"]
+    model = HearingModel(environment[HEARING_MODEL_SETTING])
+    cell_hearing_ready(session, started_after)
     cell_recording(session, wav)
     cell_english_voice(session, model)
     cell_hearing_refusals(session, wav)
     cell_live_turn(session, wav, model)
     cell_live_sounds(session)
     cell_recording_limit(session, wav)
-    cell_hearing_restart(session, wav, plain)
+    cell_hearing_restart(session, wav)
 
 
 def prove() -> None:
     """Run the image proof inside its own temporary directory."""
-    config = load_caller_config(BAKED_CONFIG)
-    baked = baked_caller(config, min(config.apps))
+    config = load_caller_config(PROOF_TABLE)
+    speaker = proof_caller(config, min(config.apps))
     directory = Path(tempfile.mkdtemp(prefix="speech-image-"))
     environment = {
         "PROOF_DIRECTORY": str(directory),
-        "PROOF_KEY_SET_PATH": baked.key_set_path,
-        "PROOF_KEY_SET_HOST": baked.key_set_host,
+        "PROOF_KEY_SET_PATH": speaker.key_set_path,
+        "PROOF_KEY_SET_HOST": speaker.key_set_host,
     }
     project = os.environ[PROJECT_ENV]
-    plain = Compose((COMPOSE_FILE,), {}, project)
-    compose = Compose((COMPOSE_FILE, PROOF_OVERRIDE), environment, project)
+    compose = Compose((PROOF_COMPOSE,), environment, project)
     failed = True
     try:
         try:
-            names = external_networks(
-                json.loads(plain.run("config", "--format", "json").stdout)
-            )
-            require_networks_absent(names)
             with proof_identity(directory) as identity:
                 signing = load_minting(identity.minting_path)
                 issue_certificates(
                     directory,
-                    baked.key_set_host,
+                    speaker.key_set_host,
                     fetch_key_set(identity.jwks_url, identity.ca_path),
                 )
-                session = Session(compose, config, baked, signing, [], [], [])
-                cell_contents(plain)
-                cell_absent_networks(plain, names)
+                session = Session(compose, config, speaker, signing, [], [], [])
+                cell_contents(compose)
                 started_after = cell_start(session)
                 wav = cell_speak(session)
                 cell_refusals(session)
@@ -746,7 +715,7 @@ def prove() -> None:
                 cell_key_server_stopped(session)
                 cell_restart(session)
                 cell_no_egress(session)
-                hearing_cells(session, plain, wav, started_after)
+                hearing_cells(session, wav, started_after)
                 cell_hearing_negatives(session, wav)
                 cell_negatives(session, wav)
                 cell_gpu_voice_offered(session, wav)

@@ -1,4 +1,4 @@
-# The proof's offer of the GPU voice beside the Piper voices, set as hal's override will set it.
+# The proof's offer of the GPU voice beside the Piper voices, as the gpu image offers it.
 services:
   speech:
     environment:
