@@ -1,0 +1,8 @@
+claim_id = "c4f58e1eeed2454588f6b41e2e080c33"
+agent = "Claude 5c6a17cb-e54f-4fb1-9007-3cbba967df5a"
+role = "builder"
+base = "fc31ee1bc8de4b1f2cfac3f198d45c6269c6a019"
+branch = "claude/issue-799-the-player-flow-tests-share-one-lead-tim"
+scope = ["tests/support/browser_player_support.py", "tests/test_wire_route_browser_player_hold.py", "tests/test_wire_route_browser_player_pause_at.py", "tests/test_wire_route_browser_player_played_seconds.py"]
+opened_commit = "fddc5ab536610665f98ff38356f17672f69ac97a"
+whole_reason = "One shared lead time replaces the copy in each of the three modules that declare it; a split would leave two owners of the same value."
