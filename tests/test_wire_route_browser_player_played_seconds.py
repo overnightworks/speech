@@ -43,7 +43,8 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.browser
 
-# How far its read must grow after the next chunk.
+# How far past LEAD_SECONDS the late-chunk sound's read must grow once the
+# next chunk arrives.
 GROWTH_SECONDS = 0.3
 # How far past a stop's edge the clock reads when the cut comes.
 PAST_THE_EDGE_SECONDS = 0.5
