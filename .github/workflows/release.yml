@@ -20,7 +20,7 @@ permissions: {}
 jobs:
   gate:
     name: Gate
-    uses: overnightworks/quality/.github/workflows/release-gate.yml@2cadc6f59916cd585dbfb7e842824c77867fbf83 # v0.30.0
+    uses: overnightworks/quality/.github/workflows/release-gate.yml@8746031f243b168caaab61bff5961bb3349e5b62 # v0.32.0
     permissions:
       actions: read
       checks: read
@@ -38,7 +38,7 @@ jobs:
     needs:
       - gate
       - image-gpu
-    uses: overnightworks/quality/.github/workflows/image.yml@2cadc6f59916cd585dbfb7e842824c77867fbf83 # v0.30.0
+    uses: overnightworks/quality/.github/workflows/image.yml@8746031f243b168caaab61bff5961bb3349e5b62 # v0.32.0
     permissions:
       attestations: write
       contents: read
@@ -54,7 +54,7 @@ jobs:
   image-gpu:
     name: Image (gpu)
     needs: gate
-    uses: overnightworks/quality/.github/workflows/image.yml@2cadc6f59916cd585dbfb7e842824c77867fbf83 # v0.30.0
+    uses: overnightworks/quality/.github/workflows/image.yml@8746031f243b168caaab61bff5961bb3349e5b62 # v0.32.0
     permissions:
       attestations: write
       contents: read
@@ -73,7 +73,7 @@ jobs:
       - gate
       - image
       - image-gpu
-    uses: overnightworks/quality/.github/workflows/release-tag.yml@2cadc6f59916cd585dbfb7e842824c77867fbf83 # v0.30.0
+    uses: overnightworks/quality/.github/workflows/release-tag.yml@8746031f243b168caaab61bff5961bb3349e5b62 # v0.32.0
     permissions:
       contents: write
     with:
