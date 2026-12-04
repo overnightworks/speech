@@ -7,7 +7,6 @@
 !pyproject.toml
 !uv.lock
 !src/**/*.py
-!deploy/speech.toml
 !src/speech_service/catalogue.toml
 !packages/client/pyproject.toml
 !packages/client/src/**/*.py

@@ -52,8 +52,8 @@ DURATION_SECONDS: Final = {"h": 3600, "m": 60, "s": 1}
 
 
 @dataclass(frozen=True)
-class BakedCaller:
-    """What `deploy/speech.toml` says about one caller the proof speaks as."""
+class ProofCaller:
+    """What the proof's caller table says about one caller the proof speaks as."""
 
     app: str
     voice: VoiceId
@@ -105,14 +105,14 @@ class MemoryCounts:
     oom_kills: int
 
 
-def baked_caller(config: CallerConfig, app: str) -> BakedCaller:
+def proof_caller(config: CallerConfig, app: str) -> ProofCaller:
     """`app`, the voice the proof speaks and the key set's address.
 
     Only the key set's address comes from the table; the voice is the first Piper voice.
     """
     key_set = urlsplit(config.identity.jwks_url)
     assert key_set.hostname is not None  # noqa: S101 - the owner validated an https URL
-    return BakedCaller(
+    return ProofCaller(
         app=app,
         voice=PIPER_VOICES[0],
         key_set_host=key_set.hostname,
@@ -127,24 +127,26 @@ def first_gpu_voice() -> VoiceId:
 
 
 def first_english_voice() -> VoiceId:
-    """The first Piper voice of the baked offer that speaks English."""
+    """The first Piper voice of the offer that speaks English."""
     return next(
         voice for voice in PIPER_VOICES if Language.EN in CATALOGUE[voice].languages
     )
 
 
-def minting_for(config: CallerConfig, baked: BakedCaller, signing: Minting) -> Minting:
-    """The proof's signing key, speaking as the baked table's caller and issuer."""
+def minting_for(
+    config: CallerConfig, speaker: ProofCaller, signing: Minting
+) -> Minting:
+    """The proof's signing key, speaking as the table's caller and issuer."""
     identity = config.identity
     return Minting(
         private_key_pem=signing.private_key_pem,
         key_identifier=signing.key_identifier,
         issuer=identity.issuer,
         audience=identity.audience,
-        client_id=config.apps[baked.app].workload_client,
+        client_id=config.apps[speaker.app].workload_client,
         workload_role=identity.workload_role,
         group_claim=identity.group_claim,
-        app_group=str(app_group(baked.app)),
+        app_group=str(app_group(speaker.app)),
         service_group=identity.service_group,
         workload_subject=signing.workload_subject,
         person_subject=signing.person_subject,
@@ -327,17 +329,6 @@ def require_log_clean(
     if faults:
         message = "the service log holds " + ", ".join(faults)
         raise SystemExit(message)
-
-
-def external_networks(
-    compose_config: Mapping[str, Mapping[str, Mapping[str, object]]],
-) -> list[str]:
-    """The names of the networks a rendered compose file takes from outside."""
-    return [
-        str(network["name"])
-        for network in compose_config["networks"].values()
-        if network.get("external")
-    ]
 
 
 def heard_words(text: str, sentence: str) -> list[str]:

@@ -17,8 +17,8 @@ import hearing_figures as figures
 from image_judgement import (
     MemoryCounts,
     TmpUsage,
-    baked_caller,
     minting_for,
+    proof_caller,
     require_admitted_speak,
     require_marked_wav,
     seconds_to_healthy,
@@ -46,14 +46,16 @@ from wav_audio import pcm_from_wav
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from image_judgement import BakedCaller
+    from image_judgement import ProofCaller
     from proof_minting import Minting
     from speech_client.wire import VoiceId
     from speech_service.config import CallerConfig
 
 REPOSITORY: Final = Path(__file__).resolve().parents[1]
 FIXTURES: Final = REPOSITORY / "tests" / "fixtures" / "image"
-# The proof override names the run's image through this variable.
+PROOF_COMPOSE: Final = FIXTURES / "compose.proof.yaml"
+PROOF_TABLE: Final = FIXTURES / "speech.toml"
+# The proof's compose files name the run's image through this variable.
 IMAGE_ENV: Final = "PROOF_IMAGE"
 PROJECT_PREFIX: Final = "speech-proof-"
 SERVICE: Final = "speech"
@@ -264,26 +266,26 @@ class SoundOutcome:
 
 @dataclass
 class Session:
-    """What the cells share: the stack, the baked callers and what the log must lack.
+    """What the cells share: the stack, the callers and what the log must lack.
 
-    `baked` is the caller the cells speak as; `tokens` and `heard` are what the log
+    `speaker` is the caller the cells speak as; `tokens` and `heard` are what the log
     must not hold.
     """
 
     compose: Compose
     config: CallerConfig
-    baked: BakedCaller
+    speaker: ProofCaller
     signing: Minting
     tokens: list[str]
     heard: list[str]
     logs: list[str]
 
     def as_app(self, app: str) -> Session:
-        """The session speaking as another baked app."""
+        """The session speaking as another app of the table."""
         return Session(
             self.compose,
             self.config,
-            baked_caller(self.config, app),
+            proof_caller(self.config, app),
             self.signing,
             self.tokens,
             self.heard,
@@ -295,7 +297,7 @@ class Session:
         return Session(
             compose,
             self.config,
-            self.baked,
+            self.speaker,
             self.signing,
             self.tokens,
             self.heard,
@@ -305,7 +307,7 @@ class Session:
     @property
     def caller(self) -> str:
         """The caller container of the session's app."""
-        return caller_service(self.baked.app)
+        return caller_service(self.speaker.app)
 
     @property
     def service_url(self) -> str:
@@ -315,7 +317,9 @@ class Session:
 
     def pair(self, minting: Minting | None = None) -> TokenPair:
         """Fresh tokens, remembered for the log check."""
-        pair = mint_pair(minting or minting_for(self.config, self.baked, self.signing))
+        pair = mint_pair(
+            minting or minting_for(self.config, self.speaker, self.signing)
+        )
         self.tokens += [pair.workload, pair.person]
         return pair
 
@@ -473,8 +477,8 @@ def service_config(compose: Compose) -> dict[str, Any]:
 
 
 def speak_marked(session: Session, voice: VoiceId | None = None) -> bytes:
-    """One admitted speak of `voice` or the baked one; the WAV carries the AI mark."""
-    reply = session.speak(session.admitted_headers(), voice or session.baked.voice)
+    """One admitted speak of `voice` or the speaker's; the WAV carries the AI mark."""
+    reply = session.speak(session.admitted_headers(), voice or session.speaker.voice)
     require_admitted_speak(reply)
     require_marked_wav(reply.body)
     return reply.body
@@ -490,10 +494,7 @@ def start_with(session: Session, override: Path) -> Compose:
 
 def healthcheck_passes(compose: Compose, healthcheck: Mapping[str, list[str]]) -> bool:
     """Whether the rendered healthcheck, run in the service container, passes."""
-    kind, *command = healthcheck["test"]
-    if kind != "CMD":
-        message = f"the healthcheck is not an exec form: {kind}"
-        raise SystemExit(message)
+    command = healthcheck["test"][1:]  # after the CMD marker
     return compose.run("exec", "-T", SERVICE, *command, check=False).returncode == 0
 
 

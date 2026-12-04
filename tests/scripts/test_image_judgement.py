@@ -9,7 +9,7 @@ import pytest
 
 import image_judgement as judged
 from hearing_figures import to_wire_rate
-from image_stack import REPOSITORY, LiveOutcome, Reply, SoundOutcome
+from image_stack import PROOF_TABLE, LiveOutcome, Reply, SoundOutcome
 from proof_minting import mint_pair
 from shipped_catalogue import CATALOGUE, ON_DEMAND_VOICES, PIPER_VOICES
 from speech_client.realtime_wire import SoundName
@@ -31,7 +31,6 @@ from wav_audio import pcm_from_wav
 if TYPE_CHECKING:
     from proof_minting import Minting
 
-BAKED_CONFIG = REPOSITORY / "deploy" / "speech.toml"
 SAMPLE_RATE = 24_000
 # One phrase holds less voiced speech than any model's floor, this many hold more.
 LONG_ENOUGH_PHRASES = 4
@@ -40,18 +39,18 @@ SILENCE = bytes(64)
 
 @pytest.fixture
 def config() -> CallerConfig:
-    return load_caller_config(BAKED_CONFIG)
+    return load_caller_config(PROOF_TABLE)
 
 
-@pytest.fixture(params=sorted(load_caller_config(BAKED_CONFIG).apps))
+@pytest.fixture(params=sorted(load_caller_config(PROOF_TABLE).apps))
 def app(request: pytest.FixtureRequest) -> str:
     return str(request.param)
 
 
-def test_the_baked_caller_speaks_a_piper_voice(config: CallerConfig, app: str) -> None:
-    baked = judged.baked_caller(config, app)
+def test_the_proof_caller_speaks_a_piper_voice(config: CallerConfig, app: str) -> None:
+    speaker = judged.proof_caller(config, app)
 
-    assert baked.voice in PIPER_VOICES
+    assert speaker.voice in PIPER_VOICES
 
 
 def test_the_english_voice_of_the_offer_is_a_piper_voice_that_speaks_english() -> None:
@@ -61,16 +60,16 @@ def test_the_english_voice_of_the_offer_is_a_piper_voice_that_speaks_english() -
     assert Language.EN in CATALOGUE[voice].languages
 
 
-def test_tokens_minted_for_the_baked_caller_carry_its_identity(
+def test_tokens_minted_for_the_proof_caller_carry_its_identity(
     config: CallerConfig, minting: Minting, app: str
 ) -> None:
-    baked = judged.baked_caller(config, app)
-    pair = mint_pair(judged.minting_for(config, baked, minting))
+    speaker = judged.proof_caller(config, app)
+    pair = mint_pair(judged.minting_for(config, speaker, minting))
 
     workload = jwt.decode(pair.workload, options={"verify_signature": False})
     person = jwt.decode(pair.person, options={"verify_signature": False}, audience=None)
     assert workload["iss"] == config.identity.issuer
-    assert workload["azp"] == config.apps[baked.app].workload_client
+    assert workload["azp"] == config.apps[speaker.app].workload_client
     assert config.identity.workload_role in workload["realm_access"]["roles"]
     assert config.identity.service_group in person[config.identity.group_claim]
     assert person["aud"] == config.identity.audience
@@ -192,7 +191,7 @@ def clean_report() -> judged.ImageReport:
     return judged.ImageReport(
         distributions=["Some_Package"],
         user=1000,
-        application_files=["deploy/speech.toml"],
+        application_files=[],
         application_files_with_private_keys=[],
         package_stray_files=[],
         package_files_with_private_keys=[],
@@ -209,9 +208,9 @@ def clean_report() -> judged.ImageReport:
         ({"distributions": ["Some_Package", "nvidia-cublas-cu12"]}, "extra"),
         ({"distributions": []}, "missing"),
         ({"user": 0}, "root"),
-        ({"application_files": ["deploy/.git/config"]}, "holds"),
+        ({"application_files": ["service/.git/config"]}, "holds"),
         ({"application_files": ["tests/test_x.py"]}, "holds"),
-        ({"application_files": ["deploy/token.key"]}, "holds"),
+        ({"application_files": ["service/token.key"]}, "holds"),
         ({"application_files_with_private_keys": ["a.txt"]}, "private key"),
         ({"executables": {"git": "/usr/bin/git"}}, "carries git"),
         ({"nvidia_directories": ["nvidia"]}, "holds nvidia"),
@@ -350,17 +349,6 @@ def test_a_gpu_voice_down_needs_it_not_ready_beside_ready_speaking_and_hearing(
 
     with pytest.raises(SystemExit, match="down beside a ready service"):
         judged.require_gpu_voice_down(health, ON_DEMAND_VOICES[0])
-
-
-def test_only_the_external_networks_of_a_rendered_compose_file_are_named() -> None:
-    rendered = {
-        "networks": {
-            "a": {"name": "outside", "external": True},
-            "b": {"name": "inside"},
-        }
-    }
-
-    assert judged.external_networks(rendered) == ["outside"]
 
 
 def test_an_nvidia_distribution_in_the_image_is_named_even_when_the_lock_lists_it() -> (

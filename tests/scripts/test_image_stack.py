@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 import image_stack
-from image_judgement import baked_caller
+from image_judgement import proof_caller
 from image_stack import REPOSITORY
 from prove_speech import SENTENCES
 from shipped_catalogue import CATALOGUE, first_language
@@ -86,7 +86,7 @@ def test_a_teardown_tries_both_removals_and_names_each_that_failed(
     monkeypatch.setattr(image_stack.subprocess, "run", fake)
 
     result = image_stack.teardown(
-        image_stack.Compose((REPOSITORY / "compose.yaml",), {}, "run"), failed=failed
+        image_stack.Compose((image_stack.PROOF_COMPOSE,), {}, "run"), failed=failed
     )
 
     assert fake.commands == commands
@@ -131,12 +131,12 @@ class RecordingCompose(image_stack.Compose):
 def test_the_session_speaks_each_voice_in_a_language_the_service_accepts(
     minting: Minting, voice: VoiceId
 ) -> None:
-    config = load_caller_config(REPOSITORY / "deploy" / "speech.toml")
+    config = load_caller_config(image_stack.PROOF_TABLE)
     compose = RecordingCompose((), {}, "run")
     session = image_stack.Session(
         compose,
         config,
-        baked_caller(config, next(iter(config.apps))),
+        proof_caller(config, next(iter(config.apps))),
         minting,
         tokens=[],
         heard=[],
@@ -161,30 +161,30 @@ def test_the_kills_for_memory_are_read_from_a_cgroups_events() -> None:
 def test_a_session_over_another_stack_or_app_changes_only_that_part(
     minting: Minting,
 ) -> None:
-    config = load_caller_config(REPOSITORY / "deploy" / "speech.toml")
+    config = load_caller_config(image_stack.PROOF_TABLE)
     app = next(iter(config.apps))
     session = image_stack.Session(
         image_stack.Compose((), {}, "run"),
         config,
-        baked_caller(config, app),
+        proof_caller(config, app),
         minting,
         tokens=["token"],
         heard=["heard"],
         logs=["log"],
     )
-    override = REPOSITORY / "compose.yaml"
+    override = REPOSITORY / "override.yaml"
 
     stacked = session.with_compose(session.compose.with_files((override,)))
     spoken_as = session.as_app(app)
 
     assert stacked.compose.files == (override,)
     assert stacked.compose.project == session.compose.project
-    assert (stacked.baked, stacked.signing, stacked.tokens) == (
-        session.baked,
+    assert (stacked.speaker, stacked.signing, stacked.tokens) == (
+        session.speaker,
         session.signing,
         session.tokens,
     )
-    assert spoken_as.baked == baked_caller(config, app)
+    assert spoken_as.speaker == proof_caller(config, app)
     assert (spoken_as.compose, spoken_as.heard, spoken_as.logs) == (
         session.compose,
         session.heard,
@@ -202,12 +202,12 @@ def test_a_service_started_with_an_override_keeps_the_log_and_the_proofs_files(
         return subprocess.CompletedProcess(command, 0, "the log", "")
 
     monkeypatch.setattr(image_stack.subprocess, "run", run)
-    config = load_caller_config(REPOSITORY / "deploy" / "speech.toml")
+    config = load_caller_config(image_stack.PROOF_TABLE)
     app = next(iter(config.apps))
     session = image_stack.Session(
-        image_stack.Compose((REPOSITORY / "compose.yaml",), {}, "run"),
+        image_stack.Compose((image_stack.PROOF_COMPOSE,), {}, "run"),
         config,
-        baked_caller(config, app),
+        proof_caller(config, app),
         minting,
         tokens=[],
         heard=[],
@@ -267,9 +267,7 @@ def test_a_docker_command_that_fails_ends_the_proof_naming_it(
 
 @pytest.mark.usefixtures("docker_with_image_environment")
 def test_a_service_runs_with_its_image_environment_under_the_compose_settings() -> None:
-    compose = image_stack.Compose(
-        (REPOSITORY / "compose.yaml",), {}, "image-under-proof"
-    )
+    compose = image_stack.Compose((image_stack.PROOF_COMPOSE,), {}, "image-under-proof")
 
     environment = image_stack.service_config(compose)["environment"]
 

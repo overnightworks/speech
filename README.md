@@ -31,7 +31,7 @@ SPEECH_CONFIG_FILE=/absolute/path/to/speech.toml uv run speech-service
 `speech-fetch-voice` fetches the offered voices at their pins in the catalogue
 (`SPEECH_VOICES` narrows them); the service itself never downloads. It listens on
 `127.0.0.1:8080` and refuses to start without the caller file;
-[`deploy/speech.toml`](deploy/speech.toml) shows its keys.
+[`docs/wire.md`](docs/wire.md) (WIRE-112) names its keys.
 
 - **Hearing.** `uv run speech-fetch-hearing-model large-v3`, then
   `SPEECH_HEARING_MODEL=large-v3` (on a GPU also `uv sync --locked --extra gpu`).
@@ -42,8 +42,9 @@ SPEECH_CONFIG_FILE=/absolute/path/to/speech.toml uv run speech-service
   The images carry it.
 - **A GPU voice.** Set `SPEECH_PROVIDER_ROOT=$PWD/providers` (absolute), run `uv sync --locked`
   in `providers/qwen`, fetch again. Qwen runs on `cuda`, reserving 0.45 of it.
-- **A container.** `Dockerfile` and `compose.yaml` run the small image: CPU,
-  the Piper voices and `small`, all baked in at build.
+- **A container.** `Dockerfile` builds the small image: CPU, the Piper voices
+  and `small`, all baked in at build, and no caller table. The platform
+  (`apps/speech`) deploys it and mounts the table from its ConfigMap.
 
 ## The GPU image
 
@@ -146,7 +147,7 @@ and cleans up what it started:
 | --- | --- |
 | `uv run python scripts/prove_speech.py` | Health and speaking of every offered Piper voice and two at once, ending in `PROOF_OK`; with a hearing model, a recording heard meanwhile. Without a card: `SPEECH_DEVICE=cpu` |
 | `uv run python scripts/prove_hearing.py --device cpu --hearing-model small --record record.json` | Hearing, live and from a file, with the English Piper voice read from the service's voice cache (`speech-fetch-voice` fetches it); only a record with an empty `not_measured` is `complete` |
-| `uv run python scripts/prove_image.py` | The built image under the real `compose.yaml` (CI job `Speech: image`) |
+| `uv run python scripts/prove_image.py` | The built image under Compose, with `tests/fixtures/image/compose.proof.yaml` as its base file and `tests/fixtures/image/speech.toml` mounted as its caller table (CI job `Speech: image`) |
 
 ## Documentation
 

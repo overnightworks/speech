@@ -176,7 +176,6 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     UV_PROJECT_ENVIRONMENT=/opt/providers/qwen/.venv UV_PYTHON=3.12 UV_PYTHON_INSTALL_DIR=/opt/python \
     UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1 UV_NO_CACHE=1 \
     uv sync --directory /build/providers/qwen --locked --no-dev --no-editable --inexact
-COPY deploy/speech.toml deploy/speech.toml
 ENV SPEECH_VOICE_CACHE=/opt/voices \
     SPEECH_HUGGINGFACE_CACHE=/opt/hearing \
     SPEECH_PROVIDER_ROOT=/opt/providers \
@@ -203,7 +202,6 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     uv sync --directory /build --locked --no-dev --no-editable --inexact \
     --no-install-package overnightworks-webauth \
     --no-install-package overnightworks-logline
-COPY deploy/speech.toml deploy/speech.toml
 ENV SPEECH_VOICE_CACHE=/opt/voices \
     SPEECH_HUGGINGFACE_CACHE=/opt/hearing \
     SPEECH_SOUND_MODEL_DIRECTORY=/opt/sound-model \
