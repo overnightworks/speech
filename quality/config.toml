@@ -1,7 +1,6 @@
 [gate]
 mandatory_jobs = ["Speech: lint, tests", "Speech: Qwen provider", "Speech: image", "Speech: gpu image build / Build", "keycloak-token-shapes", "Speech: browser package", "Speech: browser capture flow"]
 
-
 [[python.allow]]
 path = "providers/qwen/pyproject.toml"
 reason = "vllm-omni 0.32.0 declares Requires-Python <3.14,>=3.11, so no locked wheel set reaches 3.14"
