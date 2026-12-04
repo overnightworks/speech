@@ -125,8 +125,8 @@ LOOPBACK_OVERRIDE: Final = FIXTURES / "compose.loopback.yaml"
 NO_MODEL_OVERRIDE: Final = FIXTURES / "compose.no-model.yaml"
 MISSING_MODEL_OVERRIDE: Final = FIXTURES / "compose.missing-model.yaml"
 
-# A build as long as the CI job `Speech: image` may run (15 minutes) is a finding.
-BUILD_LIMIT_SECONDS: Final = 900
+# Half of the `Speech: image` CI timeout (15 minutes); proof cells follow the build.
+BUILD_LIMIT_SECONDS: Final = 450
 PROJECT_ENV: Final = "SPEECH_PROOF_PROJECT"
 PUBLIC_ADDRESSES: Final = (
     "1.1.1.1:443",  # NOSONAR(S1313) dialled to show egress is refused
