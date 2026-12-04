@@ -1,11 +1,6 @@
 [gate]
 mandatory_jobs = ["Speech: lint, tests", "Speech: Qwen provider", "Speech: image", "Speech: gpu image build / Build", "keycloak-token-shapes", "Speech: browser package", "Speech: browser capture flow"]
 
-[[layout.allow]]
-path = "tests/test_page_coverage_support.py"
-rule = "test-layout"
-reason = "it tests the browser-flow coverage harness in tests/support, which is no module of src/speech_service"
-ends = "overnightworks/quality#1101"
 
 [[python.allow]]
 path = "providers/qwen/pyproject.toml"

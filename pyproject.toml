@@ -14,7 +14,7 @@ dependencies = [
     "huggingface-hub==2.4.0",
     "overnightworks-webauth @ git+https://github.com/overnightworks/webauth@v0.47.0",
     "overnightworks-logline @ git+https://github.com/overnightworks/logline@v1.15.0",
-    "numpy==2.5.4",
+    "numpy==2.5.5",
     "piper-tts[alignment]==1.8.0",
     "python-multipart==0.0.34",
     "pydantic-settings==2.16.3",
@@ -63,7 +63,7 @@ overnightworks-speech-client = { workspace = true }
 overnightworks-speech-provider-contract = { path = "providers/provider-contract", editable = true }
 
 [tool.pytest.ini_options]
-addopts = "--strict-config --strict-markers --import-mode=importlib -m 'not keycloak and not browser'"
+addopts = "--strict-config --strict-markers --import-mode=importlib -m 'not keycloak and not browser' --durations=0 --durations-min=1"
 markers = [
     "keycloak: needs the CI Keycloak that the keycloak-token-shapes job serves",
     "browser: drives Chromium against the built browser package",
