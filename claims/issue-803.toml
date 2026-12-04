@@ -1,0 +1,8 @@
+claim_id = "54125024432a4e9c8ad49ccf96e0a9c4"
+agent = "Claude 6de6966f-a129-4ad5-8bc2-547677c9434a"
+role = "builder"
+base = "1800446ed785f23fb84f5a21c1dc69fa58bbc134"
+branch = "claude/issue-803-quality-v0-31-0-fixes"
+scope = [".github/workflows/ci.yml", "AGENTS.md", "docs/ARCHITECTURE.md", "packages/client/src/speech_client", "packages/client/tests", "providers/qwen/pyproject.toml", "pyproject.toml", "quality/config.toml", "src/speech_service/provider_process.py", "tests/test_provider_process_close.py"]
+opened_commit = "0ae154a90a074171b107459841e6c76f4b562f9c"
+whole_reason = "Every finding quality v0.31.0 raises apart from the pin and the missing sections, fixed together so the later pin move is green at once."
