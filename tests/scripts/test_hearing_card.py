@@ -14,6 +14,7 @@ import pytest
 
 from tests.support.clock_support import FakeClock
 from tests.support.nvidia_support import FakeNvidiaSmi
+from tests.support.poll_support import poll
 from tests.support.process_state import has_ended
 from tests.support.script_support import script_module
 
@@ -192,14 +193,11 @@ def test_a_peak_after_the_first_reading_is_among_the_samples(
     card = FakeNvidiaSmi(tmp_path, monkeypatch)
     card.use(READING_MIB)
     monkeypatch.setattr(CARD, "MEMORY_SAMPLE_SECONDS", 0)
-    deadline = time.monotonic() + DEADLINE_SECONDS
 
     with CARD.MemorySampler() as sampler:
-        while not sampler.samples and time.monotonic() < deadline:
-            pass
+        poll(lambda: bool(sampler.samples), within=DEADLINE_SECONDS)
         card.use(2 * READING_MIB)
-        while 2 * READING_MIB not in sampler.samples and time.monotonic() < deadline:
-            pass
+        poll(lambda: 2 * READING_MIB in sampler.samples, within=DEADLINE_SECONDS)
 
     assert max(sampler.samples) == 2 * READING_MIB
 
