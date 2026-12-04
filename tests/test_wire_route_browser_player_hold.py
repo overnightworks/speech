@@ -21,6 +21,7 @@ from tests.support.browser_player_support import (
     FULL_PEAK,
     HEADED,
     INTO_THE_EDGE_QUANTA,
+    LEAD_SECONDS,
     LONG,
     MARKER,
     MARKER_SECONDS,
@@ -111,8 +112,6 @@ SOUND_ENDED = "s.sounds[0].endedValue !== null"
 RUNNING = "s.contextStates[0] === 'running'"
 # What a streamed sound's first chunk plays out within, and a body's next one is heard.
 STREAMED_WITHIN_SECONDS = 1.0
-# A first chunk this long outlasts what is played before a stop and its edge.
-LEAD_SECONDS = 1.0
 # A position the sound has played long since: a call for it holds at once.
 PASSED_POSITION = 0.01
 
