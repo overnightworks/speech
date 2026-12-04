@@ -1,7 +1,0 @@
-claim_id = "0b00d9608c4e4a1fa821926cd2e4bbf7"
-agent = "Claude 6de6966f-a129-4ad5-8bc2-547677c9434a"
-role = "builder"
-base = "ddb8d1d8b737b63ca9ce9576b330a2fcc1792395"
-branch = "dependabot/uv/providers/qwen/uv-qwen-a0c23c93b0"
-scope = ["providers/qwen/pyproject.toml", "providers/qwen/uv.lock"]
-opened_commit = "9146a4c6baeb980926c558dd2b6eb80cfc4c3e51"
