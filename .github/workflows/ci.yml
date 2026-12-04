@@ -48,7 +48,9 @@ jobs:
       - name: Test
         env:
           COVERAGE_FILE: .coverage.unit
-        run: uv run --locked pytest -n auto --cov --cov-fail-under=0
+        run: |
+          uv run --locked coverage run -p -m pytest -n auto
+          uv run --locked coverage combine
 
       - name: Upload the coverage data
         if: ${{ !cancelled() }}
@@ -212,7 +214,9 @@ jobs:
         # Each worker drives real-time audio graphs; two fit the runner without
         # starving the render threads.
         # pytest-random: end-to-end browser flows run in random order; -q hides the seed line
-        run: uv run --locked pytest -q -n 2 --cov --cov-fail-under=0 -m browser
+        run: |
+          uv run --locked coverage run -p -m pytest -q -n 2 -m browser
+          uv run --locked coverage combine
 
       - name: Upload the coverage data
         if: ${{ !cancelled() }}
@@ -351,7 +355,9 @@ jobs:
         # workers share no state.
         env:
           COVERAGE_FILE: .coverage.keycloak
-        run: uv run --locked pytest -n 2 --cov --cov-fail-under=0 -p no:cacheprovider tests/test_callers_keycloak.py -m keycloak -v -rP
+        run: |
+          uv run --locked coverage run -p -m pytest -n 2 -p no:cacheprovider tests/test_callers_keycloak.py -m keycloak -v -rP
+          uv run --locked coverage combine
 
       - name: Upload the coverage data
         if: ${{ !cancelled() }}
