@@ -215,7 +215,7 @@ def test_the_busy_wait_of_a_request_that_waited_for_the_load_starts_at_its_end(
         # Both requests had their tokens accepted before they took hold of the load.
         passed = time.monotonic() + busy_wait_seconds
         (pid,) = await asyncio.to_thread(wait_for_starts, stage.cache, 1)
-        await asyncio.sleep(max(0.0, passed - time.monotonic()))
+        await asyncio.sleep(max(0.0, passed - time.monotonic()) + 0.01)
         release_load(stage.cache, pid, LoadOutcome.READY)
         for call in calls:
             await call.finish()
