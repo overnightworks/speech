@@ -1,8 +1,0 @@
-claim_id = "2552ea08791042e694f68269efa2068c"
-agent = "Claude 6de6966f-a129-4ad5-8bc2-547677c9434a"
-role = "builder"
-base = "dca3359059a2bc9c012cb52fdcdff07a98e0401a"
-branch = "claude/issue-793-speech-pins-quality-v0-30-0"
-scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release-distributions.yml", ".github/workflows/release.yml", "providers/qwen/pyproject.toml", "pyproject.toml", "quality/baseline.toml", "quality/config.toml"]
-opened_commit = "3567f3beae1ecaba83713edcb96325c19498be31"
-whole_reason = "The pin and the findings it turns red move together, or quality check stays red."
