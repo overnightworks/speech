@@ -1,6 +1,6 @@
 // Turns the raw V8 coverage the browser flows collected from Chromium into an lcov of the page's own sources.
 // Usage: node scripts/page-coverage-report.js <raw coverage directory>
-// It writes coverage/flow/coverage-browser-flow.lcov.
+// It writes coverage/flow/coverage-browser-flow.lcov and exits 1 when a source has no record or a line or branch no flow hit.
 import { existsSync } from "node:fs";
 import { readFile, readdir, rm } from "node:fs/promises";
 import path from "node:path";
@@ -57,18 +57,33 @@ for (const file of await readdir(rawDirectory)) {
 await report.generate();
 
 const lcov = existsSync(lcovPath) ? await readFile(lcovPath, "utf8") : "";
-const reported = new Set(
-  lcov
-    .split("\n")
-    .filter((line) => line.startsWith("SF:"))
-    .map((line) => line.slice("SF:".length)),
-);
+const records = lcov
+  .split("end_of_record")
+  .map((record) => record.split("\n").filter(Boolean))
+  .filter((lines) => lines.length > 0)
+  .map((lines) => ({ file: lines.find((line) => line.startsWith("SF:")).slice("SF:".length), lines }));
+const reported = new Set(records.map(({ file }) => file));
+// A line is missed with 0 hits; a branch with 0 hits or "-" (its block never ran).
+const MISSED_BRANCH_HITS = new Set(["0", "-"]);
+const shortOfFull = records.flatMap(({ file, lines }) => {
+  const fields = (prefix) => lines.filter((line) => line.startsWith(prefix)).map((line) => line.slice(prefix.length).split(","));
+  const missedLines = fields("DA:").filter(([, hits]) => hits === "0").map(([line]) => `line ${line}`);
+  const missedBranches = fields("BRDA:")
+    .filter(([, , , hits]) => MISSED_BRANCH_HITS.has(hits))
+    .map(([line, block, branch]) => `branch ${line}:${block}:${branch}`);
+  const misses = [...missedLines, ...missedBranches];
+  return misses.length > 0 ? [`${file}: ${misses.join(", ")}`] : [];
+});
 const missing = MEASURED.map((name) => path.relative(repositoryRoot, path.resolve(name))).filter(
   (name) => !reported.has(name),
 );
-if (missing.length > 0) {
-  console.error(
-    `Sources with no browser coverage record (a flow must load each, or vitest's coverage.include must name it):\n  ${missing.join("\n  ")}`,
-  );
-  process.exitCode = 1;
+const failures = [
+  [missing, "Sources with no browser coverage record (a flow must load each, or vitest's coverage.include must name it)"],
+  [shortOfFull, "Sources with lines or branches no browser flow reaches (a flow must reach each, or the code goes)"],
+];
+for (const [names, reason] of failures) {
+  if (names.length > 0) {
+    console.error(`${reason}:\n  ${names.join("\n  ")}`);
+    process.exitCode = 1;
+  }
 }

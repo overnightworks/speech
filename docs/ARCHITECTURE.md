@@ -36,7 +36,7 @@ flowchart TB
     browser["packages/browser"] -->|frames via the app's relay| client
 ```
 
-- `src/speech_service`: `catalogue.py` loads `deploy/catalogue.toml` into typed
+- `src/speech_service`: `catalogue.py` loads the packaged `catalogue.toml` into typed
   records; `voice_slot.py` owns a voice's load job and `AdmissionGate`;
   `callers.py` decides who may call; `wire_route.py` serves the wire;
   `hearing.py` holds the engine, the language identifier (behind its own port),
@@ -103,6 +103,11 @@ revisions, and the service has no route to a registry or hub.
   model on seeded noise and a CC0 clip before anything is written. The images
   take only the ONNX, its labels and the upstream `LICENSE` from that stage:
   its torch stays there, whatever torch the GPU image's Qwen environment brings.
+- The images are built in layers ordered by what changes them. Each
+  third-party environment (the service's, Qwen's, NVIDIA's libraries) and each
+  weights set is a layer of its own that changes with its lock or pinned
+  revision; the repository's own distributions land last, in layers a code change
+  alone rewrites.
 - The service sits on external and internal networks, never a default one; an
   absent network stops the start, so a run has no egress. The root is
   read-only, the user not root, no capability kept.
@@ -173,6 +178,19 @@ Tests beside the code drive real entry points, the README's proof scripts and
 Chromium browser flows prove the rest. A GPU voice is proven in CI with a fake
 launcher; the image's speaking and hearing on the card by a GPU run.
 
+Python branch coverage of the root project is measured over four layers
+together: the unit tests, the Chromium browser flows, the Keycloak token shapes
+and the image proof each write their own data file, and `Speech: coverage
+reports` combines them into `coverage-root.xml` and judges the root floor in its
+`coverage report --fail-under`. The Qwen project runs on its own interpreter, so
+it is its own layer with its own report, and its job judges its floor. A floor
+lives in the one CI command that judges it and only rises.
+
+The image build's sound-model stage is measured where it runs: it executes
+`scripts/build_sound_model.py` under coverage in every build, and the image job
+exports that stage's data file and combines it into the image job's data file. Its
+torch-bound conversion and parity check are reached by no other layer.
+
 ## Constraints and reasons
 
 - **The operator owns the card.** The service arbitrates nothing; `SPEECH_VOICES`
@@ -236,7 +254,7 @@ launcher; the image's speaking and hearing on the card by a GPU run.
   judged in use. The cost of scoring beside a decode, about 4.5 % of one core per
   session, is not judged under load.
 - Neither Dependabot nor the quality gate's advisory scan reads the inline
-  header or the lock of `scripts/build_sound_model.py`, so its pins move by hand
-  and its packages are not scanned for advisories.
+  header or the lock of `scripts/build_sound_model.py`, so its pins, coverage's
+  among them, move by hand and its packages are not scanned for advisories.
 - A copied token works until its `exp`, with no leeway or sender constraint. A
   live hearing session outlives a token's expiry; the app ends it.

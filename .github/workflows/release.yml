@@ -20,7 +20,7 @@ permissions: {}
 jobs:
   gate:
     name: Gate
-    uses: overnightworks/quality/.github/workflows/release-gate.yml@e05e126f29f36bf68b8bfeffdc12278326160d98 # v0.26.0
+    uses: overnightworks/quality/.github/workflows/release-gate.yml@2cadc6f59916cd585dbfb7e842824c77867fbf83 # v0.30.0
     permissions:
       actions: read
       checks: read
@@ -38,7 +38,7 @@ jobs:
     needs:
       - gate
       - image-gpu
-    uses: overnightworks/quality/.github/workflows/image.yml@e05e126f29f36bf68b8bfeffdc12278326160d98 # v0.26.0
+    uses: overnightworks/quality/.github/workflows/image.yml@2cadc6f59916cd585dbfb7e842824c77867fbf83 # v0.30.0
     permissions:
       attestations: write
       contents: read
@@ -47,13 +47,14 @@ jobs:
     with:
       version: ${{ inputs.version }}
       push: true
+      reproducible-layers: true
 
   # The release's gpu build and push run on the paid larger runner
   # `speech-gpu-build`; only this job uses it.
   image-gpu:
     name: Image (gpu)
     needs: gate
-    uses: overnightworks/quality/.github/workflows/image.yml@e05e126f29f36bf68b8bfeffdc12278326160d98 # v0.26.0
+    uses: overnightworks/quality/.github/workflows/image.yml@2cadc6f59916cd585dbfb7e842824c77867fbf83 # v0.30.0
     permissions:
       attestations: write
       contents: read
@@ -64,6 +65,7 @@ jobs:
       target: gpu
       runner: speech-gpu-build
       push: true
+      reproducible-layers: true
 
   tag:
     name: Tag
@@ -71,7 +73,7 @@ jobs:
       - gate
       - image
       - image-gpu
-    uses: overnightworks/quality/.github/workflows/release-tag.yml@e05e126f29f36bf68b8bfeffdc12278326160d98 # v0.26.0
+    uses: overnightworks/quality/.github/workflows/release-tag.yml@2cadc6f59916cd585dbfb7e842824c77867fbf83 # v0.30.0
     permissions:
       contents: write
     with:

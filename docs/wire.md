@@ -71,6 +71,12 @@ session's events `events()` yields `Reconnected` (a client-side record, no wire 
 its cause (`DRAIN` or `CUT`) and the span of audio, on that timeline, that may have gone
 unheard, from the end of the last turn the old session delivered to the new session's
 first position. The new session's items start afresh.
+A `SustainMoments` handle passed to `hear_utterances` names a moment (WIRE-176) at
+`now()`, which returns the position of the audio handed to the hearing so far on that
+timeline, whole milliseconds rounded down, and `None` while no hearing runs; the library
+delivers only the event of the newest moment (WIRE-177, WIRE-178), also across a
+reconnect, and writes the newest moment on a new session when its position is at or
+above that session's start.
 `speech_client.relay` relays a browser's binary audio frames to such a session for an
 app's server and hands the app the typed events, never the browser; it ends the hop
 when the browser leaves, breaks a frame rule or the app ends it, and closes the
@@ -116,11 +122,12 @@ unfinished items), or the code of a failed item or of an `error` event
   realtime upgrade may also carry a W3C `traceparent` header; the service writes the lines
   of that request or session in its trace, and a missing or malformed value starts a trace
   of its own. `speak`, `speak_stream`, `HearingSession` and `hear_utterances` take
-  `traceparent=` and send it. Without one, `speak` and `speak_stream` carry the trace running
-  at the call through `logline`'s hook once the host has called `logline.configure`, and
-  none otherwise; `HearingSession` and `hear_utterances` send `current_traceparent()`
-  themselves. The header parents only a session's own lines, never a turn
-  (WIRE-150). The service answers only when both tokens are valid and belong together:
+  `traceparent=` and send it. Without one, `speak` and `speak_stream` carry the trace
+  running at the call, and `HearingSession` and `hear_utterances` the trace the session
+  was entered in, at each opening of it, through `logline`'s hooks once the host has
+  called `logline.configure`, and none otherwise. The header parents only a session's
+  own lines, never a turn (WIRE-150). The service answers only when both tokens are valid
+  and belong together:
 
 - WIRE-13: Both come from the configured issuer, name the service in `aud`, and are
   unexpired. The app requests the service's audience scope in its workload
@@ -242,7 +249,8 @@ The limits, each answered without decoding more than it must:
 - WIRE-48: `WS /v1/realtime?intent=transcription` hears audio as it arrives.
 - WIRE-49: It speaks the
   events of OpenAI's Realtime transcription session that this service applies, and
-  two events of its own, sound detection (WIRE-163) and sustained speech (WIRE-171).
+  events of its own, sound detection (WIRE-163) and sustained speech (WIRE-171,
+  WIRE-177), and one client message of the sustained ask's own, the moment (WIRE-176).
 - WIRE-50: Both tokens travel in the upgrade request's headers, as on the
   other routes; a client sends them from a server, never from a browser.
 - WIRE-140: The tokens are checked once, at the upgrade; a session runs on after either
@@ -301,8 +309,8 @@ The limits, each answered without decoding more than it must:
 **Client events.**
 
 - WIRE-59: Only `session.update`, `input_audio_buffer.append` (base64
-  PCM16 at 24 kHz) and
-  `input_audio_buffer.commit`.
+  PCM16 at 24 kHz),
+  `input_audio_buffer.commit` and `input_audio_buffer.sustain_from` (WIRE-176).
 - WIRE-60: Invalid base64 or an odd byte count ends the session.
 - WIRE-61: Any other event type, `input_audio_buffer.clear`
   included, is a protocol violation.
@@ -350,8 +358,9 @@ The limits, each answered without decoding more than it must:
 | WIRE-77 | `error` (`error.type`, `error.code`, `error.message`, `error.param`, `error.event_id`) | the session ends after it |
 | WIRE-163 | `input_audio_buffer.sound_detected` (`sound`, `audio_start_ms`, `audio_end_ms`) | a sound began, in a session that asked (below); it has no `item_id` |
 | WIRE-171 | `input_audio_buffer.speech_sustained` (`item_id`, `audio_end_ms`) | once per item, in a session that asked (WIRE-172), when the item's voice has lasted the session's duration (WIRE-173): after its `speech_started`, before its `speech_stopped` and `committed` (WIRE-175); `audio_end_ms` counts as below |
+| WIRE-177 | `input_audio_buffer.speech_sustained_from` (`item_id`, `from_ms`, `audio_end_ms`) | once per item and moment, for the item whose `audio_start_ms` is at or before `from_ms` and which had not ended before it, when its voiced windows that begin at or after `from_ms` reach the session's duration, counted as WIRE-173 counts, a pause past the bound restarting them; after the item's `speech_sustained`. No event for an item that ends first. |
 
-`audio_start_ms` and `audio_end_ms` (WIRE-70, WIRE-72, WIRE-171) count milliseconds of the audio
+`audio_start_ms` and `audio_end_ms` (WIRE-70, WIRE-72, WIRE-171, WIRE-177) count milliseconds of the audio
 the service received in this session, from its first byte, in the service's 16 kHz time,
 the dropped audio between turns included. They depend on neither the wall clock nor when
 an event is sent. Turns are ordered, not contiguous: a turn's end is the position of the
@@ -420,11 +429,15 @@ audio, pre-roll included.
 
 - WIRE-172: A session asks for it with `session.audio.input.sustained_speech`
   `{"duration_ms": <integer>}` in its `session.update`, and only a session that asked gets
-  `input_audio_buffer.speech_sustained`; without the ask every event and echo is as it would
+  `input_audio_buffer.speech_sustained` and `input_audio_buffer.speech_sustained_from`;
+  without the ask every event and echo is as it would
   be without it. `duration_ms` is an integer from 1 to 30000, the turn cap (WIRE-66); left
   out, it is the service's default, 400 ms. The duration is fixed for the session (WIRE-58).
   An app holds a speaking agent on this event instead of on `speech_started`, so a short
   "mhm", cough or laugh does not stop it.
+  At the default, measured by `scripts/probe_sustained_speech.py` over 755 trials, single
+  short sounds and pairs of them, 30.1 % raise the event although the sound is no speech to
+  hold on (backchannels 27.7 %).
 - WIRE-173: The count is the item's voiced 32 ms windows since its last pause longer than
   0.15 s, the pre-roll's windows included (WIRE-66). A window is voiced as WIRE-66 hears a
   voice, a faint one included; a pause is a run of consecutive windows that are not voiced.
@@ -436,15 +449,32 @@ audio, pre-roll included.
   batch. No event is sent for an item that ends before the count: silence, the 30 s cap
   (which a duration of 30000 ms never beats), a client commit or a drain cut. An event
   sent stands, whatever the item hears afterwards. The 0.15 s is the service's own value,
-  never the session's.
+  never the session's. At 400 ms and 0.15 s, measured on the service alone, the event comes
+  a median 0.496 s after an
+  onset (where a speaker starts talking after a quiet second) in AMI, English meeting
+  recordings, with 7.9 % of 127 onsets without it within 1.5 s, and a median 0.416 s after an
+  onset in FLEURS, German read speech, 0.448 s at the 95th percentile; transport and the
+  playback's stop come on top.
 - WIRE-174: `session.updated` echoes the field with the duration the session applies,
   `{"duration_ms": <integer>}`, as asked or the default when the ask leaves it out;
   `session.created` never carries it.
-- WIRE-175: The event follows its item's `speech_started` and precedes its `speech_stopped`
-  and `committed`; its order against deltas is free. Every announced item still ends
-  once (WIRE-80). The event is sent while a drain runs (WIRE-146), until the `1012` close;
-  after an `error`, a `failed` or the close none follows. It is counted as audio arrives,
+- WIRE-175: Each event follows its item's `speech_started` and precedes its `speech_stopped`
+  and `committed`, `speech_sustained_from` after `speech_sustained`; their order against
+  deltas is free. Every announced item still ends
+  once (WIRE-80). Each is sent while a drain runs (WIRE-146), until the `1012` close;
+  after an `error`, a `failed` or the close none follows. Each is counted as audio arrives,
   so it never delays a receive or a decode.
+- WIRE-176: A session that asked for sustained speech names a moment with
+  `input_audio_buffer.sustain_from` (`from_ms`, an integer, milliseconds as WIRE-70 counts
+  them). A session that did not ask refuses the type as WIRE-61 does, whatever its fields. A
+  `from_ms` below the whole milliseconds of the audio appended so far, absent, `null`, not an
+  integer, below 0, or beside a key the service does not know ends the session
+  `invalid_request` with `param` `from_ms` or the key's name. A position ahead of the audio
+  appended waits for the audio.
+- WIRE-178: A session holds one moment. A new `sustain_from` replaces it as it is received:
+  no event of the older moment follows, and one already sent stands. A moment equal to the
+  standing one changes nothing while it is not behind; once the whole milliseconds of the
+  audio appended pass it, the equal moment is behind and WIRE-176 refuses it.
 
 **Every announced item ends once.**
 
@@ -606,10 +636,10 @@ as for the audio, so a failure aborts the connection and no `done` follows.
   GPU voice on its first request (WIRE-09), or at start with WIRE-143. An unknown or
   repeated id, or a named Piper voice whose files are missing or fail to load, ends the
   start.
-- `SPEECH_CATALOGUE_FILE` (absolute path, set by the image): the TOML file that holds
+- `SPEECH_CATALOGUE_FILE` (absolute path; unset, the catalogue the service's package ships): the TOML file that holds
   the service's voices, one `[voices.<id>]` table each with its `engine`, `name`,
   `languages` and `pin`. The service does not start, and `speech-fetch-voice` does not
-  fetch, when the file is unset, unreadable or has an entry that names a wrong or unknown
+  fetch, when the file is unreadable or has an entry that names a wrong or unknown
   field; a voice `SPEECH_VOICES` names that the file lacks ends the start (WIRE-107).
   The ids the wire accepts stay the closed `VoiceId` set.
 - WIRE-143: `SPEECH_LOAD_GPU_VOICES_AT_START` (`true` or `false`, default `false`): with

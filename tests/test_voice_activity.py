@@ -1,7 +1,5 @@
 """Silero over a session's audio: the shipped model, window by window."""
 
-from pathlib import Path
-
 import numpy as np
 import pytest
 from faster_whisper.vad import get_vad_model
@@ -16,11 +14,11 @@ from speech_service.voice_activity import (
     SileroDetectors,
     open_shipped_model,
 )
+from tests.support.hear_support import NEIN_DANKE
 from wav_audio import pcm_from_wav
 
 MIN_VOICED_SECONDS = 0.5
 LEAD_MS = 900
-SPEECH = Path(__file__).parent / "fixtures" / "speech" / "nein_danke.wav"
 
 
 @pytest.fixture(scope="module")
@@ -40,7 +38,7 @@ def _noise(seconds: float, level: float, seed: int = 1) -> bytes:
 
 
 def _speech() -> bytes:
-    rate, pcm = pcm_from_wav(SPEECH.read_bytes())
+    rate, pcm = pcm_from_wav(NEIN_DANKE.read_bytes())
     assert rate == SAMPLE_RATE
     return pcm
 
@@ -137,8 +135,25 @@ def test_a_model_of_another_shape_fails_the_load() -> None:
         other.load()
 
 
-def test_a_stream_of_an_unloaded_model_is_refused() -> None:
-    unloaded = SileroDetectors(open_shipped_model)
+class _TwoProbabilitiesPerWindow:
+    """The shipped model's shapes, answering two probabilities for one window."""
 
-    with pytest.raises(RuntimeError, match="not loaded"):
-        unloaded.open()
+    def __init__(self) -> None:
+        self._shipped = open_shipped_model()
+
+    def get_inputs(self) -> list[object]:
+        return self._shipped.get_inputs()
+
+    def get_outputs(self) -> list[object]:
+        return self._shipped.get_outputs()
+
+    def run(self, *arguments: object) -> list[np.ndarray]:
+        probabilities, hidden, cell = self._shipped.run(*arguments)
+        return [np.repeat(probabilities, 2), hidden, cell]
+
+
+def test_a_model_that_answers_two_probabilities_for_a_window_fails_the_load() -> None:
+    other = SileroDetectors(_TwoProbabilitiesPerWindow)
+
+    with pytest.raises(ModelShapeError):
+        other.load()

@@ -38,7 +38,7 @@ override-dependencies = [
 packages = ["src/speech_qwen"]
 
 [tool.pytest.ini_options]
-addopts = "--strict-config --strict-markers"
+addopts = "--strict-config --strict-markers --durations=0 --durations-min=1"
 testpaths = ["tests"]
 
 [tool.ruff]
@@ -71,9 +71,8 @@ banned-module-level-imports = [
 [tool.coverage.run]
 branch = true
 relative_files = true
-patch = ["subprocess"]
+patch = ["_exit", "subprocess"]
 include = ["providers/qwen/src/*"]
 
 [tool.coverage.report]
 exclude_also = ["assert_never\\(", 'if __name__ == "__main__":']
-fail_under = 94

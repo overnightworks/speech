@@ -14,7 +14,6 @@ import contextlib
 import functools
 import http.client
 import json
-import logging
 import os
 import shutil
 import signal
@@ -22,7 +21,6 @@ import socket
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -33,16 +31,10 @@ import speaking_figures as figures
 import speaking_marks
 from hearing_client import Service, hear_file
 from hearing_figures import speech_only, to_wire_rate
-from proof_identity import (
-    Minting,
-    ProofIdentity,
-    load_minting,
-    mint_pair,
-    proof_identity,
-)
+from proof_identity import ProofIdentity, proof_identity
+from proof_minting import Minting, load_minting, mint_pair
 from shipped_catalogue import (
     CATALOGUE,
-    CATALOGUE_FILE,
     ON_DEMAND_VOICES,
     PIPER_VOICES,
     first_language,
@@ -62,7 +54,15 @@ from speech_service.onnxruntime_telemetry import disable_onnxruntime_telemetry
 from wav_audio import pcm_from_wav
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
+    from collections.abc import (
+        Callable,
+        Collection,
+        Iterable,
+        Iterator,
+        Mapping,
+        Sequence,
+    )
+    from contextlib import AbstractContextManager
     from types import FrameType
     from typing import IO
 
@@ -100,19 +100,18 @@ UNDER_PROBE_RUN_ENV = "SPEECH_PROOF_UNDER_PROBE_RUN"
 # server exits within the grace after the proof body ends.
 CAP_SECONDS = 1800
 KILL_GRACE_SECONDS = 30
+TERMINATE_GRACE_SECONDS = 10
+KILL_WAIT_SECONDS = 5
 SPEAK_TIMEOUT_SECONDS = 120
 CONCURRENT_EXTRA_WAIT_SECONDS = 8.0
-CONTRACT_MARKERS = ("contract_health", "contract_speak")
-LOGGER = logging.getLogger(__name__)
 READY_TIMEOUT_SECONDS = 600.0
 HEALTH_DEADLINE_SECONDS = 5.0
 HEALTH_CAP_BYTES = 64 * 1024
 PIPER_FIRST_BYTE_LIMIT_S = 0.5
 PIPER_PROOF_VOICE: Final = PIPER_VOICES[0]
-PIPER_CACHE = Path.home() / ".cache" / "piper"
 LOOPBACK_HOST = "127.0.0.1"
 PROVIDER_ROOT = Path(__file__).resolve().parents[1] / "providers"
-HF_CACHE = Path.home() / ".cache" / "huggingface" / "hub"
+PROOF_TEXTS: Final = (ENGLISH_SENTENCE, *MARKED_TEXTS.values())
 
 
 def fleet_command(arguments: list[str], script: Path = THIS_SCRIPT) -> list[str]:
@@ -213,56 +212,66 @@ def wait_for_speaking_ready(
     raise SystemExit(message)
 
 
-def speak_measured(
-    base_url: str,
-    text: str,
-    voice: VoiceId,
-    minting: Minting,
-    *,
-    language: Language | None = None,
-) -> tuple[bytes, float, float]:
-    """Speak one request in `language` or the voice's first.
+def measured_on(
+    clock: Callable[[], float],
+) -> Callable[..., tuple[bytes, float, float]]:
+    """A speak that reads its times from `clock`.
 
-    Return the whole WAV, time to first audio and total time.
+    It speaks one request in `language` or the voice's first and returns the whole
+    WAV, time to first audio and total time.
 
     The headers leave before synthesis, so the first audio is the first body
     byte. A body the service aborted raises `IncompleteRead` in `http.client`,
     and the proof fails rather than keep the partial WAV.
     """
-    pair = mint_pair(minting)
-    address = urlsplit(base_url)
-    connection = http.client.HTTPConnection(
-        address.hostname, address.port, timeout=SPEAK_TIMEOUT_SECONDS
-    )
-    try:
-        start = time.perf_counter()
-        connection.request(
-            "POST",
-            SPEECH_PATH,
-            speech_request_body(
-                text, voice, ResponseFormat.WAV, language or first_language(voice)
-            ),
-            speech_request_headers(
-                workload_token=pair.workload, person_token=pair.person
-            ),
+
+    def speak_measured(
+        base_url: str,
+        text: str,
+        voice: VoiceId,
+        minting: Minting,
+        *,
+        language: Language | None = None,
+    ) -> tuple[bytes, float, float]:
+        pair = mint_pair(minting)
+        address = urlsplit(base_url)
+        connection = http.client.HTTPConnection(
+            address.hostname, address.port, timeout=SPEAK_TIMEOUT_SECONDS
         )
-        response = connection.getresponse()
-        if response.status != http.client.OK:
-            message = f"speak HTTP status: {response.status}"
+        try:
+            start = clock()
+            connection.request(
+                "POST",
+                SPEECH_PATH,
+                speech_request_body(
+                    text, voice, ResponseFormat.WAV, language or first_language(voice)
+                ),
+                speech_request_headers(
+                    workload_token=pair.workload, person_token=pair.person
+                ),
+            )
+            response = connection.getresponse()
+            if response.status != http.client.OK:
+                message = f"speak HTTP status: {response.status}"
+                raise SystemExit(message)
+            first = response.read(1)
+            first_byte_at = clock()
+            body = first + response.read()
+            end = clock()
+        except http.client.IncompleteRead:
+            message = "speak body ended before it was complete"
+            raise SystemExit(message) from None
+        finally:
+            connection.close()
+        if not first:
+            message = "speak returned no bytes"
             raise SystemExit(message)
-        first = response.read(1)
-        first_byte_at = time.perf_counter()
-        body = first + response.read()
-        end = time.perf_counter()
-    except http.client.IncompleteRead:
-        message = "speak body ended before it was complete"
-        raise SystemExit(message) from None
-    finally:
-        connection.close()
-    if not first:
-        message = "speak returned no bytes"
-        raise SystemExit(message)
-    return body, first_byte_at - start, end - start
+        return body, first_byte_at - start, end - start
+
+    return speak_measured
+
+
+speak_measured = measured_on(time.perf_counter)
 
 
 def proof_voice(offered: frozenset[VoiceId]) -> VoiceId:
@@ -295,7 +304,8 @@ def nvidia_memory() -> str:
     return query_nvidia("--query-gpu=memory.used,memory.total", "--format=csv,noheader")
 
 
-def _nvidia_compute_pids() -> str:
+def nvidia_compute_pids() -> str:
+    """The process ids that compute on the card on one line, `none`, or a note."""
     pids = query_nvidia("--query-compute-apps=pid", "--format=csv,noheader")
     if pids.startswith("unavailable:"):
         return pids
@@ -313,16 +323,16 @@ def peak_rss_mib(status: str) -> float:
 
 @dataclass(frozen=True)
 class RunningSpeech:
-    """A started speech service: process, first health, texts it must not log."""
+    """A started speech service: its pid, first health, texts it must not log."""
 
-    process: subprocess.Popen[str]
+    pid: int
     health: Health
     ready_seconds: float
     spoken_texts: list[str] = field(default_factory=list)
 
     def peak_rss_mib(self) -> float:
         """The service process's peak resident set in MiB."""
-        status = Path(f"/proc/{self.process.pid}/status")
+        status = Path(f"/proc/{self.pid}/status")
         return peak_rss_mib(status.read_text(encoding="utf-8"))
 
 
@@ -384,6 +394,26 @@ def speech_server(
         yield from _run_and_stop(server, base_url, wait_ready, log_file)
 
 
+def _exits_within(process: subprocess.Popen[str], seconds: float) -> bool:
+    try:
+        process.wait(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        return False
+    return True
+
+
+def stop_process(
+    process: subprocess.Popen[str],
+    *,
+    grace_seconds: float = TERMINATE_GRACE_SECONDS,
+) -> None:
+    """Terminate `process`, wait `grace_seconds`, then kill it and wait for the kill."""
+    process.terminate()
+    if not _exits_within(process, grace_seconds):
+        process.kill()
+        process.wait(timeout=KILL_WAIT_SECONDS)
+
+
 def _run_and_stop(
     server: subprocess.Popen[str],
     base_url: str,
@@ -395,16 +425,11 @@ def _run_and_stop(
     try:
         started = time.monotonic()
         health = wait_ready(base_url, server.poll)
-        running = RunningSpeech(server, health, time.monotonic() - started)
+        running = RunningSpeech(server.pid, health, time.monotonic() - started)
         yield running
         proof_failed = False
     finally:
-        server.terminate()
-        try:
-            server.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            server.kill()
-            server.wait(timeout=5)
+        stop_process(server)
         log_file.seek(0)
         log = log_file.read()
         if log:
@@ -443,95 +468,28 @@ def _require_log_without_text(log: str, texts: Iterable[str]) -> None:
         raise SystemExit(message)
 
 
-def _require_speaking(health: Health, voice: VoiceId) -> None:
+def require_speaking(health: Health, voice: VoiceId) -> None:
+    """End the proof when health does not offer `voice`."""
     if voice not in health.speaking.voices:
         message = f"speaking.voices does not offer {voice!r}: {health.speaking!r}"
         raise SystemExit(message)
 
 
-def _prove_speak(base_url: str, voice: VoiceId, minting: Minting) -> bytes:
-    """Speak German figures.MEASURE_REPETITIONS times.
-
-    `prove_one_speak` fails the run the moment any single repetition misses
-    the first-byte limit; a passing run is the proof that every
-    repetition held, not just the median.
-    """
-    return figures.prove_speak_medians(
-        functools.partial(speak_measured, base_url, minting=minting),
-        SENTENCE,
-        voice,
-        limit=PIPER_FIRST_BYTE_LIMIT_S,
-        label="speak_wire_de",
-    ).wav
-
-
-def _prove_concurrent_speak(base_url: str, voice: VoiceId, minting: Minting) -> None:
-    limit = PIPER_FIRST_BYTE_LIMIT_S
-    results: dict[str, tuple[bytes, float, float]] = {}
-    errors: list[str] = []
-
-    def run(key: str, text: str) -> None:
-        try:
-            results[key] = speak_measured(base_url, text, voice, minting)
-        except Exception as error:
-            LOGGER.exception("concurrent_speak.failed", extra={"key": key})
-            errors.append(f"{key}: {error}")
-
-    first = threading.Thread(target=run, args=("first", SENTENCE), daemon=True)
-    second = threading.Thread(target=run, args=("second", SECOND), daemon=True)
-    first.start()
-    second.start()
-    first.join()
-    second.join()
-    if errors:
-        raise SystemExit("concurrent speak failed: " + "; ".join(errors))
-    if set(results) != {"first", "second"}:
-        message = f"concurrent speak missing a response: {sorted(results)}"
-        raise SystemExit(message)
-    for key, answer in results.items():
-        spoken = figures.spoken_of(answer)
-        ttfa = spoken.first_audio_seconds
-        print(
-            f"speak_concurrent_{key}",
-            f"first_byte_s={ttfa:.3f}",
-            f"total_s={spoken.total_seconds:.3f}",
-            f"duration_s={spoken.audio_seconds:.3f}",
-            f"rms={spoken.level:.4f}",
-            f"rate={spoken.rate}",
-        )
-        if spoken.is_silent:
-            message = f"concurrent {key} produced silence"
-            raise SystemExit(message)
-        if spoken.audio_seconds < figures.MIN_SPEECH_SECONDS:
-            message = f"concurrent {key} produced too little audio"
-            raise SystemExit(message)
-        if ttfa > limit + CONCURRENT_EXTRA_WAIT_SECONDS:
-            message = (
-                f"concurrent {key} first byte {ttfa:.3f}s; "
-                f"serialized limit is {limit}s plus "
-                f"{CONCURRENT_EXTRA_WAIT_SECONDS}s wait"
-            )
-            raise SystemExit(message)
-    if results["first"][0] == results["second"][0]:
-        message = "concurrent speak returned identical bodies"
-        raise SystemExit(message)
-
-
 def _prove_beside(
     service: Service,
+    speak: figures.Speak,
     singles: Mapping[VoiceId, figures.VoiceFigures],
     hearing_model: HearingModel | None,
 ) -> tuple[dict[str, object], dict[str, object] | None]:
     """Two voices at once, then the hearing of one recording while they speak."""
-    speak = functools.partial(speak_measured, service.base_url, minting=service.minting)
     pair = figures.voice_pair(PIPER_VOICES)
     together = figures.prove_two_voices(speak, pair, SENTENCES, singles)
     if hearing_model is None:
         print("hear_beside_speaking skipped: no hearing model named")
         return together, None
-    if not service.running.health.hearing.ready:
-        message = f"hearing model {hearing_model.value} did not load"
-        raise SystemExit(message)
+    figures.require_hearing_loaded(
+        hearing_model.value, ready=service.running.health.hearing.ready
+    )
     wav, _first, _total = speak(SENTENCE, PIPER_PROOF_VOICE)
     rate, pcm = pcm_from_wav(wav)
     recording = speech_only(to_wire_rate(pcm, rate))
@@ -545,13 +503,14 @@ def _prove_beside(
 
 def _prove_speaking(
     service: Service,
+    speak: figures.Speak,
     voice: VoiceId,
     hearing_model: HearingModel | None,
     device: str,
 ) -> None:
     """Speak every Piper voice and the named one, then the steps that overlap them."""
     singles = figures.prove_each_voice(
-        functools.partial(speak_measured, service.base_url, minting=service.minting),
+        speak,
         PIPER_VOICES,
         SENTENCES,
         limit=PIPER_FIRST_BYTE_LIMIT_S,
@@ -569,13 +528,25 @@ def _prove_speaking(
     german = (
         singles[voice].wav
         if voice in singles
-        else _prove_speak(service.base_url, voice, service.minting)
+        else figures.prove_speak_medians(
+            speak,
+            SENTENCE,
+            voice,
+            limit=PIPER_FIRST_BYTE_LIMIT_S,
+            label="speak_wire_de",
+        ).wav
     )
     german_wav = Path(tempfile.mkdtemp(prefix="speech-proof-")) / "german.wav"
     german_wav.write_bytes(german)
     print("german_wav", german_wav)
-    _prove_concurrent_speak(service.base_url, voice, service.minting)
-    together, hearing = _prove_beside(service, singles, hearing_model)
+    figures.prove_concurrent_speak(
+        speak,
+        voice,
+        (SENTENCE, SECOND),
+        limit=PIPER_FIRST_BYTE_LIMIT_S,
+        extra_wait_seconds=CONCURRENT_EXTRA_WAIT_SECONDS,
+    )
+    together, hearing = _prove_beside(service, speak, singles, hearing_model)
     record = figures.speaking_record(device, singles, together, hearing)
     print("speaking_record", json.dumps(record, sort_keys=True))
 
@@ -593,13 +564,14 @@ def contract_client_command(base_url: str, voice: str, minting_path: Path) -> li
     ]
 
 
-def _prove_contract(
+def prove_contract(
     base_url: str,
     env: dict[str, str],
     voice: VoiceId,
     minting_path: Path,
     work_directory: Path,
 ) -> None:
+    """Run the contract client as its own process; its failure ends the proof."""
     print("contract_client_start")
     completed = subprocess.run(  # noqa: S603 - argv is this interpreter and this repository's client script with no shell
         contract_client_command(base_url, voice, minting_path),
@@ -614,10 +586,6 @@ def _prove_contract(
     if completed.returncode != 0:
         message = f"contract client failed: {completed.returncode}"
         raise SystemExit(message)
-    for marker in CONTRACT_MARKERS:
-        if marker not in completed.stdout:
-            message = f"contract client did not report {marker}"
-            raise SystemExit(message)
 
 
 def free_local_port() -> int:
@@ -634,12 +602,12 @@ def offer_setting(offered: Collection[VoiceId]) -> str:
 
 def speech_environment(
     port: int,
-    voice: VoiceId,
+    offered: Collection[VoiceId],
     identity: ProofIdentity,
     device: str | None = None,
     hearing_model: str | None = None,
 ) -> dict[str, str]:
-    """Return the process environment binding the loopback port, offering `voice`.
+    """Return the process environment binding the loopback port, offering `offered`.
 
     `device` defaults to `SPEECH_DEVICE` from the caller's environment, else
     `cuda`; `hearing_model` is left unset when absent. With a hearing model, sound
@@ -647,7 +615,6 @@ def speech_environment(
     """
     env = os.environ.copy()
     env[setting_variable("config_file")] = str(identity.configuration_path)
-    env[setting_variable("catalogue_file")] = str(CATALOGUE_FILE)
     env["SSL_CERT_FILE"] = str(identity.ca_path)
     env[setting_variable("host")] = LOOPBACK_HOST
     env[setting_variable("port")] = str(port)
@@ -657,7 +624,7 @@ def speech_environment(
     )
     if env[setting_variable("device")] == "cpu":
         env["CUDA_VISIBLE_DEVICES"] = ""
-    env[setting_variable("voices")] = offer_setting({PIPER_PROOF_VOICE, voice})
+    env[setting_variable("voices")] = offer_setting(offered)
     if hearing_model is not None:
         env[setting_variable("hearing_model")] = hearing_model
         env.setdefault(setting_variable("sound_events"), "false")
@@ -678,50 +645,112 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
     return parser.parse_args(arguments)
 
 
-def _prove() -> None:
-    print("gpu_before", nvidia_memory())
+type WaitReady = Callable[[str, Callable[[], int | None]], Health]
+
+
+def speaking_ready_wait(_base_url: str, _minting: Minting) -> WaitReady:
+    """The wait that ends once speaking is ready."""
+    return wait_for_speaking_ready
+
+
+@dataclass(frozen=True)
+class Start:
+    """What one proof's service start differs in; the rest is the one start."""
+
+    offered: Collection[VoiceId]
+    device: str | None = None
+    hearing_model: str | None = None
+    wait: Callable[[str, Minting], WaitReady] = speaking_ready_wait
+    spoken_texts: Sequence[str] = ()
+
+
+@dataclass(frozen=True)
+class Started:
+    """A started service and what the steps after the start need of it."""
+
+    service: Service
+    environment: dict[str, str]
+    work_directory: Path
+    minting_path: Path
+
+
+@contextlib.contextmanager
+def started_speech(start: Start) -> Iterator[Started]:
+    """Start the service on its own port and identity; end it and its files on exit."""
     work_directory = Path(tempfile.mkdtemp(prefix="speech-"))
     port = free_local_port()
     base_url = f"http://{LOOPBACK_HOST}:{port}"  # NOSONAR(S5332) loopback
-    settings = load_settings()
-    voice = proof_voice(settings.voices or frozenset())
     try:
         with proof_identity(work_directory) as identity:
             minting = load_minting(identity.minting_path)
-            env = speech_environment(port, voice, identity)
-            env[setting_variable("voices")] = offer_setting({*PIPER_VOICES, voice})
-            with speech_server(base_url, env, work_directory) as running:
-                print(
-                    "health_ready",
-                    json.dumps(running.health.model_dump(), sort_keys=True),
-                )
-                print("load_to_ready_s", f"{running.ready_seconds:.1f}")
-                print(
-                    "gpu_compute_pids",
-                    _nvidia_compute_pids(),
-                    f"speech_pid={running.process.pid}",
-                )
-                running.spoken_texts.extend([ENGLISH_SENTENCE, *MARKED_TEXTS.values()])
-                _require_speaking(running.health, voice)
-                print("gpu_resident", nvidia_memory())
-                print("piper_cache", PIPER_CACHE)
-                _prove_speaking(
+            environment = speech_environment(
+                port, start.offered, identity, start.device, start.hearing_model
+            )
+            with speech_server(
+                base_url,
+                environment,
+                work_directory,
+                wait_ready=start.wait(base_url, minting),
+            ) as running:
+                running.spoken_texts.extend(start.spoken_texts)
+                yield Started(
                     Service(base_url, minting, running),
-                    voice,
-                    settings.hearing_model,
-                    env[setting_variable("device")],
+                    environment,
+                    work_directory,
+                    identity.minting_path,
                 )
-                _prove_contract(
-                    base_url, env, voice, identity.minting_path, work_directory
-                )
-                print("peak_rss_mib", f"{running.peak_rss_mib():.0f}")
-        print("gpu_after", nvidia_memory())
-        print("caches_kept")
-        print("  huggingface:", HF_CACHE)
-        print("  piper:", PIPER_CACHE)
-        print("PROOF_OK")
     finally:
         shutil.rmtree(work_directory)
+
+
+def prove(
+    serve: Callable[[Start], AbstractContextManager[Started]] = started_speech,
+    clock: Callable[[], float] = time.perf_counter,
+) -> None:
+    """Prove speaking on the service `serve` starts, then the contract client.
+
+    The speak calls are timed on `clock`.
+    """
+    print("gpu_before", nvidia_memory())
+    settings = load_settings()
+    voice = proof_voice(settings.voices or frozenset())
+    try:
+        with serve(Start({*PIPER_VOICES, voice}, spoken_texts=PROOF_TEXTS)) as started:
+            service = started.service
+            running = service.running
+            print(
+                "health_ready", json.dumps(running.health.model_dump(), sort_keys=True)
+            )
+            print("load_to_ready_s", f"{running.ready_seconds:.1f}")
+            print(
+                "gpu_compute_pids", nvidia_compute_pids(), f"speech_pid={running.pid}"
+            )
+            require_speaking(running.health, voice)
+            print("gpu_resident", nvidia_memory())
+            print("piper_cache", settings.voice_cache)
+            _prove_speaking(
+                service,
+                functools.partial(
+                    measured_on(clock), service.base_url, minting=service.minting
+                ),
+                voice,
+                settings.hearing_model,
+                settings.device,
+            )
+            prove_contract(
+                service.base_url,
+                started.environment,
+                voice,
+                started.minting_path,
+                started.work_directory,
+            )
+            print("peak_rss_mib", f"{running.peak_rss_mib():.0f}")
+        print("gpu_after", nvidia_memory())
+        print("caches_kept")
+        print("  huggingface:", settings.huggingface_cache)
+        print("  piper:", settings.voice_cache)
+        print("PROOF_OK")
+    finally:
         print("gpu_released", nvidia_memory())
 
 
@@ -733,8 +762,7 @@ def enter_proof(
     """Parse the command line; run `reexec` outside `probe-run`, `prove` inside it."""
     arguments = sys.argv[1:]
     parsed = parse(arguments)
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(line_buffering=True)
+    sys.stdout.reconfigure(line_buffering=True)
     if UNDER_PROBE_RUN_ENV not in os.environ:
         raise SystemExit(reexec(arguments))
     prove_under_probe_run(functools.partial(prove, parsed))
@@ -742,7 +770,7 @@ def enter_proof(
 
 def main() -> None:
     """Run the stage proof, driving it through the fleet's `probe-run` form."""
-    enter_proof(run_under_probe_run, lambda _arguments: _prove())
+    enter_proof(run_under_probe_run, lambda _arguments: prove())
 
 
 if __name__ == "__main__":
