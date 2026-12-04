@@ -1,0 +1,7 @@
+claim_id = "c05b0e3ede604c1a99ee51ee6d47930b"
+agent = "Claude 6de6966f-a129-4ad5-8bc2-547677c9434a"
+role = "builder"
+base = "cc28645f86ab14bbcad0c1dbb176aaa133e7c1ad"
+branch = "dependabot/uv/numpy-2.5.5"
+scope = ["pyproject.toml", "uv.lock"]
+opened_commit = "c77f335b5f8c076015b124b3d3d96f48165e5054"
