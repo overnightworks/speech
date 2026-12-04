@@ -1,5 +1,5 @@
 claim_id = "eec4c61d927140d28ec13d4ea2101e97"
-agent = "Claude 5c6a17cb-e54f-4fb1-9007-3cbba967df5a"
+agent = "Claude 6de6966f-a129-4ad5-8bc2-547677c9434a"
 role = "builder"
 base = "6b99eab99b08a2e2358f1912b84a9757278fd985"
 branch = "claude/issue-737-the-tests-deadline-polls-call-one-shared"
