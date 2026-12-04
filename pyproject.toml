@@ -78,6 +78,7 @@ patch = ["subprocess"]
 include = ["src/*", "packages/*/src/*", "providers/*/src/*", "scripts/*"]
 
 [tool.coverage.report]
+fail_under = 100
 exclude_also = ["assert_never\\(", 'if __name__ == "__main__":']
 
 [tool.ruff]

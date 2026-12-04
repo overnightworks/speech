@@ -185,10 +185,11 @@ launcher; the image's speaking and hearing on the card by a GPU run.
 Python branch coverage of the root project is measured over four layers
 together: the unit tests, the Chromium browser flows, the Keycloak token shapes
 and the image proof each write their own data file, and `Speech: coverage
-reports` combines them into `coverage-root.xml` and judges the root floor in its
-`coverage report --fail-under`. The Qwen project runs on its own interpreter, so
-it is its own layer with its own report, and its job judges its floor. A floor
-lives in the one CI command that judges it and only rises.
+reports` combines them into `coverage-root.xml` and judges the root floor, the
+`fail_under` of `[tool.coverage.report]`. The Qwen project runs on its own
+interpreter, so it is its own layer with its own report, and its job judges its
+floor, the `fail_under` of its own pyproject. A floor lives in that one key and
+only rises.
 
 The image build's sound-model stage is measured where it runs: it executes
 `scripts/build_sound_model.py` under coverage in every build, and the image job

@@ -365,7 +365,7 @@ class ProviderProcess:
         while True:
             if child.poll() is not None:
                 return _OwnerExit.PROVIDER_FAILURE
-            if _is_healthy(socket_path) and child.poll() is None:
+            if is_healthy(socket_path) and child.poll() is None:
                 return None
             remaining = deadline - time.monotonic()
             if remaining <= 0:
@@ -442,7 +442,8 @@ def _connect_unix(socket_path: Path, timeout: float) -> http.client.HTTPConnecti
     return connection
 
 
-def _is_healthy(socket_path: Path) -> bool:
+def is_healthy(socket_path: Path) -> bool:
+    """Whether the server on `socket_path` answers its health path with 200."""
     try:
         connection = _connect_unix(socket_path, _HEALTH_REQUEST_SECONDS)
     except OSError:

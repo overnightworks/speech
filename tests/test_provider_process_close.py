@@ -15,7 +15,7 @@ import pytest
 from speech_service.provider_process import (
     CLOSE_SECONDS,
     ProviderCleanupFailedError,
-    _is_healthy,
+    is_healthy,
 )
 from tests.support.launcher_support import (
     LoadOutcome,
@@ -172,4 +172,4 @@ def test_a_health_request_that_gets_no_answer_in_time_is_not_healthy(
         silent.bind(str(socket_path))
         silent.listen()
 
-        assert not _is_healthy(socket_path)
+        assert not is_healthy(socket_path)
