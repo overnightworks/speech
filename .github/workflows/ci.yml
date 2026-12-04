@@ -213,8 +213,8 @@ jobs:
           SPEECH_BROWSER_FAILURE_DIR: ${{ runner.temp }}/browser-failures
         # Each worker drives real-time audio graphs; two fit the runner without
         # starving the render threads.
-        # pytest-random: end-to-end browser flows run in random order; -q hides the seed line
         run: |
+          # pytest-random: end-to-end browser flows run in random order; -q hides the seed line
           uv run --locked coverage run -p -m pytest -q -n 2 -m browser
           uv run --locked coverage combine
 
