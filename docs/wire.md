@@ -1,5 +1,7 @@
 # The speech wire
 
+Ruled by the operator.
+
 Audience: an app developer who speaks, or has audio heard, through this
 service.
 
@@ -91,6 +93,8 @@ unfinished items), or the code of a failed item or of an `error` event
 
 ## Request
 
+Ruled by the operator.
+
 - WIRE-04: A JSON object with exactly these fields, all required but `language`, `instructions` and `stream_format`, all strict JSON types:
 
 | ID | Field | Accepted value |
@@ -113,6 +117,8 @@ unfinished items), or the code of a failed item or of an `error` event
   field, and it is answered before any `unavailable` (WIRE-103).
 
 ## Headers
+
+Ruled by the operator.
 
 - WIRE-12: A speak request carries the app's workload token in `Speech-Workload-Token`
   and the person's token as `Authorization: Bearer <token>`.
@@ -156,6 +162,8 @@ person's token above.
 
 ## Admission
 
+Ruled by the operator.
+
 - WIRE-21: Each voice and hearing have one scarce resource, the one synthesis of that
   voice and the one decode a process runs at a time, each under its own limits; a
   request is refused only by the limits of its own resource. For speaking,
@@ -180,6 +188,8 @@ person's token above.
 - WIRE-132: A speak request whose caller has gone frees its voice for the next request.
 
 ## Hearing a recording
+
+Ruled by the operator.
 
 `POST /v1/audio/transcriptions` answers the words of one recording.
 
@@ -245,6 +255,8 @@ The limits, each answered without decoding more than it must:
   `invalid_request` once it reaches the decode.
 
 ## Hearing live
+
+Ruled by the operator.
 
 - WIRE-48: `WS /v1/realtime?intent=transcription` hears audio as it arrives.
 - WIRE-49: It speaks the
@@ -522,6 +534,8 @@ audio, pre-roll included.
 
 ## Response
 
+Ruled by the operator.
+
 - WIRE-88: For `wav`, `200` with `Content-Type: audio/wav`, chunked: 16-bit mono PCM at the voice's
   native rate, which is in the WAV header.
 - WIRE-89: Every WAV carries an AI mark, a RIFF
@@ -541,6 +555,8 @@ audio, pre-roll included.
   Ogg Opus carries the AI mark as `DESCRIPTION=<mark>` in its OpusTags.
 
 ## Event stream
+
+Ruled by the operator.
 
 - WIRE-158: With `stream_format` `sse` the answer is `200` with `Content-Type: text/event-stream`, in the
   same chunked way. Each event is one line `data: <JSON object>` and a blank line; the object's `type` names
@@ -596,6 +612,8 @@ as for the audio, so a failure aborts the connection and no `done` follows.
 
 ## Refusals
 
+Ruled by the operator.
+
 - WIRE-91: Every refusal is `Content-Type: application/json` in OpenAI's error form,
   `{"error": {"message", "type", "param", "code"}}`.
 - WIRE-92: `message` is a fixed
@@ -629,6 +647,8 @@ as for the audio, so a failure aborts the connection and no `done` follows.
   `{"detail": "Not Found"}`, outside the wire.
 
 ## Settings that shape the wire
+
+Ruled by the operator.
 
 - WIRE-107: `SPEECH_VOICES` (catalogue voice ids separated by commas; when absent, every
   catalogue voice of an engine the installation carries, which is Piper always and Qwen
@@ -692,6 +712,8 @@ as for the audio, so a failure aborts the connection and no `done` follows.
 
 ## Health
 
+Ruled by the operator.
+
 - WIRE-122: `GET /health` answers without a token, so a supervisor can poll it:
   `{"speaking": {"ready", "voices": {"<voice id>": {"model", "name", "languages", "takes_instructions", "gives_marks", "ready", "sample_rate"}}}, "hearing": {"model", "ready"}, "card_memory_mb"}`.
 - WIRE-123: It answers while the models are still loading, with `ready` false.
@@ -716,6 +738,8 @@ as for the audio, so a failure aborts the connection and no `done` follows.
   which leaves speaking up.
 
 ## Not offered
+
+Ruled by the operator.
 
 - WIRE-130: Version 1 has no voice administration: `/v1/voices` answers
   `not_found`, and the service mounts no `/hear` and no `/voices*` route at all.
