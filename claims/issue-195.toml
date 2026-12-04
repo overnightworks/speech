@@ -1,8 +1,0 @@
-claim_id = "3a9c2653fa5a4b4985ac2b4ad9be74f7"
-agent = "Claude 6de6966f-a129-4ad5-8bc2-547677c9434a"
-role = "builder"
-base = "dca3359059a2bc9c012cb52fdcdff07a98e0401a"
-branch = "claude/issue-195-hal-s-compose-deploy-path-leaves-the-rep"
-scope = [".dockerignore", ".github/workflows/ci.yml", "Dockerfile", "README.md", "compose.yaml", "deploy", "docs/ARCHITECTURE.md", "quality/config.toml", "scripts/image_gpu_voice.py", "scripts/image_judgement.py", "scripts/image_stack.py", "scripts/prove_image.py", "tests/fixtures/image", "tests/scripts"]
-opened_commit = "278e6736be649ed4b3c60886a12b131328ca8550"
-whole_reason = "The proof's move onto its fixture and the predecessor's exit read as one change in one sitting: two whole deletions and short edits across the files that name the old path."
