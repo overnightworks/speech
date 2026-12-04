@@ -63,7 +63,7 @@ overnightworks-speech-client = { workspace = true }
 overnightworks-speech-provider-contract = { path = "providers/provider-contract", editable = true }
 
 [tool.pytest.ini_options]
-addopts = "--strict-config --strict-markers --import-mode=importlib -m 'not keycloak and not browser'"
+addopts = "--strict-config --strict-markers --import-mode=importlib -m 'not keycloak and not browser' --durations=0 --durations-min=1"
 markers = [
     "keycloak: needs the CI Keycloak that the keycloak-token-shapes job serves",
     "browser: drives Chromium against the built browser package",
