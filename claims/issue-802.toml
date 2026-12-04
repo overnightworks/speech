@@ -1,0 +1,8 @@
+claim_id = "8a11a30003b7497194a349327228f0f3"
+agent = "Claude 6de6966f-a129-4ad5-8bc2-547677c9434a"
+role = "builder"
+base = "1ae98bdd7c5b8ca32ce7eb37d275fa3c0b8f9705"
+branch = "claude/issue-802-speech-pins-quality-v0-32-0"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release-distributions.yml", ".github/workflows/release.yml", "docs"]
+opened_commit = "db74f5be5bbd3d5be2bdc46435df3956b9baec28"
+whole_reason = "The pin and the sections' authority line move together, or quality check stays red."
