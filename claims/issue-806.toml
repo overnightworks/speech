@@ -1,0 +1,8 @@
+claim_id = "b45ee3a87ed14315850e78d345ad9f36"
+agent = "Claude 6de6966f-a129-4ad5-8bc2-547677c9434a"
+role = "builder"
+base = "48676090ca2f12612fa7b27959f64eafe6808d3d"
+branch = "claude/issue-806-speech-pins-quality-v0-33-0"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release-distributions.yml", ".github/workflows/release.yml"]
+opened_commit = "8214191f58057f3c35ec182df8d442ea6bfd9c9e"
+whole_reason = "The gate pin is one version across every workflow, or pin-lag reads the oldest one."
