@@ -1,8 +1,0 @@
-claim_id = "5ca4c5bda5b44c4c8635646efabcb600"
-agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
-role = "builder"
-base = "140361219bf1b0ea7102171353255ba892cb160c"
-branch = "claude/issue-809-sustained-figures-one-owner"
-scope = ["pyproject.toml", "quality/baseline.toml", "scripts/hearing_figures.py", "scripts/probe_sustained_speech.py", "scripts/sustained_figures.py", "scripts/wav_audio.py", "tests/scripts", "tests/support", "tests/test_hearing_session.py", "tests/test_hearing_session_sustained.py", "uv.lock"]
-opened_commit = "b079d797c1390234bf1c86ccf2651ca11ef241a9"
-whole_reason = "One owner per sustained-figure fact, moved with every test that restated it."
