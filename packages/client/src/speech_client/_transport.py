@@ -30,6 +30,8 @@ if TYPE_CHECKING:
 
 _READ_BYTES: Final = 64 * 1024
 _TRAILER_LINE_BYTES: Final = 64 * 1024
+# `IncompleteRead` takes the bytes read, not a message.
+_NO_BYTES_READ: Final = b""
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,8 +131,7 @@ class _StrictResponse(HTTPResponse):
                 message = "trailer line"
                 raise LineTooLong(message)
             if not line:
-                # The argument is the bytes read, not a message.
-                raise IncompleteRead(b"")  # noqa: EM101 - the argument is bytes and no message
+                raise IncompleteRead(_NO_BYTES_READ)
             if line in {b"\r\n", b"\n"}:
                 return
 
@@ -140,8 +141,7 @@ def body_pieces(response: HTTPResponse) -> Iterator[bytes]:
     while piece := response.read1(_READ_BYTES):
         yield piece
     if response.length:
-        # The argument is the bytes read, not a message.
-        raise IncompleteRead(b"", response.length)  # noqa: EM101 - the argument is bytes and no message
+        raise IncompleteRead(_NO_BYTES_READ, response.length)
 
 
 def read_within(response: HTTPResponse, limit: int) -> bytes | None:

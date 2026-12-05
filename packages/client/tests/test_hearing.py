@@ -676,6 +676,12 @@ def test_a_leave_whose_cancel_the_callers_code_turned_into_another_error_aborts(
     assert any(isinstance(error, turned_into) for error in _chain(timed_out))
 
 
+def test_audio_sent_before_the_session_is_entered_raises_runtime_error() -> None:
+    session = session_to(1)
+    with pytest.raises(RuntimeError, match="async with"):
+        session.send(b"a")
+
+
 @pytest.mark.parametrize(
     "base_url",
     [

@@ -1,4 +1,4 @@
-import { HOP_FRAME_BYTES, HOP_FRAME_SAMPLES, SAMPLE_BYTES, SAMPLE_RATE } from "./hop.js";
+import { FULL_SCALE, HOP_FRAME_BYTES, HOP_FRAME_SAMPLES, SAMPLE_BYTES, SAMPLE_RATE } from "./hop.js";
 
 // The filter's design: a Kaiser-windowed sinc whose stopband lies about 80 dB down,
 // with its cutoff at 0.45 of the lower of the two rates and its transition band
@@ -115,7 +115,7 @@ export class Resampler {
 
 function pcm16(sample: number): number {
   const clamped = Math.max(-1, Math.min(1, sample));
-  return Math.round(clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff);
+  return Math.round(clamped < 0 ? clamped * FULL_SCALE : clamped * (FULL_SCALE - 1));
 }
 
 /** Cuts samples into PCM16 little-endian frames of `HOP_FRAME_SAMPLES` samples each. */
