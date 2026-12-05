@@ -15,17 +15,16 @@ from shipped_catalogue import CATALOGUE, ON_DEMAND_VOICES, PIPER_VOICES
 from speech_client.realtime_wire import SoundName
 from speech_client.utterances import HeardSound
 from speech_client.wire import (
-    Health,
     Language,
     RefusalCode,
     Transcription,
-    VoiceId,
     refusal,
 )
 from speech_service.config import CallerConfig, load_caller_config
 from speech_service.hearing_models import HearingModel
 from speech_service.pcm import wav_header
 from tests.support.hear_support import NEIN_DANKE
+from tests.support.speaking_health_support import health_of
 from wav_audio import pcm_from_wav
 
 if TYPE_CHECKING:
@@ -296,35 +295,8 @@ def test_only_a_voice_ready_with_hearing_not_ready_is_speaking_alone(
     assert judged.is_speaking_alone(health) is alone
 
 
-def health_of(*, speaking: bool, hearing: bool, voices: dict[VoiceId, bool]) -> Health:
-    """A `/health` answer with these readinesses and offered voices."""
-    return Health.model_validate(
-        {
-            "speaking": {
-                "ready": speaking,
-                "voices": {
-                    voice: {
-                        "model": CATALOGUE[voice].engine.wire_model,
-                        "name": CATALOGUE[voice].name,
-                        "languages": CATALOGUE[voice].languages,
-                        "ready": ready,
-                        "takes_instructions": CATALOGUE[
-                            voice
-                        ].engine.takes_instructions,
-                        "gives_marks": {"words": False, "sounds": False},
-                        "sample_rate": 1,
-                    }
-                    for voice, ready in voices.items()
-                },
-            },
-            "hearing": {"model": "small", "ready": hearing},
-            "card_memory_mb": 0,
-        }
-    )
-
-
 def test_an_offer_passes_only_as_exactly_the_voices_health_lists() -> None:
-    health = health_of(speaking=True, hearing=True, voices={PIPER_VOICES[0]: True})
+    health = health_of(voices={PIPER_VOICES[0]: True})
 
     judged.require_offer(health, [PIPER_VOICES[0]])
     with pytest.raises(SystemExit, match="offers"):

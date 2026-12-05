@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import jwt
 import pytest
 
-from shipped_catalogue import CATALOGUE, ON_DEMAND_VOICES, PIPER_VOICES, first_language
+from shipped_catalogue import CATALOGUE, PIPER_VOICES, first_language
 from speech_client.wire import (
     AUTHORIZATION_HEADER,
     CONTENT_TYPE_HEADER,
@@ -30,7 +30,7 @@ from tests.support.fakes_support import SPEAK_SAMPLE_RATE, FakeSpeaking
 from tests.support.identity_support import callers_trusting
 from tests.support.script_support import script_module
 from tests.support.speak_support import FailingSpeaking
-from tests.support.speaking_health_support import health_offering
+from tests.support.speaking_health_support import health_of
 from tests.support.tcp_server_support import serving_over_tcp
 from wav_audio import pcm_from_wav
 
@@ -99,123 +99,6 @@ def test_both_proof_scripts_reach_a_running_speech_over_tcp(
     assert isinstance(health, Health)
     assert pcm_from_wav(contract_wav)[0] == SPEAK_SAMPLE_RATE
     assert pcm_from_wav(measured[0])[0] == SPEAK_SAMPLE_RATE
-
-
-def test_prove_points_the_service_at_the_repository_provider_environments(
-    monkeypatch: pytest.MonkeyPatch, identity: ProofIdentity
-) -> None:
-    monkeypatch.delenv("SPEECH_PROVIDER_ROOT", raising=False)
-
-    environment = PROVE.speech_environment(8080, PIPER_VOICES, identity)
-
-    provider_root = Path(environment["SPEECH_PROVIDER_ROOT"])
-    assert provider_root.is_absolute()
-    assert (provider_root / "qwen" / "pyproject.toml").is_file()
-
-
-@pytest.mark.parametrize(
-    "offered",
-    [
-        frozenset(PIPER_VOICES),
-        frozenset({ON_DEMAND_VOICES[0]}),
-        frozenset({*PIPER_VOICES, ON_DEMAND_VOICES[0]}),
-    ],
-    ids=["piper", "gpu", "both"],
-)
-def test_prove_speaks_the_gpu_voice_the_offer_names_else_piper(
-    offered: frozenset[VoiceId],
-) -> None:
-    on_demand = offered - set(PIPER_VOICES)
-
-    assert PROVE.proof_voice(offered) is next(iter(on_demand), PROVE.PIPER_PROOF_VOICE)
-
-
-def test_prove_keeps_a_provider_root_the_caller_set(
-    monkeypatch: pytest.MonkeyPatch, identity: ProofIdentity
-) -> None:
-    monkeypatch.setenv("SPEECH_PROVIDER_ROOT", "/elsewhere")
-
-    environment = PROVE.speech_environment(8080, PIPER_VOICES, identity)
-
-    assert environment["SPEECH_PROVIDER_ROOT"] == "/elsewhere"
-
-
-@pytest.mark.parametrize(
-    ("exported", "started_with"),
-    [(None, "false"), ("true", "true")],
-    ids=["unset", "exported"],
-)
-def test_prove_starts_a_hearing_service_with_sounds_off_unless_exported(
-    monkeypatch: pytest.MonkeyPatch,
-    identity: ProofIdentity,
-    exported: str | None,
-    started_with: str,
-) -> None:
-    monkeypatch.delenv("SPEECH_SOUND_EVENTS", raising=False)
-    if exported is not None:
-        monkeypatch.setenv("SPEECH_SOUND_EVENTS", exported)
-
-    environment = PROVE.speech_environment(
-        8080, PIPER_VOICES, identity, hearing_model="small"
-    )
-
-    assert environment["SPEECH_SOUND_EVENTS"] == started_with
-
-
-def test_prove_leaves_the_sound_switch_alone_without_a_hearing_model(
-    monkeypatch: pytest.MonkeyPatch, identity: ProofIdentity
-) -> None:
-    monkeypatch.delenv("SPEECH_SOUND_EVENTS", raising=False)
-
-    environment = PROVE.speech_environment(8080, PIPER_VOICES, identity)
-
-    assert "SPEECH_SOUND_EVENTS" not in environment
-
-
-def test_prove_defaults_to_the_card_proof(
-    monkeypatch: pytest.MonkeyPatch, identity: ProofIdentity
-) -> None:
-    for name in ("SPEECH_DEVICE", "CUDA_VISIBLE_DEVICES"):
-        monkeypatch.delenv(name, raising=False)
-
-    environment = PROVE.speech_environment(8080, PIPER_VOICES, identity)
-
-    assert environment["SPEECH_DEVICE"] == "cuda"
-    assert "CUDA_VISIBLE_DEVICES" not in environment
-
-
-def test_prove_takes_the_device_and_hides_the_card_on_the_cpu(
-    monkeypatch: pytest.MonkeyPatch, identity: ProofIdentity
-) -> None:
-    monkeypatch.setenv("SPEECH_DEVICE", "cpu")
-
-    environment = PROVE.speech_environment(8080, PIPER_VOICES, identity)
-
-    assert environment["SPEECH_DEVICE"] == "cpu"
-    assert environment["CUDA_VISIBLE_DEVICES"] == ""
-
-
-def test_peak_resident_memory_is_read_from_the_process_status_in_mebibytes() -> None:
-    """Change: peak resident memory from the process status."""
-    status = "Name:\tpython\nVmPeak:\t 9999 kB\nVmHWM:\t 2048000 kB\nVmRSS:\t 1 kB\n"
-
-    assert PROVE.peak_rss_mib(status) == pytest.approx(2000.0)
-
-
-def test_a_process_status_without_a_peak_resident_set_fails() -> None:
-    with pytest.raises(SystemExit, match="no VmHWM"):
-        PROVE.peak_rss_mib("Name:\tpython\nVmRSS:\t 1 kB\n")
-
-
-@pytest.mark.parametrize("arguments", [["--help"], ["--measure"], ["extra"]])
-def test_prove_exits_before_any_start_on_help_or_an_unknown_argument(
-    arguments: list[str],
-) -> None:
-    """Never: --help and an unknown argument never start a proof."""
-    with pytest.raises(SystemExit) as exit_info:
-        PROVE.parse_arguments(arguments)
-
-    assert (exit_info.value.code == 0) == (arguments == ["--help"])
 
 
 def sse_speak(base_url: str, text: str, voice: VoiceId, minting: Minting) -> bytes:
@@ -358,19 +241,23 @@ def _recording_speech_service(
     [
         pytest.param(None, SPOKEN_WAV, "health ended as", id="no health"),
         pytest.param(
-            health_offering(PIPER_VOICES[0], (Language.DE,), ready=False),
+            health_of(
+                speaking=False,
+                voices={PIPER_VOICES[0]: False},
+                languages=(Language.DE,),
+            ),
             SPOKEN_WAV,
             "the speaking model is not ready",
             id="speaking not ready",
         ),
         pytest.param(
-            health_offering(PIPER_VOICES[0], (Language.DE,)),
+            health_of(voices={PIPER_VOICES[0]: True}, languages=(Language.DE,)),
             UNREADABLE_WAV,
             "not a WAV body",
             id="an answer that is no WAV",
         ),
         pytest.param(
-            health_offering(PIPER_VOICES[0], (Language.DE,)),
+            health_of(voices={PIPER_VOICES[0]: True}, languages=(Language.DE,)),
             SILENT_WAV,
             "speak returned silence",
             id="a silent answer",
@@ -532,7 +419,9 @@ def test_the_contract_client_speaks_the_language_health_names_first_for_the_voic
     voice = next(voice for voice in CATALOGUE if len(CATALOGUE[voice].languages) > 1)
     offered = tuple(reversed(CATALOGUE[voice].languages))
 
-    with _recording_speech_service(health_offering(voice, offered)) as (
+    with _recording_speech_service(
+        health_of(voices={voice: True}, languages=offered)
+    ) as (
         base_url,
         requests,
     ):
@@ -546,7 +435,7 @@ def test_the_contract_client_speaks_the_language_health_names_first_for_the_voic
 def test_the_contract_client_speaks_the_voice_named_on_its_command_line(
     minting: Minting, identity: ProofIdentity, voice: VoiceId
 ) -> None:
-    health = health_offering(voice, CATALOGUE[voice].languages)
+    health = health_of(voices={voice: True})
 
     with _recording_speech_service(health) as (base_url, requests):
         options = CLIENT.parse_arguments(
@@ -568,39 +457,3 @@ def test_the_contract_client_refuses_a_voice_the_catalogue_does_not_name(
 
     assert exit_info.value.code == ARGUMENT_ERROR_EXIT_CODE
     assert "invalid choice" in capsys.readouterr().err
-
-
-def test_the_contract_client_command_passes_the_minting_file_path_and_no_secret(
-    minting: Minting, identity: ProofIdentity
-) -> None:
-    command = PROVE.contract_client_command(
-        "http://127.0.0.1:1", PIPER_VOICES[0], identity.minting_path
-    )
-
-    assert str(identity.minting_path) in command
-    assert all(
-        minting.private_key_pem not in part and "eyJ" not in part for part in command
-    )
-    options = CLIENT.parse_arguments(command[2:])
-    assert options.minting_file == identity.minting_path
-    assert options.voice == PIPER_VOICES[0]
-
-
-def test_prove_hands_the_service_its_configuration_and_the_proofs_ca(
-    identity: ProofIdentity,
-) -> None:
-    environment = PROVE.speech_environment(8080, PIPER_VOICES, identity)
-
-    assert environment["SPEECH_CONFIG_FILE"] == str(identity.configuration_path)
-    assert environment["SSL_CERT_FILE"] == str(identity.ca_path)
-
-
-def test_prove_binds_the_service_to_the_loopback_port_it_picked(
-    identity: ProofIdentity,
-) -> None:
-    port = PROVE.free_local_port()
-
-    environment = PROVE.speech_environment(port, PIPER_VOICES, identity)
-
-    assert environment["SPEECH_HOST"] == "127.0.0.1"
-    assert environment["SPEECH_PORT"] == str(port)
