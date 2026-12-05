@@ -1,8 +1,0 @@
-claim_id = "b2f7a493176d4a8ab03018f7c6d6b0c3"
-agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
-role = "builder"
-base = "20ff73144870bf841ea9e37983749177fefa1655"
-branch = "claude/issue-811-test-script-markers-give-way-to-code"
-scope = ["packages/client/tests", "scripts/build_sound_model.py", "scripts/hearing_card.py", "scripts/image_judgement.py", "scripts/proof_identity.py", "scripts/voice_lines.py", "src/speech_service/__main__.py", "tests"]
-opened_commit = "99b0cb7191bb1c5a6adc49de4ecf8e5e888554d6"
-whole_reason = "One kind of change (markers answered by code) across tests and small scripts; splitting by file would touch the same helpers twice."
