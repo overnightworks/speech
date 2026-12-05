@@ -53,9 +53,9 @@ socket's logger above debug; no outcome and no repr carries a token or heard tex
   - `OverCap`: the held audio would pass `held_limit_bytes`.
   - `Malformed`: a server message is not an event the wire names, the first
     event of a session is not `session.created` (WIRE-68), or the upgrade was
-    answered off the wire (a refusal outside the error form included), a redirect
-    included: none is followed, so no token
-    travels to another origin.
+    answered with a redirect or with a body other than the wire's refusal for
+    its code, at that code's status: none is followed, so no token travels to
+    another origin.
   - `NoToken`: the token source returned `None`.
   - `ReconnectFailed`: the reconnect bound ran out.
   - `Cut`, `PastDeadline` and `Unreachable`, as for `speak`
@@ -107,7 +107,6 @@ import contextlib
 import logging
 from collections import deque
 from dataclasses import dataclass, field
-from http import HTTPStatus
 from typing import TYPE_CHECKING, Final, Self
 
 from websockets.asyncio.client import ClientConnection, connect
@@ -304,8 +303,6 @@ async def _abandoned(opening: asyncio.Task[ClientConnection | NoToken]) -> None:
 
 def _refusal_outcome(refused: InvalidStatus) -> HearingOutcome:
     answer = refused.response
-    if answer.status_code < HTTPStatus.BAD_REQUEST:
-        return Malformed()
     return refusal_outcome(answer.status_code, answer.headers, answer.body)
 
 

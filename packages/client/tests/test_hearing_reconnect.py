@@ -277,7 +277,7 @@ def test_the_last_failed_attempt_ends_the_hearing_without_a_pause() -> None:
 
 
 @pytest.mark.parametrize(
-    ("refusal", "outcome"),
+    ("answer", "outcome"),
     [
         pytest.param(
             Refusal(RefusalCode.UNAUTHORIZED),
@@ -291,9 +291,9 @@ def test_the_last_failed_attempt_ends_the_hearing_without_a_pause() -> None:
     ],
 )
 def test_any_other_refusal_of_an_attempt_ends_the_hearing_with_it(
-    refusal: Refusal, outcome: HearingOutcome
+    answer: Refusal, outcome: HearingOutcome
 ) -> None:
-    visits, ended = visits_and_outcome(drains, refusal, ends_in_order)
+    visits, ended = visits_and_outcome(drains, answer, ends_in_order)
 
     assert (visits, ended) == (2, outcome)
 
