@@ -126,7 +126,7 @@ def test_the_resident_memory_with_a_voice_includes_what_its_synthesis_took(
 ) -> None:
     card = FakeNvidiaSmi(tmp_path, monkeypatch)
     card.use(1000)
-    service = HEARING.Service("http://127.0.0.1:1", None, None)  # type: ignore[arg-type]
+    service = HEARING.Service("http://127.0.0.1:1", None, None)
     synthesis_mib = 700
 
     @contextlib.contextmanager
@@ -159,7 +159,7 @@ def test_the_peak_is_never_below_the_warmed_resident_reading(
 
     @contextlib.contextmanager
     def serve(*_: str) -> Iterator[object]:
-        yield HEARING.Service("http://127.0.0.1:1", None, None)  # type: ignore[arg-type]
+        yield HEARING.Service("http://127.0.0.1:1", None, None)
 
     def speak(*_: object) -> tuple[bytes, float, float]:
         card.use(1000 + synthesis_mib)
@@ -183,7 +183,7 @@ def test_the_record_names_the_clips_a_language_was_measured_with() -> None:
 
     def clips_recorded(question: bytes) -> object:
         record = HEARING.measure_language(
-            SimpleNamespace(),  # type: ignore[arg-type]
+            SimpleNamespace(),
             german,
             HEARING.Clip(question, b"long turn"),
             5,
@@ -211,7 +211,7 @@ def test_both_languages_run_in_one_fixed_order_for_every_clip() -> None:
     english = HEARING.LANGUAGES[1]
 
     HEARING.measure_language(
-        SimpleNamespace(),  # type: ignore[arg-type]
+        SimpleNamespace(),
         english,
         HEARING.Clip(b"question", b"long turn"),
         5,
@@ -256,7 +256,7 @@ def test_a_language_measured_with_one_delta_in_its_long_turn_is_not_measured() -
         return 0.5, "Wie spät"
 
     record = HEARING.measure_language(
-        SimpleNamespace(),  # type: ignore[arg-type]
+        SimpleNamespace(),
         german,
         HEARING.Clip(question, long_turn),
         runs,
@@ -289,7 +289,7 @@ def test_the_long_turn_runs_one_and_two_languages_interleaved_once_per_run() -> 
         return await _one_delta_turn(_, allowed, pcm)
 
     record = HEARING.measure_language(
-        SimpleNamespace(),  # type: ignore[arg-type]
+        SimpleNamespace(),
         german,
         HEARING.Clip(b"question", long_turn),
         runs,
@@ -305,7 +305,7 @@ def test_the_question_reports_its_language_step_without_a_limit() -> None:
     runs = 5
 
     record = HEARING.measure_language(
-        SimpleNamespace(),  # type: ignore[arg-type]
+        SimpleNamespace(),
         german,
         HEARING.Clip(b"question", b"long turn"),
         runs,
@@ -698,5 +698,5 @@ def test_a_taken_card_names_a_live_outcome_that_is_not_a_refusal(
         live_outcome=Unreachable(),
     )
 
-    live = result["refusals"]["live"]  # type: ignore[index]
+    live = result["refusals"]["live"]
     assert live["outcome"] == repr(Unreachable())

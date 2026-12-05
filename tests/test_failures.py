@@ -24,12 +24,12 @@ def _raise_at_depth(depth: int, error: Exception, cause: Exception | None) -> No
     raise error from cause
 
 
-def _raised(error: Exception, cause: Exception | None = None) -> Exception:
-    try:
-        _raise_at_depth(0, error, cause)
-    except Exception as raised:  # noqa: BLE001 - the raised link is the test's subject
-        return raised
-    pytest.fail("the error was not raised")
+def _raised(
+    error: Exception, cause: Exception | None = None, *, depth: int = 0
+) -> Exception:
+    with pytest.raises(type(error)) as caught:
+        _raise_at_depth(depth, error, cause)
+    return caught.value
 
 
 def _logged(caplog: pytest.LogCaptureFixture, error: Exception) -> str:
@@ -49,7 +49,7 @@ def _logged(caplog: pytest.LogCaptureFixture, error: Exception) -> str:
 
 def _rendered_exception(record: logging.LogRecord) -> str:
     """The chain note logline renders under the message-free exception's type."""
-    rendered = logging.Formatter().formatException(record.exc_info)  # type: ignore[arg-type]
+    rendered = logging.Formatter().formatException(record.exc_info)
     return rendered.split("\n", 1)[1]
 
 
@@ -58,10 +58,7 @@ def test_every_link_and_every_frame_of_a_deep_chain_is_logged_outermost_first(
 ) -> None:
     error: Exception | None = None
     for kind in (KeyError, ValueError, TypeError, LookupError, RuntimeError):
-        try:
-            _raise_at_depth(40, kind(_SENTENCE), error)
-        except Exception as raised:  # noqa: BLE001 - each kind becomes the next link
-            error = raised
+        error = _raised(kind(_SENTENCE), error, depth=40)
     assert error is not None
 
     message = _logged(caplog, error)
@@ -106,7 +103,7 @@ def test_an_error_code_is_labelled_only_when_it_is_a_bounded_int(
     caplog: pytest.LogCaptureFixture, error_code: object, suffix: str
 ) -> None:
     error = RuntimeError(_SENTENCE)
-    error.error_code = error_code  # type: ignore[attr-defined]
+    error.error_code = error_code
 
     lines = _logged(caplog, _raised(error)).split("\n")
 

@@ -103,8 +103,7 @@ def test_one_byte_over_the_held_limit_ends_the_hearing_during_a_pause() -> None:
             session = session_to(port, 30, 1, 5)
             async with session:
                 async with asyncio.timeout(WHOLE_RUN_SECONDS):
-                    while len(visits) < 2:  # noqa: ASYNC110, PLR2004 - a visit has no signal
-                        await asyncio.sleep(0.01)
+                    await visits.reached(2)
                 started = time.monotonic()
                 session.send(b"ab")
                 async with asyncio.timeout(WHOLE_RUN_SECONDS):

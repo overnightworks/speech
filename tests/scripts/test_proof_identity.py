@@ -10,13 +10,12 @@ import time
 import tomllib
 import urllib.error
 import urllib.parse
-import urllib.request
 from typing import TYPE_CHECKING
 
 import jwt
 import pytest
 
-from proof_identity import proof_identity
+from proof_identity import fetch_https, proof_identity
 from proof_minting import mint_pair
 
 if TYPE_CHECKING:
@@ -33,10 +32,7 @@ OWNER_ONLY = stat.S_IRUSR | stat.S_IWUSR
 
 
 def _fetch_key_set(identity: ProofIdentity, context: ssl.SSLContext) -> jwt.PyJWK:
-    with urllib.request.urlopen(  # noqa: S310 - the proof's own https URL
-        identity.jwks_url, context=context, timeout=10
-    ) as response:
-        (key,) = json.load(response)["keys"]
+    (key,) = json.loads(fetch_https(identity.jwks_url, context))["keys"]
     return jwt.PyJWK.from_dict(key)
 
 

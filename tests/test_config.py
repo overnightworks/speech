@@ -162,13 +162,13 @@ def test_settings_read_the_bind_address_from_the_environment(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """WIRE-01: settings read the bind address from the environment."""
-    all_interfaces = "0.0.0.0"  # noqa: S104 - the container form of the bind address
-    monkeypatch.setenv("SPEECH_HOST", all_interfaces)
+    another_interface = "192.0.2.7"
+    monkeypatch.setenv("SPEECH_HOST", another_interface)
     monkeypatch.setenv("SPEECH_PORT", "65535")
 
     settings = Settings()
 
-    assert (settings.host, settings.port) == (all_interfaces, 65535)
+    assert (settings.host, settings.port) == (another_interface, 65535)
 
 
 @pytest.mark.parametrize("port", ["0", "65536", "-1", "http", ""])

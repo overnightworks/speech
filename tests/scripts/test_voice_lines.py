@@ -6,7 +6,7 @@ import contextlib
 import json
 import os
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
@@ -19,7 +19,7 @@ from speech_client.wire import Language
 from tests.support.script_support import script_module
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
     from pathlib import Path
 
     from speech_client.wire import VoiceId
@@ -48,9 +48,10 @@ class Speaker:
     requests: int = 0
     spoken: list[tuple[str, Language]] = field(default_factory=list)
 
-    def __call__(  # noqa: D102
+    def __call__(
         self, text: str, _voice: VoiceId, language: Language
     ) -> tuple[bytes, float, float]:
+        """Record the request and answer with its audio, first byte and total."""
         self.requests += 1
         self.spoken.append((text, language))
         return wav(self.seconds, silent_seconds=0.5), self.firsts.pop(0), self.total
@@ -74,7 +75,7 @@ def arguments(**changes: object) -> SimpleNamespace:
     return SimpleNamespace(**{**given, **changes})
 
 
-def finals(*seconds: float):  # noqa: ANN201 - a test fake
+def finals(*seconds: float) -> Callable[[], float]:
     values = iter(seconds)
     return lambda: next(values)
 
@@ -165,7 +166,7 @@ def test_the_loaded_half_starts_only_after_the_signal_and_is_the_one_judged(
         arguments(two_halves=True, first_audio_max=0.3),
         speak,
         lambda: 1.0,
-        wait=lambda: events.append("wait"),
+        host=LINES.HostPorts(wait=lambda: events.append("wait")),
     )
 
     warm_up_and_idle_runs = 1 + 3
@@ -247,7 +248,7 @@ def test_a_run_samples_the_host_before_and_after_with_its_load_and_busy_share() 
         arguments(runs=1, warmups=0),
         Speaker([0.1]),
         finals(1),
-        host=lambda: next(readings),
+        host=LINES.HostPorts(reading=lambda: next(readings)),
     )
 
     host = result["halves"]["single"]["host"]
@@ -287,7 +288,7 @@ def test_two_halves_with_the_live_route_signal_wait_and_judge_only_the_live_fina
     with os.fdopen(read, closefd=False) as stdin, monkeypatch.context() as patched:
         patched.setattr(sys, "stdin", stdin)
         with pytest.raises(SystemExit) as raised:
-            LINES.prove(parsed, **ports, live=live)
+            LINES.prove(parsed, replace(ports, live=live))
 
     captured = capsys.readouterr()
     assert raised.value.code == LINES.MISSED_EXIT
@@ -342,11 +343,12 @@ class FakeService:
     speaker: Speaker
 
     @contextlib.contextmanager
-    def service(self, *_: object) -> Iterator[SimpleNamespace]:  # noqa: D102
+    def service(self, *_: object) -> Iterator[SimpleNamespace]:
+        """Start noisily and yield the started service."""
         sys.stdout.write("noise from the service\n")
         yield SimpleNamespace(base_url="", minting=None)
 
-    def speak(  # noqa: ANN201, D102
+    def speak(
         self,
         _url: str,
         text: str,
@@ -354,19 +356,22 @@ class FakeService:
         _minting: object,
         *,
         language: Language,
-    ):
+    ) -> tuple[bytes, float, float]:
+        """Speak through the scripted speaker."""
         return self.speaker(text, voice, language)
 
-    def hear(self, *_: object) -> tuple[float, str]:  # noqa: D102
+    def hear(self, *_: object) -> tuple[float, str]:
+        """Hear one second and the word `text`."""
         return 1.0, "text"
 
-    def ports(self) -> dict[str, object]:  # noqa: D102
-        return {
-            "service": self.service,
-            "speak": self.speak,
-            "hear": self.hear,
-            "clip": lambda *_: b"",
-        }
+    def ports(self) -> LINES.ServicePorts:
+        """This fake as the ports `prove` takes."""
+        return LINES.ServicePorts(
+            service=self.service,
+            speak=self.speak,
+            hear=self.hear,
+            clip=lambda *_: b"",
+        )
 
 
 @pytest.fixture(autouse=True)
@@ -395,7 +400,7 @@ def test_the_command_prints_only_json_and_exits_by_the_lines(
     ports = fake.ports()
 
     with pytest.raises(SystemExit) as raised:
-        LINES.prove(parsed, **ports)
+        LINES.prove(parsed, ports)
 
     assert raised.value.code == exit_status
     assert json.loads(capsys.readouterr().out)["voice"] == VOICE
@@ -415,7 +420,7 @@ def test_a_gone_caller_ends_the_command_before_the_loaded_half(
     with os.fdopen(read, closefd=False) as stdin, monkeypatch.context() as patched:
         patched.setattr(sys, "stdin", stdin)
         with pytest.raises(SystemExit) as raised:
-            LINES.prove(parsed, **ports)
+            LINES.prove(parsed, ports)
 
     assert raised.value.code != 0
     warm_up_and_idle_run = 1 + 1
