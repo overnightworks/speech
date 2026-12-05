@@ -105,9 +105,9 @@ def start_server(
     """Start `command`, which listens on `socket_path`, and return once it is healthy.
 
     Call on the thread that lives as long as the worker: the parent death signal
-    follows the thread that created the child. What an earlier
-    server of `user_id` left in `shared_memory_directory` is removed first. Once
-    the server is healthy, `when_server_ends` runs when its process ends.
+    follows the thread that created the child. What an earlier server of
+    `user_id` left in `shared_memory_directory` is removed first. Once the server
+    is healthy, `when_server_ends` runs when its process ends.
     """
     remove_leftover_shared_memory(shared_memory_directory, user_id)
     process = subprocess.Popen(  # noqa: S603 - argv is the closed server command with no shell
