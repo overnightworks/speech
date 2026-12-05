@@ -131,24 +131,25 @@ class RuleBroken:
 type RelayOutcome = HearingOutcome | BrowserLeft | AppEnded | RuleBroken
 
 
-def _close_for(outcome: RelayOutcome) -> HopClose | None:  # noqa: PLR0911 - one per member
+def _close_for(outcome: RelayOutcome) -> HopClose | None:
     match outcome:
         case BrowserLeft():
-            return None
+            close = None
         case Closed() | NoToken() | AppEnded():
-            return HopClose.NORMAL
-        case RuleBroken(close):
-            return close
+            close = HopClose.NORMAL
+        case RuleBroken(broken):
+            close = broken
         case OverCap():
-            return HopClose.OVER_CAP
+            close = HopClose.OVER_CAP
         case Busy():
-            return HopClose.BUSY
+            close = HopClose.BUSY
         case PastDeadline():
-            return HopClose.PAST_DEADLINE
+            close = HopClose.PAST_DEADLINE
         case Refused() | Malformed() | Cut() | Unreachable() | ReconnectFailed():
-            return HopClose.SERVICE_FAILED
+            close = HopClose.SERVICE_FAILED
         case _:
             assert_never(outcome)
+    return close
 
 
 def _pass_on(
@@ -202,8 +203,10 @@ async def _deliver(
                 return AppEnded()
             await on_event(event)
     # After an unexpected failure the outcome stays `None`; leaving the session
-    # then raises that failure in place of this assertion.
-    assert session.outcome is not None  # noqa: S101 - events ran out
+    # then raises that failure in place of this error.
+    if session.outcome is None:
+        message = "the events ran out without an outcome"
+        raise RuntimeError(message)
     return session.outcome
 
 

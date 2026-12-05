@@ -49,7 +49,7 @@ if TYPE_CHECKING:
 
     from websockets.asyncio.server import ServerConnection
 
-    from speech_client.hearing import HearingOutcome
+    from speech_client.hearing import HearingOutcome, SessionTokens
     from speech_client.realtime_wire import ServerEvent
     from speech_client.relay import RelayOutcome
 
@@ -506,6 +506,33 @@ def test_a_failure_of_the_apps_event_handling_is_raised_and_leaves_nothing_behin
 
     assert not asyncio.run(scenario())
     assert session.left
+
+
+def test_a_failure_of_the_token_source_is_raised_from_the_hop_as_it_was() -> None:
+    failure = OSError("the source is down")
+
+    async def raises() -> SessionTokens:
+        raise failure
+
+    async def scenario() -> None:
+        session = HearingSession(
+            "http://127.0.0.1:1",
+            token_source=raises,
+            languages=(Language.EN,),
+            deadline_seconds=30,
+            held_limit_bytes=1,
+        )
+        with pytest.raises(OSError, match="source is down") as raised:
+            await relay(
+                _Browser([]),
+                session,
+                app_ended=asyncio.Event(),
+                on_event=_no_events,
+                frame_limit_bytes=FRAME_LIMIT,
+            )
+        assert raised.value is failure
+
+    asyncio.run(scenario())
 
 
 def test_a_finished_hop_leaves_no_task_behind() -> None:

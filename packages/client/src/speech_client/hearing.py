@@ -430,24 +430,29 @@ class HearingSession:
         traceback: TracebackType | None,
     ) -> None:
         """Close the connection and wait until the session is gone."""
-        assert self._runner is not None  # noqa: S101 - entered
-        assert self._end is not None  # noqa: S101 - entered
+        runner, end = self._entered()
         if left_under_cancellation(exception):
-            self._runner.cancel()
-        elif not self._end.done():
-            self._end.set_result(Closed())
+            runner.cancel()
+        elif not end.done():
+            end.set_result(Closed())
         # A cancel landing while the runner runs is passed to it and raised here; once
         # the runner has finished, asyncio raises it here or at the caller's next
         # await. Nothing absorbs it.
-        await self._runner
+        await runner
+
+    def _entered(self) -> tuple[asyncio.Task[None], asyncio.Future[HearingOutcome]]:
+        if self._runner is None or self._end is None:
+            message = "the session is used outside `async with`"
+            raise RuntimeError(message)
+        return self._runner, self._end
 
     def send(self, pcm: bytes) -> None:
         """Queue PCM16 audio; past the held limit the session ends with `OverCap`."""
-        assert self._end is not None  # noqa: S101 - entered
-        if self._end.done():
+        _, end = self._entered()
+        if end.done():
             return
         if self._held_bytes + len(pcm) > self._held_limit_bytes:
-            self._end.set_result(OverCap())
+            end.set_result(OverCap())
             return
         self._held.append(pcm)
         self._held_bytes += len(pcm)
@@ -542,12 +547,12 @@ class HearingSession:
             if opening_at is None:
                 return ReconnectFailed()
             self._moments.new_wire()
-            self._wire = _Wire(
+            wire = self._wire = _Wire(
                 offset_ms=input_milliseconds(self._written_bytes),
                 last_turn_end_ms=input_milliseconds(self._written_bytes),
             )
-            outcome = await self._wire_session(end, opening_at)
-            wire, self._wire = self._wire, None
+            outcome = await self._wire_session(wire, end, opening_at)
+            self._wire = None
             ended = self._ended_by(outcome, wire, clock())
             if ended is not None:
                 return ended
@@ -626,28 +631,13 @@ class HearingSession:
             return ReconnectCause.DRAIN
         return ReconnectCause.CUT
 
-    async def _wire_session(  # noqa: PLR0911 - one return per way a session ends
-        self, end: asyncio.Future[HearingOutcome], opening_at: float
+    async def _wire_session(
+        self, wire: _Wire, end: asyncio.Future[HearingOutcome], opening_at: float
     ) -> HearingOutcome:
-        wire = self._wire
-        assert wire is not None  # noqa: S101 - set by the caller
         opening = wire.opening = asyncio.timeout_at(opening_at)
         try:
             async with opening:
-                socket = await self._open(end)
-                if socket is None:
-                    return end.result()
-                if isinstance(socket, NoToken):
-                    return socket
-                try:
-                    await socket.send(self._update)
-                    wire.ended = await self._converse(socket, end, opening, wire)
-                    await socket.close()
-                    return wire.ended
-                finally:
-                    # websockets aborts only on its close timeout, not on a cancelled
-                    # close; aborting after a completed close is a no-op.
-                    socket.transport.abort()
+                return await self._opened_session(wire, end, opening)
         except TimeoutError as timed_out:
             return _timeout_outcome(timed_out, wire.ended, opening)
         except InvalidStatus as refused:
@@ -656,6 +646,27 @@ class HearingSession:
             return Cut() if isinstance(unparsed.__cause__, EOFError) else Malformed()
         except FAILURES as failure:
             return failure_outcome(failure)
+
+    async def _opened_session(
+        self,
+        wire: _Wire,
+        end: asyncio.Future[HearingOutcome],
+        opening: asyncio.Timeout,
+    ) -> HearingOutcome:
+        socket = await self._open(end)
+        if socket is None:
+            return end.result()
+        if isinstance(socket, NoToken):
+            return socket
+        try:
+            await socket.send(self._update)
+            wire.ended = await self._converse(socket, end, opening, wire)
+            await socket.close()
+            return wire.ended
+        finally:
+            # websockets aborts only on its close timeout, not on a cancelled
+            # close; aborting after a completed close is a no-op.
+            socket.transport.abort()
 
     async def _open(
         self, end: asyncio.Future[HearingOutcome]
@@ -674,8 +685,8 @@ class HearingSession:
     async def _connect(self) -> ClientConnection | NoToken:
         try:
             tokens = await self._token_source()
-        except Exception as failure:  # noqa: BLE001 - re-raised unchanged by `_run`
-            raise SourceFailedError(failure) from None
+        except Exception as failure:
+            raise SourceFailedError(failure) from failure
         if tokens is None:
             return NoToken()
         return await _Connect(
