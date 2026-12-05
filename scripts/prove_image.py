@@ -106,7 +106,7 @@ from prove_speech import (
     run_under_probe_run,
 )
 from shipped_catalogue import CATALOGUE
-from speech_client.hearing import Refused
+from speech_client.outcomes import Refused
 from speech_client.realtime_wire import PcmFormat
 from speech_client.wire import (
     Language,

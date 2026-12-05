@@ -64,7 +64,7 @@ from prove_speech import (
     started_speech,
 )
 from shipped_catalogue import ON_DEMAND_VOICES, first_language
-from speech_client.hearing import Refused
+from speech_client.outcomes import Refused
 from speech_client.wire import (
     SPEECH_PATH,
     Health,
@@ -534,7 +534,7 @@ def prove_taken_card(
                 service.minting,
             )
     freed = ports.freed(baseline)
-    file_code = refusal_code(file_answer.status_code, file_answer.content)
+    file_code = refusal_code(file_answer)
     live_status, live_code = (
         (live.status, live.code) if isinstance(live, Refused) else (None, None)
     )

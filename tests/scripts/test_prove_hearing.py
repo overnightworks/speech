@@ -14,8 +14,7 @@ from typing import TYPE_CHECKING
 import httpx2
 import pytest
 
-from speech_client.hearing import Refused
-from speech_client.outcomes import Unreachable
+from speech_client.outcomes import Refused, Unreachable
 from speech_client.wire import Health, RefusalCode, refusal
 from speech_service.hearing_models import HearingModel, fetch_model
 from tests.support.hear_support import VoiceWithDurationNoise, write_snapshot
@@ -465,9 +464,7 @@ def taken_card(
     health: Health,
     file_response: httpx2.Response,
     freed: bool,
-    live_outcome: object = Refused(
-        HTTPStatus.SERVICE_UNAVAILABLE, RefusalCode.UNAVAILABLE
-    ),
+    live_outcome: object = Refused(refusal(RefusalCode.UNAVAILABLE)),
 ) -> dict[str, object]:
     smi.use(100)
 

@@ -46,14 +46,16 @@ socket's logger above debug; no outcome and no repr carries a token or heard tex
   `events()` ran out, a closed union a caller matches with `assert_never`:
   - `Closed`: the connection ended in order, by the service or by leaving the
     context.
-  - `Refused`: the upgrade was answered with an HTTP refusal.
+  - `Refused`: the upgrade was answered with an HTTP refusal of the wire, with its
+    status, code and param, as for `speak` (`speech_client.outcomes`).
   - `Busy`: the refusal is `busy`, with the wait the service asks for, as for
     `speak`; a `busy` without a whole-second `Retry-After` is `Malformed`.
   - `OverCap`: the held audio would pass `held_limit_bytes`.
   - `Malformed`: a server message is not an event the wire names, the first
     event of a session is not `session.created` (WIRE-68), or the upgrade was
-    answered off the wire, a redirect included: none is followed, so no token
-    travels to another origin.
+    answered with a redirect or with a body other than the wire's refusal for
+    its code, at that code's status: none is followed, so no token travels to
+    another origin.
   - `NoToken`: the token source returned `None`.
   - `ReconnectFailed`: the reconnect bound ran out.
   - `Cut`, `PastDeadline` and `Unreachable`, as for `speak`
@@ -105,10 +107,8 @@ import contextlib
 import logging
 from collections import deque
 from dataclasses import dataclass, field
-from http import HTTPStatus
 from typing import TYPE_CHECKING, Final, Self
 
-from pydantic import ValidationError
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import (
     ConnectionClosed,
@@ -139,9 +139,9 @@ from speech_client.outcomes import (
     Malformed,
     OverCap,
     PastDeadline,
-    RetryAfterError,
+    Refused,
     Unreachable,
-    busy_wait,
+    refusal_outcome,
 )
 from speech_client.realtime_wire import (
     INPUT_BYTES_PER_SECOND,
@@ -164,7 +164,6 @@ from speech_client.realtime_wire import (
 )
 from speech_client.wire import (
     Language,
-    Refusal,
     RefusalCode,
     token_headers,
 )
@@ -179,14 +178,6 @@ if TYPE_CHECKING:
 @dataclass(frozen=True, slots=True)
 class Closed:
     """The connection ended in order."""
-
-
-@dataclass(frozen=True, slots=True)
-class Refused:
-    """The upgrade was refused over HTTP; `code` is `None` off the contract."""
-
-    status: int
-    code: RefusalCode | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,13 +262,6 @@ class _Wire:
     answered: bool = False
 
 
-def _refusal_code(body: bytes) -> RefusalCode | None:
-    try:
-        return Refusal.model_validate_json(body).error.code
-    except ValidationError:
-        return None
-
-
 def _timeout_outcome(
     timed_out: TimeoutError, ended: HearingOutcome | None, opening: asyncio.Timeout
 ) -> HearingOutcome:
@@ -319,15 +303,7 @@ async def _abandoned(opening: asyncio.Task[ClientConnection | NoToken]) -> None:
 
 def _refusal_outcome(refused: InvalidStatus) -> HearingOutcome:
     answer = refused.response
-    if answer.status_code < HTTPStatus.BAD_REQUEST:
-        return Malformed()
-    try:
-        wait = busy_wait(answer.status_code, answer.headers)
-    except RetryAfterError:
-        return Malformed()
-    if wait is not None:
-        return Busy(wait)
-    return Refused(answer.status_code, _refusal_code(answer.body))
+    return refusal_outcome(answer.status_code, answer.headers, answer.body)
 
 
 def _is_failed_attempt(outcome: HearingOutcome) -> bool:

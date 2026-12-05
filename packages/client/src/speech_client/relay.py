@@ -62,7 +62,6 @@ from speech_client.hearing import (
     NoToken,
     Reconnected,
     ReconnectFailed,
-    Refused,
 )
 from speech_client.outcomes import (
     Busy,
@@ -70,6 +69,7 @@ from speech_client.outcomes import (
     Malformed,
     OverCap,
     PastDeadline,
+    Refused,
     Unreachable,
 )
 from speech_client.realtime_wire import PcmFormat, SessionInput

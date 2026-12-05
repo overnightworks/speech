@@ -16,13 +16,18 @@ from hearing_figures import voiced_seconds, words
 from proof_minting import Minting
 from prove_speech import spoken_in_log
 from shipped_catalogue import CATALOGUE, ON_DEMAND_VOICES, PIPER_VOICES
-from speech_client.outcomes import RetryAfterError, busy_wait
+from speech_client.outcomes import (
+    Busy,
+    Malformed,
+    RetryAfterError,
+    busy_wait,
+    refusal_outcome,
+)
 from speech_client.realtime_wire import SoundName
 from speech_client.wire import (
     REFUSAL_STATUS,
     Health,
     Language,
-    Refusal,
     RefusalCode,
     RequestField,
     ResponseFormat,
@@ -199,23 +204,28 @@ def require_marked_wav(wav: bytes) -> None:
 
 def require_refusal(
     reply: Reply, expected: RefusalCode, param: RequestField | None = None
-) -> None:
-    """Fail unless `reply` is the wire refusal `expected`, with its status.
+) -> RequestField | None:
+    """The field the wire refusal `expected` names, or fail if `reply` is not it.
 
-    With `param`, the refusal must also name that field.
+    The client's parse judges the reply, status and body alike. With `param`,
+    the refusal must also name that field.
     """
-    try:
-        refusal = Refusal.model_validate_json(reply.body)
-    except ValueError:
+    outcome = refusal_outcome(reply.status, reply.headers, reply.body)
+    if isinstance(outcome, Malformed):
         message = f"status {reply.status} is no wire refusal"
-        raise SystemExit(message) from None
-    code = refusal.error.code
-    if code is not expected or reply.status != REFUSAL_STATUS[code]:
+        raise SystemExit(message)
+    code, named = (
+        (RefusalCode.BUSY, None)
+        if isinstance(outcome, Busy)
+        else (outcome.code, outcome.param)
+    )
+    if code is not expected:
         message = f"status {reply.status} refused as {code}, expected {expected}"
         raise SystemExit(message)
-    if param is not None and refusal.error.param != param:
-        message = f"{code} named {refusal.error.param}, expected {param}"
+    if param is not None and named != param:
+        message = f"{code} named {named}, expected {param}"
         raise SystemExit(message)
+    return named
 
 
 def require_fails(action: Callable[[], object], what: str, *, naming: str) -> None:
@@ -377,16 +387,14 @@ def require_limit_answer(reply: Reply, *, busy_allowed: bool = False) -> None:
     if reply.status == HTTPStatus.OK:
         _transcribed(reply)
     elif busy_allowed and reply.status == REFUSAL_STATUS[RefusalCode.BUSY]:
-        require_refusal(reply, RefusalCode.BUSY)
         try:
             busy_wait(reply.status, reply.headers)
         except RetryAfterError as error:
             raise SystemExit(str(error)) from None
-    else:
-        require_refusal(reply, RefusalCode.TOO_LARGE)
-        if Refusal.model_validate_json(reply.body).error.param != "file":
-            message = "the byte limit refused a body of exactly the limit"
-            raise SystemExit(message)
+        require_refusal(reply, RefusalCode.BUSY)
+    elif require_refusal(reply, RefusalCode.TOO_LARGE) != "file":
+        message = "the byte limit refused a body of exactly the limit"
+        raise SystemExit(message)
 
 
 def require_tmp_clean(before: TmpUsage, after: TmpUsage, recording_bytes: int) -> None:

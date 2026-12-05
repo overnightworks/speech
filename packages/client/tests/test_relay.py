@@ -19,7 +19,7 @@ from packages.client.tests.support.elapsed_support import (
     well_before,
 )
 from packages.client.tests.support.hearing_support import fixed_tokens
-from speech_client.hearing import OPENING_SECONDS, Closed, HearingSession, Refused
+from speech_client.hearing import OPENING_SECONDS, Closed, HearingSession
 from speech_client.outcomes import (
     Busy,
     BusyWait,
@@ -27,6 +27,7 @@ from speech_client.outcomes import (
     Malformed,
     OverCap,
     PastDeadline,
+    Refused,
     Unreachable,
 )
 from speech_client.realtime_wire import (
@@ -42,7 +43,7 @@ from speech_client.relay import (
     RuleBroken,
     relay,
 )
-from speech_client.wire import Language, RefusalCode
+from speech_client.wire import Language, RefusalCode, refusal
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
@@ -337,7 +338,7 @@ def test_a_rule_broken_frame_is_not_forwarded() -> None:
         (Busy(BusyWait(1)), HopClose.BUSY),
         (OverCap(), HopClose.OVER_CAP),
         (PastDeadline(), HopClose.PAST_DEADLINE),
-        (Refused(403, RefusalCode.UNAUTHORIZED), HopClose.SERVICE_FAILED),
+        (Refused(refusal(RefusalCode.UNAUTHORIZED)), HopClose.SERVICE_FAILED),
         (Malformed(), HopClose.SERVICE_FAILED),
         (Cut(), HopClose.SERVICE_FAILED),
         (Unreachable(), HopClose.SERVICE_FAILED),

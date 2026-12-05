@@ -6,7 +6,6 @@ import asyncio
 import contextlib
 import functools
 import logging
-from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
@@ -52,7 +51,6 @@ from speech_client.hearing import (
     ReconnectCause,
     Reconnected,
     ReconnectFailed,
-    Refused,
     SessionTokens,
 )
 from speech_client.outcomes import (
@@ -62,6 +60,7 @@ from speech_client.outcomes import (
     Malformed,
     OverCap,
     PastDeadline,
+    Refused,
     Unreachable,
 )
 from speech_client.realtime_wire import (
@@ -85,7 +84,13 @@ from speech_client.utterances import (
     ServiceFailed,
     Utterance,
 )
-from speech_client.wire import DRAIN_CLOSE_CODE, Language, RefusalCode, token_headers
+from speech_client.wire import (
+    DRAIN_CLOSE_CODE,
+    Language,
+    RefusalCode,
+    refusal,
+    token_headers,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Mapping
@@ -416,17 +421,15 @@ def test_a_failure_of_the_apps_callback_is_raised_unchanged(
     [
         pytest.param(hearing(), (), Bounds(), Closed(), HopClose.NORMAL, id="closed"),
         pytest.param(
-            functools.partial(service_refusing, HTTPStatus.FORBIDDEN),
+            functools.partial(service_refusing, RefusalCode.FORBIDDEN),
             (),
             Bounds(),
-            Refused(403, None),
+            Refused(refusal(RefusalCode.FORBIDDEN)),
             HopClose.SERVICE_FAILED,
             id="refused",
         ),
         pytest.param(
-            functools.partial(
-                service_refusing, HTTPStatus.TOO_MANY_REQUESTS, ("Retry-After", "7")
-            ),
+            functools.partial(service_refusing, RefusalCode.BUSY, ("Retry-After", "7")),
             (),
             Bounds(),
             Busy(BusyWait(retry_after_seconds=7)),
