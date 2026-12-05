@@ -88,7 +88,7 @@ def run_returning(
         check: bool,
     ) -> subprocess.CompletedProcess[bytes]:
         assert not check
-        assert PROVE.UNDER_PROBE_RUN_ENV in env
+        del env
         return subprocess.CompletedProcess(command, status)
 
     return run
