@@ -15,13 +15,12 @@ alone.
 import argparse
 import os
 import signal
-import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import FrameType
 
 from speech_qwen.parent_death import install_parent_death_signal
-from speech_qwen.server import remove_leftover_shared_memory
+from speech_qwen.server import remove_leftover_shared_memory, run_until_ended
 
 
 def main(
@@ -46,9 +45,7 @@ def main(
         from speech_qwen.model import pinned_server_command as server_command
 
     command = server_command(arguments.cache, arguments.socket)
-    # The scanner does not accept a guard on the two trusted-service paths.
-    with subprocess.Popen(command) as server:  # NOSONAR(S8705)  # noqa: S603 - the command is the closed pinned server
-        _end_as(server.wait())
+    _end_as(run_until_ended(command))
 
 
 def _tie_group_to_parent(expected_parent_pid: int) -> None:
@@ -61,17 +58,14 @@ def _tie_group_to_parent(expected_parent_pid: int) -> None:
     """
     if os.getpgrp() != os.getpid():
         raise RuntimeError
-    signal.signal(signal.SIGUSR1, _kill_group)
+    signal.signal(signal.SIGUSR1, kill_group)
     signal.signal(signal.SIGTERM, _wait_for_the_server)
     install_parent_death_signal(expected_parent_pid, signal.SIGUSR1)
 
 
-def _kill_group(_signal_number: int, _frame: FrameType | None) -> None:
-    # The launcher dies by its own group SIGKILL before coverage can write its data.
-    # test_the_whole_group_ends_with_the_service_even_before_a_stage_arms_its_own_signal
-    # drives it. The exception goes when vLLM-Omni's stages end with a server
-    # SIGKILLed while they spawn, so the launcher can exec the server again.
-    os.killpg(os.getpgrp(), signal.SIGKILL)  # pragma: no cover
+def kill_group(_signal_number: int, _frame: FrameType | None) -> None:
+    """End the launcher and every process of its group at once."""
+    os.killpg(os.getpgrp(), signal.SIGKILL)
 
 
 def _wait_for_the_server(_signal_number: int, _frame: FrameType | None) -> None:

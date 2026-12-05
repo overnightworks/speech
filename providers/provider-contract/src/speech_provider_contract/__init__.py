@@ -11,10 +11,7 @@ import re
 import traceback
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING, TypeGuard
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
+from typing import TypeGuard
 
 QWEN_SAMPLE_RATE = 24_000
 QWEN_MODEL_ID = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
@@ -57,6 +54,8 @@ _UNPRINTABLE = re.compile(r"[^\x20-\x7e]")
 _EXCEPTION_CAUSE = BaseException.__dict__["__cause__"]
 _EXCEPTION_CONTEXT = BaseException.__dict__["__context__"]
 _EXCEPTION_TRACEBACK = BaseException.__dict__["__traceback__"]
+_TYPE_MODULE = type.__dict__["__module__"]
+_TYPE_QUALNAME = type.__dict__["__qualname__"]
 _OS_ERROR_ERRNO = OSError.__dict__["errno"]
 
 
@@ -77,7 +76,7 @@ def failure_links(error: BaseException) -> tuple[FailureLink, ...]:
     A message, argument, note, filename or local can hold the text a person
     spoke or heard, so only the type, the errno, an int error code and the code
     frames are read, each without running the exception's own code. Every
-    character outside printable ASCII is escaped. This never raises.
+    character outside printable ASCII is escaped.
     """
     links: list[FailureLink] = []
     seen: set[int] = set()
@@ -90,42 +89,40 @@ def failure_links(error: BaseException) -> tuple[FailureLink, ...]:
 
 
 def _next_link(link: BaseException) -> BaseException | None:
-    cause = _guarded(lambda: _EXCEPTION_CAUSE.__get__(link), None)
-    if cause is not None:
-        return cause
-    return _guarded(lambda: _EXCEPTION_CONTEXT.__get__(link), None)
+    cause = _EXCEPTION_CAUSE.__get__(link)
+    return cause if cause is not None else _EXCEPTION_CONTEXT.__get__(link)
 
 
 def _label(link: BaseException) -> str:
     kind = type(link)
-    module = _exact_str(_guarded(lambda: kind.__module__, None))
-    name = _exact_str(_guarded(lambda: kind.__qualname__, None))
+    module = _exact_str(_TYPE_MODULE.__get__(kind))
+    name = _exact_str(_TYPE_QUALNAME.__get__(kind))
     return _escaped(f"{module}.{name}{_errno_label(link)}{_error_code_label(link)}")
 
 
 def _errno_label(link: BaseException) -> str:
-    number = _guarded(lambda: _OS_ERROR_ERRNO.__get__(link), None)
+    if not issubclass(type(link), OSError):
+        return ""
+    number = _OS_ERROR_ERRNO.__get__(link)
     if not _is_bounded_int(number):
         return ""
     return f"[{errno.errorcode.get(number, f'errno {number}')}]"
 
 
 def _error_code_label(link: BaseException) -> str:
-    code = _guarded(lambda: inspect.getattr_static(link, "error_code", None), None)
+    code = inspect.getattr_static(link, "error_code", None)
     return f" error_code {code}" if _is_bounded_int(code) else ""
 
 
 def _frames(link: BaseException) -> tuple[tuple[str, ...], ...]:
-    summaries = _guarded(
-        lambda: traceback.extract_tb(_EXCEPTION_TRACEBACK.__get__(link)), []
-    )
+    summaries = traceback.extract_tb(_EXCEPTION_TRACEBACK.__get__(link))
     return tuple(_frame_lines(summary) for summary in summaries)
 
 
 def _frame_lines(summary: traceback.FrameSummary) -> tuple[str, ...]:
     line = summary.lineno if type(summary.lineno) is int else "?"
     location = _escaped(f'  File "{summary.filename}", line {line}, in {summary.name}')
-    source = _exact_str(_guarded(lambda: summary.line, None), "")
+    source = _exact_str(summary.line, "")
     return (location, _escaped(f"    {source}")) if source else (location,)
 
 
@@ -141,10 +138,3 @@ def _escaped(text: str) -> str:
     return _UNPRINTABLE.sub(
         lambda match: match.group().encode("unicode_escape").decode("ascii"), text
     )
-
-
-def _guarded[T](read: Callable[[], T], fallback: T) -> T:
-    try:
-        return read()
-    except Exception:  # noqa: BLE001 - a failure's rendering never fails; a broken read renders its fallback
-        return fallback

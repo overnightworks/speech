@@ -69,6 +69,10 @@ def _killed_by(killing_signal: int) -> str:
     return f"import os; os.kill(os.getpid(), {killing_signal})"
 
 
+def _kept_handler(_signal_number: int, _frame: object) -> None:
+    """Stand for a handler the launcher leaves alone."""
+
+
 @pytest.fixture
 def restored_sigusr2() -> Iterator[None]:
     saved = signal.getsignal(signal.SIGUSR2)
@@ -161,19 +165,19 @@ def test_a_launcher_that_does_not_lead_its_group_ends_without_starting_a_server(
 
 @pytest.mark.usefixtures("restored_sigusr2")
 @pytest.mark.parametrize(
-    ("killing_signal", "disposition_reset"),
-    [(signal.SIGUSR2, True), (signal.SIGKILL, False)],
+    ("killing_signal", "disposition_after"),
+    [(signal.SIGUSR2, signal.SIG_DFL), (signal.SIGKILL, _kept_handler)],
 )
 def test_the_launcher_raises_its_servers_killing_signal_at_itself(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     killing_signal: signal.Signals,
-    disposition_reset: bool,  # noqa: FBT001 - a parametrized case, not an API
+    disposition_after: object,
 ) -> None:
     # In-process because a real self-kill ends the launcher before coverage writes.
     raised: list[tuple[int, int]] = []
     monkeypatch.setattr(os, "kill", lambda *kill: raised.append(kill))
-    signal.signal(signal.SIGUSR2, lambda *_: None)
+    signal.signal(signal.SIGUSR2, _kept_handler)
     arguments = _arguments(tmp_path, parent=1)
 
     with pytest.raises(SystemExit):
@@ -189,7 +193,7 @@ def test_the_launcher_raises_its_servers_killing_signal_at_itself(
         )
 
     assert raised == [(os.getpid(), killing_signal)]
-    assert (signal.getsignal(signal.SIGUSR2) is signal.SIG_DFL) is disposition_reset
+    assert signal.getsignal(signal.SIGUSR2) is disposition_after
 
 
 @pytest.mark.parametrize(
@@ -246,6 +250,18 @@ def test_the_launcher_survives_the_group_sigterm_and_leaves_its_server_the_defau
         finally:
             with suppress(ProcessLookupError):
                 os.killpg(launcher_process.pid, signal.SIGKILL)
+
+
+def test_the_group_kill_handler_kills_the_launchers_own_group(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # In-process because the real kill ends the launcher before coverage writes.
+    killed: list[tuple[int, int]] = []
+    monkeypatch.setattr(os, "killpg", lambda *kill: killed.append(kill))
+
+    launcher.kill_group(signal.SIGUSR1, None)
+
+    assert killed == [(os.getpgrp(), signal.SIGKILL)]
 
 
 def test_the_whole_group_ends_with_the_service_even_before_a_stage_arms_its_own_signal(

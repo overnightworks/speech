@@ -7,7 +7,6 @@ import errno
 import http.client
 import os
 import shutil
-import signal
 import socket
 import stat
 import subprocess
@@ -19,8 +18,6 @@ from functools import partial
 from http import HTTPStatus
 from pathlib import Path
 from typing import IO, TYPE_CHECKING
-
-from speech_qwen.parent_death import install_parent_death_signal
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -37,6 +34,8 @@ _SHARED_MEMORY_DIRECTORY = Path("/dev", "shm")
 _OWN_USER_ID = os.getuid()
 STDERR_THREAD_NAME = "speech-qwen-server-stderr"
 WATCH_THREAD_NAME = "speech-qwen-server-watch"
+_KILL_WITH_PARENT = ("setpriv", "--pdeathsig", "KILL")
+"""Arms SIGKILL for the process that creates it, then becomes the server."""
 
 
 class ServerStartError(RuntimeError):
@@ -101,12 +100,11 @@ def start_server(
     """
     remove_leftover_shared_memory(shared_memory_directory, user_id)
     process = subprocess.Popen(  # noqa: S603 - argv is the closed server command with no shell
-        command,
+        [*_KILL_WITH_PARENT, *command],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         close_fds=True,
-        preexec_fn=partial(install_parent_death_signal, os.getpid(), signal.SIGKILL),  # noqa: PLW1509 - no thread exists yet so the signal is set before exec
     )
     threading.Thread(
         target=_drain_stderr,
@@ -127,6 +125,12 @@ def start_server(
         daemon=True,
     ).start()
     return server
+
+
+def run_until_ended(command: Sequence[str]) -> int:
+    """Run `command` with this process's streams and return its wait status."""
+    with subprocess.Popen(command) as process:  # noqa: S603 - the command is the closed pinned server
+        return process.wait()
 
 
 def _call_when_ended(
