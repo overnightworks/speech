@@ -74,7 +74,7 @@ CALLER_WAIT_SECONDS: Final = 900.0
 """How long the command waits for the caller's line before it ends its service."""
 MISSED_EXIT: Final = 3
 GROWTH_TOLERANCE: Final = 1.25
-"""The share a session's last final may exceed its first by; more is a backlog."""
+"""The factor a session's last final may exceed its first by; more is a backlog."""
 AUDIBLE_SAMPLE: Final = 1000
 LOAD_AT_START_SETTING: Final = setting_variable("load_gpu_voices_at_start")
 MAX_SESSIONS_SETTING: Final = setting_variable("max_hearing_sessions")
@@ -221,12 +221,22 @@ def summarised(runs: Sequence[Run]) -> Summary:
     return Summary(result, host)
 
 
+def limit_line(limit: float, slowest: float) -> dict[str, object]:
+    """A limit with whether the slowest run kept it."""
+    return {"limit": limit, "met": slowest <= limit}
+
+
+def all_met(lines: Mapping[str, Mapping[str, object]]) -> bool:
+    """Whether every judged line is met."""
+    return all(line["met"] for line in lines.values())
+
+
 def judged(
     half: Mapping[str, Figure], limits: Mapping[str, float | None]
 ) -> dict[str, dict[str, object]]:
     """Each given limit with whether the half's slowest run kept it."""
     return {
-        name: {"limit": limit, "met": half[name].max <= limit}
+        name: limit_line(limit, half[name].max)
         for name, limit in limits.items()
         if limit is not None
     }
@@ -290,7 +300,7 @@ def document(
             for half, summary in halves.items()
         },
         "lines": lines,
-        "met": all(line["met"] for line in lines.values()),
+        "met": all_met(lines),
     }
 
 
@@ -335,10 +345,9 @@ def concurrent_lines(
         "met": all(finals[-1] <= finals[0] * GROWTH_TOLERANCE for finals in complete),
     }
     if final_max is not None:
-        lines["live_final_seconds"] = {
-            "limit": final_max,
-            "met": all(max(finals) <= final_max for finals in complete),
-        }
+        lines["live_final_seconds"] = limit_line(
+            final_max, max((max(finals) for finals in complete), default=0.0)
+        )
     return lines
 
 
@@ -370,7 +379,7 @@ def measure_sessions(
         "warmups": arguments.warmups,
         "clip_seconds": arguments.clip_seconds,
         "lines": lines,
-        "met": all(line["met"] for line in lines.values()),
+        "met": all_met(lines),
     }
 
 
