@@ -19,7 +19,7 @@ function tagAt(bytes: Uint8Array, offset: number): string {
  * Turns the body of a 16-bit mono PCM WAV, pushed in chunks of any size, into float samples.
  *
  * The header may split anywhere; chunks before `data` (the AI mark's LIST/INFO among them) are skipped, a
- * sample split across chunks is carried, and a `data` size of 0xFFFFFFFF means the body's end is the end.
+ * sample split across chunks is carried, and a `data` size of `STREAMING_DATA_SIZE` means the body's end is the end.
  */
 export class WavPcmDecoder {
   #phase: Phase = "riff";
