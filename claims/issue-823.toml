@@ -1,0 +1,8 @@
+claim_id = "0fc56c0569f44759b010102e9e8f020d"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "34b28dc121bcb91988757bad966f474b25af9cfb"
+branch = "claude/issue-823-player-gain-owner"
+scope = ["packages/browser/src/gain-fader.ts", "packages/browser/src/index.ts", "packages/browser/src/playback.ts", "packages/browser/src/player.ts", "packages/browser/src/queued.ts"]
+opened_commit = "237533d0ce9d4b663abc590d215e85cc3b32a2eb"
+whole_reason = "One extraction of the player's gain out of one class, with the playback types moved to a leaf module in the same package; the five files change together."
