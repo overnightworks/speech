@@ -51,6 +51,9 @@ from speech_client.wire import (
 )
 from speech_service.config import load_settings, setting_variable
 from speech_service.onnxruntime_telemetry import disable_onnxruntime_telemetry
+from speech_service.provider_process import (
+    HEALTH_DEADLINE_SECONDS as PROVIDER_DEADLINE_SECONDS,
+)
 from wav_audio import pcm_from_wav
 
 if TYPE_CHECKING:
@@ -104,7 +107,7 @@ TERMINATE_GRACE_SECONDS = 10
 KILL_WAIT_SECONDS = 5
 SPEAK_TIMEOUT_SECONDS = 120
 CONCURRENT_EXTRA_WAIT_SECONDS = 8.0
-READY_TIMEOUT_SECONDS = 600.0
+READY_TIMEOUT_SECONDS = float(PROVIDER_DEADLINE_SECONDS)
 HEALTH_DEADLINE_SECONDS = 5.0
 HEALTH_CAP_BYTES = 64 * 1024
 PIPER_FIRST_BYTE_LIMIT_S = 0.5
@@ -525,20 +528,14 @@ def _prove_speaking(
         sentences=MARKED_SENTENCES,
     )
     print("speak_sse_record", json.dumps(marks, sort_keys=True))
-    german = (
-        singles[voice].wav
-        if voice in singles
-        else figures.prove_speak_medians(
+    if voice not in singles:
+        figures.prove_speak_medians(
             speak,
             SENTENCE,
             voice,
             limit=PIPER_FIRST_BYTE_LIMIT_S,
             label="speak_wire_de",
-        ).wav
-    )
-    german_wav = Path(tempfile.mkdtemp(prefix="speech-proof-")) / "german.wav"
-    german_wav.write_bytes(german)
-    print("german_wav", german_wav)
+        )
     figures.prove_concurrent_speak(
         speak,
         voice,
@@ -551,7 +548,9 @@ def _prove_speaking(
     print("speaking_record", json.dumps(record, sort_keys=True))
 
 
-def contract_client_command(base_url: str, voice: str, minting_path: Path) -> list[str]:
+def contract_client_command(
+    base_url: str, voice: VoiceId, minting_path: Path
+) -> list[str]:
     """The contract client's argv: the minting file's path, never a key or a token."""
     client = Path(__file__).with_name("contract_client.py")
     return [
@@ -560,7 +559,7 @@ def contract_client_command(base_url: str, voice: str, minting_path: Path) -> li
         "--minting-file",
         str(minting_path),
         base_url,
-        voice,
+        voice.value,
     ]
 
 

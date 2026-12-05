@@ -127,21 +127,32 @@ class RecordingCompose(image_stack.Compose):
         return subprocess.CompletedProcess([], 0, json.dumps(answer), "")
 
 
-@pytest.mark.parametrize("voice", list(CATALOGUE))
-def test_the_session_speaks_each_voice_in_a_language_the_service_accepts(
-    minting: Minting, voice: VoiceId
-) -> None:
+def a_session(
+    compose: image_stack.Compose,
+    minting: Minting,
+    *,
+    tokens: list[str] | None = None,
+    heard: list[str] | None = None,
+) -> image_stack.Session:
+    """A session of the proof's first app over `compose`, with an empty log."""
     config = load_caller_config(image_stack.PROOF_TABLE)
-    compose = RecordingCompose((), {}, "run")
-    session = image_stack.Session(
+    return image_stack.Session(
         compose,
         config,
         proof_caller(config, next(iter(config.apps))),
         minting,
-        tokens=[],
-        heard=[],
+        tokens=tokens or [],
+        heard=heard or [],
         logs=[],
     )
+
+
+@pytest.mark.parametrize("voice", list(CATALOGUE))
+def test_the_session_speaks_each_voice_in_a_language_the_service_accepts(
+    minting: Minting, voice: VoiceId
+) -> None:
+    compose = RecordingCompose((), {}, "run")
+    session = a_session(compose, minting)
 
     session.speak({}, voice)
 
@@ -161,17 +172,10 @@ def test_the_kills_for_memory_are_read_from_a_cgroups_events() -> None:
 def test_a_session_over_another_stack_or_app_changes_only_that_part(
     minting: Minting,
 ) -> None:
-    config = load_caller_config(image_stack.PROOF_TABLE)
-    app = next(iter(config.apps))
-    session = image_stack.Session(
-        image_stack.Compose((), {}, "run"),
-        config,
-        proof_caller(config, app),
-        minting,
-        tokens=["token"],
-        heard=["heard"],
-        logs=["log"],
+    session = a_session(
+        image_stack.Compose((), {}, "run"), minting, tokens=["token"], heard=["heard"]
     )
+    app = next(iter(session.config.apps))
     override = REPOSITORY / "override.yaml"
 
     stacked = session.with_compose(session.compose.with_files((override,)))
@@ -184,7 +188,7 @@ def test_a_session_over_another_stack_or_app_changes_only_that_part(
         session.signing,
         session.tokens,
     )
-    assert spoken_as.speaker == proof_caller(config, app)
+    assert spoken_as.speaker == proof_caller(session.config, app)
     assert (spoken_as.compose, spoken_as.heard, spoken_as.logs) == (
         session.compose,
         session.heard,
@@ -202,16 +206,8 @@ def test_a_service_started_with_an_override_keeps_the_log_and_the_proofs_files(
         return subprocess.CompletedProcess(command, 0, "the log", "")
 
     monkeypatch.setattr(image_stack.subprocess, "run", run)
-    config = load_caller_config(image_stack.PROOF_TABLE)
-    app = next(iter(config.apps))
-    session = image_stack.Session(
-        image_stack.Compose((image_stack.PROOF_COMPOSE,), {}, "run"),
-        config,
-        proof_caller(config, app),
-        minting,
-        tokens=[],
-        heard=[],
-        logs=[],
+    session = a_session(
+        image_stack.Compose((image_stack.PROOF_COMPOSE,), {}, "run"), minting
     )
     override = REPOSITORY / "override.yaml"
 
