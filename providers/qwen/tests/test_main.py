@@ -256,12 +256,14 @@ def test_the_group_kill_handler_kills_the_launchers_own_group(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # In-process because the real kill ends the launcher before coverage writes.
+    launchers_group = 424242
     killed: list[tuple[int, int]] = []
+    monkeypatch.setattr(os, "getpgrp", lambda: launchers_group)
     monkeypatch.setattr(os, "killpg", lambda *kill: killed.append(kill))
 
     launcher.kill_group(signal.SIGUSR1, None)
 
-    assert killed == [(os.getpgrp(), signal.SIGKILL)]
+    assert killed == [(launchers_group, signal.SIGKILL)]
 
 
 def test_the_whole_group_ends_with_the_service_even_before_a_stage_arms_its_own_signal(
