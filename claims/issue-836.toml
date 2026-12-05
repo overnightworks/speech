@@ -1,8 +1,0 @@
-claim_id = "a867978cd9df4d11b9ac61a024f886b8"
-agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
-role = "builder"
-base = "39c624c76396f63ca9e3d00c6c057e34ceb8a71e"
-branch = "claude/issue-836-client-exception-tests"
-scope = ["packages/client/tests/test_hearing.py", "packages/client/tests/test_hearing_moments.py", "packages/client/tests/test_hearing_opening.py", "packages/client/tests/test_realtime_wire.py", "packages/client/tests/test_relay.py", "packages/client/tests/test_utterances_sustained.py", "packages/client/tests/test_wire.py", "providers/qwen/uv.lock", "uv.lock"]
-opened_commit = "f67731ede6162015bd72cca00f5b21042e6abbae"
-whole_reason = "One Sonar rule's 13 hits across the client's tests turn main red together; a partial fix leaves main red."
