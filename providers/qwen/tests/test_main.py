@@ -336,8 +336,8 @@ def test_a_relative_path_reaches_the_server_command_as_one_in_the_working_direct
     assert given == tmp_path.resolve() / text
 
 
-@pytest.mark.parametrize("directory", ["with space", "with'quote"])
-def test_an_unplain_socket_path_ends_the_launcher_before_any_server_starts(
+@pytest.mark.parametrize("directory", ["with\nnewline", "with\x01control"])
+def test_a_socket_path_with_a_control_character_ends_the_launcher_unserved(
     tmp_path: Path, directory: str
 ) -> None:
     arguments = _arguments(tmp_path, parent=1)
@@ -352,3 +352,33 @@ def test_an_unplain_socket_path_ends_the_launcher_before_any_server_starts(
             remove_leftovers=lambda: None,
             server_command=lambda _cache, _socket: pytest.fail("a server started"),
         )
+
+
+@pytest.mark.parametrize("link_name", [None, "link"], ids=["plain", "symlinked"])
+def test_a_tmpdir_shaped_socket_path_reaches_the_server_command_unresolved(
+    tmp_path: Path, link_name: str | None
+) -> None:
+    directory = tmp_path / "tmp dir+a@b~c"
+    directory.mkdir()
+    given = directory / "server.sock"
+    if link_name is not None:
+        link = tmp_path / link_name
+        link.symlink_to(directory)
+        given = link / "server.sock"
+    arguments = _arguments(tmp_path, parent=1)
+    arguments[arguments.index("--socket") + 1] = str(given)
+    received: list[Path] = []
+
+    def served(_cache: Path, socket_path: Path) -> list[str]:
+        received.append(socket_path)
+        return [sys.executable, "-c", "pass"]
+
+    with pytest.raises(SystemExit):
+        launcher.main(
+            arguments,
+            tie_to_parent=lambda _pid: None,
+            remove_leftovers=lambda: None,
+            server_command=served,
+        )
+
+    assert received == [given]
