@@ -32,7 +32,7 @@ import sys
 from speech_qwen import __main__ as launcher
 
 launcher.main(
-    ["--expected-parent-pid", sys.argv[1], "--cache", "unused", "--socket", "unused"],
+    ["--expected-parent-pid", sys.argv[1], "--cache", "/unused", "--socket", "/unused"],
     remove_leftovers=lambda: None,
     server_command=lambda cache, socket: sys.argv[2:],
 )
@@ -67,6 +67,10 @@ def _arguments(tmp_path: Path, parent: int) -> list[str]:
 
 def _killed_by(killing_signal: int) -> str:
     return f"import os; os.kill(os.getpid(), {killing_signal})"
+
+
+def _kept_handler(_signal_number: int, _frame: object) -> None:
+    """Stand for a handler the launcher leaves alone."""
 
 
 @pytest.fixture
@@ -161,19 +165,19 @@ def test_a_launcher_that_does_not_lead_its_group_ends_without_starting_a_server(
 
 @pytest.mark.usefixtures("restored_sigusr2")
 @pytest.mark.parametrize(
-    ("killing_signal", "disposition_reset"),
-    [(signal.SIGUSR2, True), (signal.SIGKILL, False)],
+    ("killing_signal", "disposition_after"),
+    [(signal.SIGUSR2, signal.SIG_DFL), (signal.SIGKILL, _kept_handler)],
 )
 def test_the_launcher_raises_its_servers_killing_signal_at_itself(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     killing_signal: signal.Signals,
-    disposition_reset: bool,  # noqa: FBT001 - a parametrized case, not an API
+    disposition_after: object,
 ) -> None:
     # In-process because a real self-kill ends the launcher before coverage writes.
     raised: list[tuple[int, int]] = []
     monkeypatch.setattr(os, "kill", lambda *kill: raised.append(kill))
-    signal.signal(signal.SIGUSR2, lambda *_: None)
+    signal.signal(signal.SIGUSR2, _kept_handler)
     arguments = _arguments(tmp_path, parent=1)
 
     with pytest.raises(SystemExit):
@@ -189,7 +193,7 @@ def test_the_launcher_raises_its_servers_killing_signal_at_itself(
         )
 
     assert raised == [(os.getpid(), killing_signal)]
-    assert (signal.getsignal(signal.SIGUSR2) is signal.SIG_DFL) is disposition_reset
+    assert signal.getsignal(signal.SIGUSR2) is disposition_after
 
 
 @pytest.mark.parametrize(
@@ -248,6 +252,20 @@ def test_the_launcher_survives_the_group_sigterm_and_leaves_its_server_the_defau
                 os.killpg(launcher_process.pid, signal.SIGKILL)
 
 
+def test_the_group_kill_handler_kills_the_launchers_own_group(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # In-process because the real kill ends the launcher before coverage writes.
+    launchers_group = 424242
+    killed: list[tuple[int, int]] = []
+    monkeypatch.setattr(os, "getpgrp", lambda: launchers_group)
+    monkeypatch.setattr(os, "killpg", lambda *kill: killed.append(kill))
+
+    launcher.kill_group(signal.SIGUSR1, None)
+
+    assert killed == [(launchers_group, signal.SIGKILL)]
+
+
 def test_the_whole_group_ends_with_the_service_even_before_a_stage_arms_its_own_signal(
     tmp_path: Path,
 ) -> None:
@@ -289,3 +307,48 @@ def test_the_whole_group_ends_with_the_service_even_before_a_stage_arms_its_own_
             if group is not None:
                 with suppress(ProcessLookupError):
                     os.killpg(group, signal.SIGKILL)
+
+
+@pytest.mark.parametrize("option", ["--cache", "--socket"])
+@pytest.mark.parametrize("text", ["relative/path", "--looks-like-an-option"])
+def test_a_relative_path_reaches_the_server_command_as_one_in_the_working_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, option: str, text: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    arguments = _arguments(tmp_path, parent=1)
+    position = arguments.index(option)
+    arguments[position : position + 2] = [f"{option}={text}"]
+    received: list[Path] = []
+
+    def served(cache: Path, socket_path: Path) -> list[str]:
+        received.extend([cache, socket_path])
+        return [sys.executable, "-c", "pass"]
+
+    with pytest.raises(SystemExit):
+        launcher.main(
+            arguments,
+            tie_to_parent=lambda _pid: None,
+            remove_leftovers=lambda: None,
+            server_command=served,
+        )
+
+    given = received[0 if option == "--cache" else 1]
+    assert given == tmp_path.resolve() / text
+
+
+@pytest.mark.parametrize("directory", ["with space", "with'quote"])
+def test_an_unplain_socket_path_ends_the_launcher_before_any_server_starts(
+    tmp_path: Path, directory: str
+) -> None:
+    arguments = _arguments(tmp_path, parent=1)
+    arguments[arguments.index("--socket") + 1] = str(
+        tmp_path / directory / "server.sock"
+    )
+
+    with pytest.raises(SystemExit, match="--socket"):
+        launcher.main(
+            arguments,
+            tie_to_parent=lambda _pid: None,
+            remove_leftovers=lambda: None,
+            server_command=lambda _cache, _socket: pytest.fail("a server started"),
+        )

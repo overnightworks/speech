@@ -1,4 +1,4 @@
-"""The parent-death signal the launcher and the voice-design server carry."""
+"""The parent-death signal the launcher carries."""
 
 import ctypes
 import os
