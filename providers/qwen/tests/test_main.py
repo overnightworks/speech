@@ -32,7 +32,7 @@ import sys
 from speech_qwen import __main__ as launcher
 
 launcher.main(
-    ["--expected-parent-pid", sys.argv[1], "--cache", "unused", "--socket", "unused"],
+    ["--expected-parent-pid", sys.argv[1], "--cache", "/unused", "--socket", "/unused"],
     remove_leftovers=lambda: None,
     server_command=lambda cache, socket: sys.argv[2:],
 )
@@ -307,3 +307,22 @@ def test_the_whole_group_ends_with_the_service_even_before_a_stage_arms_its_own_
             if group is not None:
                 with suppress(ProcessLookupError):
                     os.killpg(group, signal.SIGKILL)
+
+
+@pytest.mark.parametrize("option", ["--cache", "--socket"])
+def test_a_relative_path_is_refused_before_anything_starts(
+    tmp_path: Path, option: str
+) -> None:
+    arguments = _arguments(tmp_path, parent=1)
+    arguments[arguments.index(option) + 1] = "--relative"
+    started: list[str] = []
+
+    with pytest.raises(SystemExit) as refused:
+        launcher.main(
+            arguments,
+            tie_to_parent=lambda _pid: started.append("tied"),
+            remove_leftovers=lambda: started.append("cleaned"),
+        )
+
+    assert refused.value.code != 0
+    assert started == []
