@@ -11,12 +11,13 @@ import pytest
 
 import speaking_marks as marks
 from shipped_catalogue import CATALOGUE, PIPER_VOICES
-from speech_client.wire import AudioEventType, Health, Language, ResponseFormat
+from speech_client.wire import AudioEventType, GivesMarks, Language, ResponseFormat
 from speech_service.ogg_opus import ogg_opus_chunks
 from speech_service.pcm import wav_header
 from speech_service.service import Runtime, RuntimeDependencies
 from tests.support.fakes_support import SPEAK_SAMPLE_RATE, FakeMarkingSpeaking, sine_pcm
 from tests.support.identity_support import callers_trusting
+from tests.support.speaking_health_support import health_of
 from tests.support.tcp_server_support import serving_over_tcp
 
 if TYPE_CHECKING:
@@ -337,25 +338,11 @@ def test_every_voice_is_proved_in_every_format_with_its_own_text(
 def test_the_proof_needs_health_to_give_words_and_sounds(
     *, words: bool, sounds: bool, passes: bool
 ) -> None:
-    health = Health.model_validate(
-        {
-            "speaking": {
-                "ready": True,
-                "voices": {
-                    GERMAN_VOICE: {
-                        "model": "piper",
-                        "name": "n",
-                        "languages": ["de"],
-                        "takes_instructions": False,
-                        "gives_marks": {"words": words, "sounds": sounds},
-                        "ready": True,
-                        "sample_rate": 22_050,
-                    }
-                },
-            },
-            "hearing": {"model": "small", "ready": False},
-            "card_memory_mb": 0,
-        }
+    health = health_of(
+        hearing=False,
+        voices={GERMAN_VOICE: True},
+        languages=(Language.DE,),
+        gives_marks=GivesMarks(words=words, sounds=sounds),
     )
 
     if passes:

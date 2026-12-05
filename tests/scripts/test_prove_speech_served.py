@@ -98,7 +98,10 @@ def assert_ends_in_proof_ok_from_this_process(lines: list[str]) -> None:
 
 
 def test_piper_only_ends_in_proof_ok_with_hearing_beside_speaking_skipped(
-    minting: Minting, identity: ProofIdentity, capsys: pytest.CaptureFixture[str]
+    minting: Minting,
+    identity: ProofIdentity,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
 ) -> None:
     runtime = served_runtime(set(PIPER_VOICES), None)
 
@@ -107,6 +110,7 @@ def test_piper_only_ends_in_proof_ok_with_hearing_beside_speaking_skipped(
     assert_ends_in_proof_ok_from_this_process(lines)
     assert "hear_beside_speaking skipped: no hearing model named" in lines
     assert not starting_with(lines, "speak_wire_de_rep")
+    assert not list(tmp_path.glob("speech-proof-*"))
 
 
 def test_a_named_gpu_voice_is_measured_on_its_own(

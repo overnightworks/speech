@@ -259,8 +259,9 @@ def test_a_service_that_ignores_the_close_does_not_swallow_the_callers_timeout()
                 async with session_to(port):
                     await opened.wait()
 
+    stalled = scenario()
     with pytest.raises(TimeoutError):
-        asyncio.run(scenario())
+        asyncio.run(stalled)
 
 
 @pytest.mark.parametrize(

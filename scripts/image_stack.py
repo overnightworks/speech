@@ -30,6 +30,7 @@ from speech_client.realtime_wire import SoundName
 from speech_client.utterances import HeardSound
 from speech_client.wire import (
     CONTENT_TYPE_HEADER,
+    HEALTH_PATH,
     MODEL,
     SPEECH_PATH,
     TRANSCRIPTIONS_PATH,
@@ -345,7 +346,9 @@ class Session:
 
     def health(self) -> dict[str, dict[str, object]]:
         """`/health` as the caller container reads it."""
-        reply = send(self.compose, self.caller, self.service_url + "/health", {}, None)
+        reply = send(
+            self.compose, self.caller, self.service_url + HEALTH_PATH, {}, None
+        )
         return json.loads(reply.body)
 
     def post_recording(self, headers: Mapping[str, str], form: RecordingForm) -> Reply:

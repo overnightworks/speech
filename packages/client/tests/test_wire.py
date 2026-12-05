@@ -139,8 +139,9 @@ def _with_value(path: tuple[str, ...], value: object) -> dict[str, object]:
 def test_a_health_readiness_that_is_not_a_boolean_is_refused(
     path: tuple[str, ...], value: object
 ) -> None:
+    body = _with_value(path, value)
     with pytest.raises(ValidationError):
-        Health.model_validate(_with_value(path, value))
+        Health.model_validate(body)
 
 
 @pytest.mark.parametrize(
@@ -150,8 +151,9 @@ def test_a_health_readiness_that_is_not_a_boolean_is_refused(
 def test_a_health_integer_that_is_not_an_integer_is_refused(
     path: tuple[str, ...], value: object
 ) -> None:
+    body = _with_value(path, value)
     with pytest.raises(ValidationError):
-        Health.model_validate(_with_value(path, value))
+        Health.model_validate(body)
 
 
 def test_a_health_body_built_through_the_models_still_parses() -> None:
@@ -408,8 +410,9 @@ def test_a_request_for_the_audio_answers_with_the_media_type_of_its_format(
 def test_a_stream_format_outside_the_wire_is_refused_on_stream_format(
     value: object,
 ) -> None:
+    body = _speech_body(stream_format=value)
     with pytest.raises(ValidationError) as refused:
-        SpeechRequest.model_validate_json(_speech_body(stream_format=value))
+        SpeechRequest.model_validate_json(body)
 
     assert [error["loc"] for error in refused.value.errors()] == [("stream_format",)]
 

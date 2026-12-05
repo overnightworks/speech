@@ -1,55 +1,14 @@
 import { HoldCall, Queued, queuedOf, Scheduled, silence, type Loaded } from "./queued.js";
+import { GainFader, FADE_SECONDS } from "./gain-fader.js";
+import type { Held, Playback, PlaybackEnd } from "./playback.js";
 import { classify, contextTimeAt, playedBy } from "./timeline.js";
 import { openSound, type PcmStream } from "./wav-stream.js";
+
+export type { Held, Playback, PlaybackEnd, PlaybackStart } from "./playback.js";
 
 /** A sound the app hands over: its bytes (the player decodes a copy), or the URL of the app's own route that answers one.
  * A route answering 16-bit mono PCM `audio/wav` plays while its body still arrives; every other sound plays whole. */
 export type Sound = ArrayBuffer | string | URL;
-
-export type PlaybackEnd =
-  /** `playedSeconds`: the seconds of the sound the output played, read from the player's AudioContext clock and never more than the sound's length. After a page stall around the start call (see `PlaybackStart.contextTime`) it reads ahead of what was heard by up to the blocked time. A "played" sound played its full length; one that never started played 0. */
-  | { readonly kind: "played"; readonly playedSeconds: number }
-  | { readonly kind: "stopped"; readonly playedSeconds: number } // stop() or close(); a stop() ends the playing sound once its edge is over
-  | { readonly kind: "muted"; readonly playedSeconds: number } // setMuted(true), or a sound handed over while muted
-  | { readonly kind: "refused" } // no user activation, or resume() refused
-  | { readonly kind: "failed" }; // the fetch, the decode or a streamed body failed
-
-export type PlaybackStart =
-  /** `contextTime`: the time on `context`'s clock (`currentTime`) at which the sound's first sample plays, to within one render quantum, unless the page's task is blocked around the player's start call for longer than the output's lead (the larger of `baseLatency` and one render quantum); then the first sample plays later than `contextTime`, by up to the time the task was blocked. It places only the sound's first sample: a streamed sound's later chunk starts when it arrives if that is later than the one before ends, so the start plus a timing runs early after a stall. `Playback.playedSeconds()` reads how far the sound has played. `context` is the AudioContext the sound plays on. */
-  | { readonly kind: "playing"; readonly contextTime: number; readonly context: AudioContext }
-  | { readonly kind: "ended" }; // the sound ended first, so it has no start
-
-/**
- * How `Player.pauseAt` ended. It resolves once, when the player is held (the suspend has landed) or at once when no hold comes:
- * - `held`: the player holds, silent, and `playedSeconds` is the sound's read at the hold point: the position the call gave
- *   when it was ahead, else where the hold landed. It is what `Playback.playedSeconds()` reads while held and what a
- *   `stop()`, `setMuted(true)` or `close()` after the hold reports;
- * - `held_after_end`: the target ended on its own before the position (it ended, failed or was refused, or its stream
- *   ended or failed first, or the position was at its end), and the player holds at the next point: before the next
- *   waiting sound, or at once inside the next sound when that already plays;
- * - `overtaken`: the hold the call asked for will not come: a newer `pauseAt`, `resume()`, `stop()`, `setMuted(true)` or
- *   `close()` came first, the target was stopped or muted, a `stop()` of it is in flight, or it is not this player's.
- */
-export type Held =
-  | { readonly kind: "held"; readonly playedSeconds: number }
-  | { readonly kind: "held_after_end" }
-  | { readonly kind: "overtaken" };
-
-export interface Playback {
-  /** Resolves once and never rejects: "playing" with the sound's start when its source starts on a running context, "ended" when it ended first. */
-  readonly started: Promise<PlaybackStart>;
-  /** Resolves once and never rejects, with how the sound ended. A streamed body that breaks off ends "failed" where it broke. */
-  readonly ended: Promise<PlaybackEnd>;
-  /**
-   * The seconds of the sound the output has played by now, on the same clock and unit as `PlaybackEnd.playedSeconds`, so
-   * an app adds no start to it. After a page stall around the start call (see `PlaybackStart.contextTime`) it reads ahead of what was heard by up to the blocked time. It is 0 before the sound starts, stands still while the output waits for a late chunk
-   * and while paused, and reads the end's `playedSeconds` once the sound has ended (0 for a refused one, and for a failed one that never started; a failed one that played keeps what it played). While the sound is held (`pause()` or `pauseAt()`) it reads
-   * the hold point: where the volume's fade to silence ended, which is the position a `pauseAt` gave when it was ahead. The
-   * context runs on silently until the suspend lands, and the read does not follow it; after `resume()` it jumps forward by
-   * that run-on and never steps back. Never throws.
-   */
-  playedSeconds(): number;
-}
 
 export interface Player {
   /**
@@ -146,32 +105,14 @@ type Interruption = "stopped" | "muted";
 /** "pausing": the volume ramps to 0 and the context is not yet suspended; "paused": the context suspends or is suspended. */
 type Flow = "running" | "pausing" | "paused";
 
-/** The ramp the gain is on: where it starts and ends up, and when on the context's clock it starts and ends. */
-interface Ramp {
-  readonly from: number;
-  readonly target: number;
-  readonly startsAt: number;
-  readonly endsAt: number;
-}
-
-/** Where the linear ramp is at `time` of the context's clock. */
-function levelAt(ramp: Ramp, time: number): number {
-  return ramp.from + ((ramp.target - ramp.from) * (time - ramp.startsAt)) / (ramp.endsAt - ramp.startsAt);
-}
-
 const NONE = -1;
-/**
- * The edge of every volume change but mute and close: a step of the volume is a click, a linear ramp of this length is
- * not heard as one, and it is short enough to read as "at once".
- */
-const FADE_SECONDS = 0.03;
 const MILLISECONDS_PER_SECOND = 1000;
 /** The Web Audio render quantum; the audio graph advances in steps of this many frames. */
 const RENDER_QUANTUM_FRAMES = 128;
 
 class PlayerRun {
   readonly #context = new AudioContext();
-  readonly #gain = this.#context.createGain();
+  readonly #gain = new GainFader(this.#context);
   #queue: Queued[] = [];
   #playing: Scheduled | undefined;
   // Stop, close and mute bump the generation; a pump run goes on only in its own.
@@ -180,22 +121,13 @@ class PlayerRun {
   #muted = false;
   #closed = false;
   #flow: Flow = "running";
-  #ramp: Ramp | undefined;
   // The latest resume of the context, in flight or done.
   #resuming: Promise<boolean> = Promise.resolve(true);
-  // The context time the volume is back to 1 from: no sound starts under the stop's ramp before it.
-  #restoredAt = 0;
-  // Every call that sets the volume bumps the fade; a wait that began in an older one is overtaken.
-  #fade = 0;
   // The one pauseAt waiting for its hold: a newer call replaces it.
   #call: HoldCall | undefined;
 
-  constructor() {
-    this.#gain.connect(this.#context.destination);
-  }
-
   get tap(): AudioNode {
-    return this.#gain;
+    return this.#gain.node;
   }
 
   play(sound: Sound): Playback {
@@ -248,7 +180,7 @@ class PlayerRun {
       return;
     }
     this.#flow = "running";
-    void this.#resumeAndFadeIn(++this.#fade, this.#playing?.held);
+    void this.#resumeAndFadeIn(this.#gain.supersede(), this.#playing?.held);
   }
 
   stop(): void {
@@ -260,66 +192,25 @@ class PlayerRun {
     this.#muted = muted;
     if (muted) {
       this.#flow = "running";
-      this.#setVolume(0);
+      this.#gain.setVolume(0);
       this.#endAll("muted", { instant: true });
     } else if (wasMuted) {
-      this.#setVolume(1);
+      this.#gain.setVolume(1);
     }
   }
 
   close(): void {
     if (!this.#closed) {
       this.#closed = true;
-      this.#fade += 1;
+      this.#gain.supersede();
       this.#endAll("stopped", { instant: true });
       void this.#context.close();
     }
   }
 
-  /** The volume at once, for mute: no ramp, and no older ramp left to override it. */
-  #setVolume(volume: number): void {
-    this.#fade += 1;
-    this.#ramp = undefined;
-    this.#gain.gain.cancelScheduledValues(this.#context.currentTime);
-    this.#gain.gain.value = volume;
-  }
-
-  /**
-   * The volume back to 1 from `time` on, the end of a stop's edge. The stopped source's `ended` can reach the page
-   * while the render thread is still on the quantum that holds the source's last samples; a volume set at once would
-   * apply to them as a click, one set on the timeline at the ramp's end leaves them under the ramp.
-   */
-  #restoreVolumeAt(time: number): void {
-    this.#fade += 1;
-    this.#ramp = undefined;
-    this.#restoredAt = time;
-    this.#gain.gain.setValueAtTime(1, time);
-  }
-
-  /**
-   * Ramps the gain from where it is to `target` and returns the context time the ramp ends at. A ramp already on its
-   * way to `target` stays, so that a sound stopped at the end of it is cut where the volume is 0; one still ahead does not
-   * count, so a `pause()` or `stop()` while a `pauseAt` waits gets its own edge. Firefox lacks
-   * cancelAndHoldAtTime, so the ramp starts from the value the gain reads.
-   */
-  #rampTo(target: number): number {
-    const now = this.#context.currentTime;
-    if (this.#ramp?.target === target && this.#ramp.startsAt <= now && this.#ramp.endsAt > now) {
-      return this.#ramp.endsAt;
-    }
-    const param = this.#gain.gain;
-    const from = param.value;
-    const endsAt = now + FADE_SECONDS;
-    param.cancelScheduledValues(now);
-    param.setValueAtTime(from, now);
-    param.linearRampToValueAtTime(target, endsAt);
-    this.#ramp = { from, target, startsAt: now, endsAt };
-    return endsAt;
-  }
-
   /** Waits on the context's clock, where the page's timers lag, until it passes `time`; false if a later fade overtook it. */
   async #untilContextTime(time: number, fade: number): Promise<boolean> {
-    if (fade !== this.#fade) {
+    if (fade !== this.#gain.fade) {
       return false;
     }
     const seconds = time - this.#context.currentTime;
@@ -333,7 +224,7 @@ class PlayerRun {
   /** Ramps the volume up, unless a sound being stopped is to bring it back when it ends. */
   #fadeIn(): void {
     if (this.#playing?.stoppingAt === undefined) {
-      this.#rampTo(1);
+      this.#gain.rampTo(1);
     }
   }
 
@@ -356,7 +247,7 @@ class PlayerRun {
    */
   #holdNow(): void {
     this.#flow = "pausing";
-    const endsAt = this.#rampTo(0);
+    const endsAt = this.#gain.rampTo(0);
     // A hold point that has passed stays: the output fell silent there, a late page notices it only now.
     if (this.#playing !== undefined && !this.#playing.heldBy(this.#context.currentTime)) {
       this.#playing.held = { at: endsAt };
@@ -364,7 +255,7 @@ class PlayerRun {
     if (this.#call !== undefined) {
       this.#call.scheduledOn = undefined;
     }
-    void this.#suspendOnceFaded(endsAt, ++this.#fade);
+    void this.#suspendOnceFaded(endsAt, this.#gain.supersede());
   }
 
   /** The player is suspended: the call on the sound that plays is held where the sound was held, one after an end is held after it. */
@@ -400,12 +291,12 @@ class PlayerRun {
       if (!faded) {
         playing.held = undefined;
       }
-      this.#fade += 1;
+      this.#gain.supersede();
       if (restoreVolume && this.#flow === "running") {
         if (faded) {
           this.#holdNow();
         } else {
-          this.#rampTo(1);
+          this.#gain.rampTo(1);
         }
       }
     }
@@ -454,27 +345,13 @@ class PlayerRun {
     }
   }
 
-  /**
-   * The fade to 0 that ends exactly at the position on the audio clock, then the suspend. It starts from full volume, or
-   * from where a ramp up that is still on its way reaches at its start: a step to 1 inside that ramp would click.
-   */
+  /** The fade to 0 that ends exactly at the position on the audio clock, then the suspend. */
   #fadeAhead(call: HoldCall, playing: Scheduled): void {
     const endsAt = contextTimeAt(playing.chunks, call.position);
-    const startsAt = endsAt - FADE_SECONDS;
-    const param = this.#gain.gain;
-    const rising = this.#ramp?.target === 1 && this.#ramp.endsAt > startsAt ? this.#ramp : undefined;
-    const from = rising === undefined ? 1 : levelAt(rising, startsAt);
-    if (rising === undefined) {
-      param.setValueAtTime(from, startsAt);
-    } else {
-      param.cancelScheduledValues(startsAt);
-      param.linearRampToValueAtTime(from, startsAt);
-    }
-    param.linearRampToValueAtTime(0, endsAt);
-    this.#ramp = { from, target: 0, startsAt, endsAt };
+    this.#gain.fadeAhead(endsAt);
     playing.held = { at: endsAt, seconds: call.position };
     call.scheduledOn = playing;
-    void this.#suspendOnceFaded(endsAt, this.#fade);
+    void this.#suspendOnceFaded(endsAt, this.#gain.fade);
   }
 
   /** `ended` is the hold point this resume ends: a `pauseAt` thrown while the resume is in flight sets its own, which stays. */
@@ -483,12 +360,12 @@ class PlayerRun {
     // when the page's task that awaits the resume runs: the sounds play on where they paused, whatever the page's timing.
     this.#fadeIn();
     if (!(await this.#resume())) {
-      if (fade === this.#fade) {
+      if (fade === this.#gain.fade) {
         this.#flow = "paused";
       }
       return;
     }
-    if (fade === this.#fade) {
+    if (fade === this.#gain.fade) {
       if (this.#playing !== undefined) {
         // The hold ends once the context runs: a refused resume leaves the sound held at its point.
         if (this.#playing.held === ended) {
@@ -606,12 +483,12 @@ class PlayerRun {
   #schedule(scheduled: Scheduled, buffer: AudioBuffer, when: number): number {
     const source = this.#context.createBufferSource();
     source.buffer = buffer;
-    source.connect(this.#gain);
+    source.connect(this.#gain.node);
     source.onended = () => {
       scheduled.sources.delete(source);
       this.#settle(scheduled);
     };
-    const start = Math.max(when, this.#earliestKnownStart(), this.#restoredAt);
+    const start = Math.max(when, this.#earliestKnownStart(), this.#gain.restoredAt);
     scheduled.sources.set(source, start);
     source.start(start);
     scheduled.chunks.push({ start, seconds: buffer.duration });
@@ -634,7 +511,7 @@ class PlayerRun {
 
   #heardFrom(start: number): boolean {
     if (this.#flow === "pausing") {
-      return this.#ramp !== undefined && start < this.#ramp.endsAt;
+      return this.#gain.rampsPast(start);
     }
     return this.#flow === "running";
   }
@@ -719,7 +596,7 @@ class PlayerRun {
    * after it never plays, and Web Audio ends it only when its start passes, so it is dropped here.
    */
   #fadeOut(playing: Scheduled): void {
-    const endsAt = this.#rampTo(0);
+    const endsAt = this.#gain.rampTo(0);
     playing.stoppingAt = endsAt;
     for (const [source, start] of playing.sources) {
       if (start < endsAt) {
@@ -744,7 +621,7 @@ class PlayerRun {
     this.#playing = undefined;
     playing.item.end({ kind: "stopped", playedSeconds: playing.read(endsAt) });
     if (this.#flow === "running") {
-      this.#restoreVolumeAt(endsAt);
+      this.#gain.restoreVolumeAt(endsAt);
     }
     void this.#pump();
   }
