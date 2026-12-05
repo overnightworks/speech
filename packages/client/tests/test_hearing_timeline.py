@@ -31,7 +31,6 @@ from packages.client.tests.support.scripted_hearing_support import (
     Visit,
     completed,
     drains,
-    drains_before_opening,
     ends_in_order,
     opens,
     says,
@@ -46,7 +45,6 @@ from speech_client.hearing import (
     OPENING_SECONDS,
     RECONNECT_BOUND,
     Closed,
-    ReconnectBound,
     ReconnectCause,
     Reconnected,
 )
@@ -97,22 +95,26 @@ def test_one_byte_over_the_held_limit_ends_the_hearing_while_the_source_runs() -
 
 
 def test_one_byte_over_the_held_limit_ends_the_hearing_during_a_pause() -> None:
-    long_pause = ReconnectBound(attempts=3, pause_seconds=10, within_seconds=30)
+    pause_seconds = 10
+    pausing = asyncio.Event()
+
+    class AnnouncingBound:
+        """The reconnect bound, announcing that the session reads the pause it waits."""
+
+        attempts = 3
+        within_seconds = 30
+
+        @property
+        def pause_seconds(self) -> float:
+            pausing.set()
+            return pause_seconds
 
     async def scenario() -> tuple[HearingOutcome | None, float]:
-        hung_up = asyncio.Event()
-
-        async def fails_into_the_pause(
-            connection: ServerConnection, visit: Visit
-        ) -> None:
-            await drains_before_opening(connection, visit)
-            hung_up.set()
-
-        async with scripted(drains, fails_into_the_pause) as (port, _):
+        async with scripted(drains, UNAVAILABLE) as (port, _):
             session = session_to(port, 30, 1, 5)
             async with session:
                 async with asyncio.timeout(WHOLE_RUN_SECONDS):
-                    await hung_up.wait()
+                    await pausing.wait()
                 started = time.monotonic()
                 session.send(b"ab")
                 async with asyncio.timeout(WHOLE_RUN_SECONDS):
@@ -121,11 +123,11 @@ def test_one_byte_over_the_held_limit_ends_the_hearing_during_a_pause() -> None:
             return session.outcome, time.monotonic() - started
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(hearing, "RECONNECT_BOUND", long_pause)
+        patch.setattr(hearing, "RECONNECT_BOUND", AnnouncingBound())
         outcome, elapsed = asyncio.run(scenario())
 
     assert outcome == OverCap()
-    assert elapsed < well_before(long_pause.pause_seconds)
+    assert elapsed < well_before(pause_seconds)
 
 
 def test_the_needed_hold_covers_the_opening_bound_and_the_reconnect_bound() -> None:
