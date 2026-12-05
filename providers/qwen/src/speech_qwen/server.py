@@ -7,7 +7,6 @@ import errno
 import http.client
 import os
 import shutil
-import signal
 import socket
 import stat
 import subprocess
@@ -19,8 +18,6 @@ from functools import partial
 from http import HTTPStatus
 from pathlib import Path
 from typing import IO, TYPE_CHECKING
-
-from speech_qwen.parent_death import install_parent_death_signal
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -37,6 +34,9 @@ _SHARED_MEMORY_DIRECTORY = Path("/dev", "shm")
 _OWN_USER_ID = os.getuid()
 STDERR_THREAD_NAME = "speech-qwen-server-stderr"
 WATCH_THREAD_NAME = "speech-qwen-server-watch"
+_KILL_WITH_PARENT = ("setpriv", "--pdeathsig", "KILL")
+"""Arms SIGKILL for the thread that creates it, then becomes the server."""
+_CREATOR_CHECK = '[ "$PPID" = "$0" ] || exit 1; exec "$@"'
 
 
 class ServerStartError(RuntimeError):
@@ -84,6 +84,16 @@ def exit_worker() -> None:
     os._exit(1)
 
 
+def with_parent_death(command: Sequence[str], creator_pid: int) -> list[str]:
+    """Wrap `command` so it dies with its creator and never runs without one.
+
+    The kernel arms the signal only once `setpriv` runs, so a creator that died
+    before that would leave the server alive: the shell checks, with the signal
+    armed, that its parent is still `creator_pid`, and ends otherwise.
+    """
+    return [*_KILL_WITH_PARENT, "sh", "-c", _CREATOR_CHECK, str(creator_pid), *command]
+
+
 def start_server(
     command: Sequence[str],
     socket_path: Path,
@@ -94,19 +104,18 @@ def start_server(
 ) -> Server:
     """Start `command`, which listens on `socket_path`, and return once it is healthy.
 
-    Call on the worker's main thread before any other thread exists: the parent
-    death signal follows the thread that created the child. What an earlier
-    server of `user_id` left in `shared_memory_directory` is removed first. Once
-    the server is healthy, `when_server_ends` runs when its process ends.
+    Call on the thread that lives as long as the worker: the parent death signal
+    follows the thread that created the child. What an earlier server of
+    `user_id` left in `shared_memory_directory` is removed first. Once the server
+    is healthy, `when_server_ends` runs when its process ends.
     """
     remove_leftover_shared_memory(shared_memory_directory, user_id)
     process = subprocess.Popen(  # noqa: S603 - argv is the closed server command with no shell
-        command,
+        with_parent_death(command, os.getpid()),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         close_fds=True,
-        preexec_fn=partial(install_parent_death_signal, os.getpid(), signal.SIGKILL),  # noqa: PLW1509 - no thread exists yet so the signal is set before exec
     )
     threading.Thread(
         target=_drain_stderr,
@@ -127,6 +136,12 @@ def start_server(
         daemon=True,
     ).start()
     return server
+
+
+def run_until_ended(command: Sequence[str]) -> int:
+    """Run `command` with this process's streams and return its wait status."""
+    with subprocess.Popen(command) as process:  # noqa: S603 - the command is the closed pinned server
+        return process.wait()
 
 
 def _call_when_ended(

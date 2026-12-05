@@ -83,9 +83,7 @@ def _design(
     started: _Started, destination: Path, *, language: str = "en", count: int = 3
 ) -> list[Path]:
     return design_voice.design_voices(
-        DESCRIPTION,
-        language,
-        count,
+        design_voice.VoiceRequest(DESCRIPTION, language, count),
         destination,
         destination.parent / "cache",
         start=started,
@@ -239,9 +237,11 @@ def _run_main(
     calls: list[tuple[str, str, int, Path, Path]] = []
 
     def designed(
-        description: str, language: str, count: int, destination: Path, cache: Path
+        request: design_voice.VoiceRequest, destination: Path, cache: Path
     ) -> list[Path]:
-        calls.append((description, language, count, destination, cache))
+        calls.append(
+            (request.description, request.language, request.count, destination, cache)
+        )
         return [destination / "candidate-01.wav", destination / "candidate-02.wav"]
 
     monkeypatch.setattr(design_voice, "design_voices", designed)

@@ -8,6 +8,7 @@ import io
 import json
 import os
 import wave
+from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -37,6 +38,15 @@ _RESPONSE_SECONDS = 600.0
 _STOP_GRACE_SECONDS = 30.0
 
 
+@dataclass(frozen=True, slots=True)
+class VoiceRequest:
+    """The voice to design: its description, its language and how many candidates."""
+
+    description: str
+    language: str
+    count: int
+
+
 class DesignVoiceError(RuntimeError):
     """The server refused a design request or answered with no audio."""
 
@@ -58,16 +68,14 @@ def _download_checkpoint(repo_id: str, revision: str, cache: Path) -> str:
     )
 
 
-def design_voices(  # noqa: PLR0913 - one value per input of the script
-    description: str,
-    language: str,
-    count: int,
+def design_voices(
+    request: VoiceRequest,
     destination: Path,
     cache: Path,
     *,
     start: Callable[[Sequence[str], Path], Server] = start_until_stopped,
 ) -> list[Path]:
-    """Write `count` candidate WAVs of `description` and their transcripts.
+    """Write `request.count` candidate WAVs of the description and their transcripts.
 
     They go to `destination`.
 
@@ -75,15 +83,16 @@ def design_voices(  # noqa: PLR0913 - one value per input of the script
     `candidate-NN.txt`. Nothing is written when any candidate fails, and an
     existing candidate is never overwritten.
     """
-    sentence = REFERENCE_SENTENCES.get(language)
+    sentence = REFERENCE_SENTENCES.get(request.language)
     if sentence is None:
         message = "unsupported design language"
         raise ValueError(message)
-    if count < 1:
+    if request.count < 1:
         message = "the count of candidates must be at least 1"
         raise ValueError(message)
     audio_paths = [
-        destination / f"candidate-{number:02d}.wav" for number in range(1, count + 1)
+        destination / f"candidate-{number:02d}.wav"
+        for number in range(1, request.count + 1)
     ]
     destination.mkdir(parents=True, exist_ok=True)
     for path in audio_paths:
@@ -96,7 +105,12 @@ def design_voices(  # noqa: PLR0913 - one value per input of the script
     server = start_on_checkpoint(Path(checkpoint), start)
     with _stopped(server):
         audio_bodies = [
-            _render(server, description, QWEN_LANGUAGE_NAMES[language], sentence)
+            _render(
+                server,
+                request.description,
+                QWEN_LANGUAGE_NAMES[request.language],
+                sentence,
+            )
             for _ in audio_paths
         ]
     for path, body in zip(audio_paths, audio_bodies, strict=True):
@@ -178,9 +192,7 @@ def main() -> int:
     parser.add_argument("--cache", type=Path, required=True, help="the Hub cache")
     arguments = parser.parse_args()
     for path in design_voices(
-        arguments.description,
-        arguments.language,
-        arguments.count,
+        VoiceRequest(arguments.description, arguments.language, arguments.count),
         confined_destination(arguments.destination, Path.cwd()),
         arguments.cache,
     ):

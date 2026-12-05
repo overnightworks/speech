@@ -237,6 +237,29 @@ def test_the_worker_ends_when_its_server_dies_after_the_start(
             worker.kill()
 
 
+def test_a_server_never_runs_once_its_creator_is_gone(tmp_path: Path) -> None:
+    ran = tmp_path / "ran"
+    gone_creator = os.getpid() + 1
+
+    status = server_module.run_until_ended(
+        server_module.with_parent_death(["touch", str(ran)], gone_creator)
+    )
+
+    assert status != 0
+    assert not ran.exists()
+
+
+def test_a_server_runs_while_its_creator_lives(tmp_path: Path) -> None:
+    ran = tmp_path / "ran"
+
+    status = server_module.run_until_ended(
+        server_module.with_parent_death(["touch", str(ran)], os.getpid())
+    )
+
+    assert status == 0
+    assert ran.exists()
+
+
 @pytest.fixture
 def parent_death_signal_cleared() -> Iterator[None]:
     yield
