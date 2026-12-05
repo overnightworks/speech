@@ -1,0 +1,8 @@
+claim_id = "221d64da5900494489f6d6b269ebc70f"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "20ff73144870bf841ea9e37983749177fefa1655"
+branch = "claude/issue-812-client-internals-without-markers"
+scope = ["packages/client/src/speech_client/_transport.py", "packages/client/src/speech_client/hearing.py", "packages/client/src/speech_client/relay.py", "packages/client/tests"]
+opened_commit = "30307cbc8f51968580f70fa0ba270fa18e92e7d2"
+whole_reason = "The client's hearing, relay and transport modules and their tests change together for one kind of marker."
