@@ -34,6 +34,7 @@ from sustained_figures import (
     Tally,
     Timed,
 )
+from tests.support.clock_support import FakeClock
 from tests.support.detector_support import ScriptedDetector
 from tests.support.detector_support import pattern_probabilities as windows
 
@@ -107,7 +108,9 @@ def test_a_cell_restarts_the_count_after_its_run_of_unvoiced_windows(run: int) -
 def test_the_ruled_cell_sustains_where_the_services_defaults_do(pause: str) -> None:
     probabilities = windows("v" * 8 + pause + "v" * 14)
     session = HearingSession(
-        lambda: 0.0, ScriptedDetector(probabilities), DEFAULT_LIVE_SILENCE_SECONDS
+        FakeClock().now,
+        ScriptedDetector(probabilities),
+        DEFAULT_LIVE_SILENCE_SECONDS,
     )
     session.sustain_after(DEFAULT_SUSTAINED_SPEECH_MS)
     events = session.add(bytes(len(probabilities) * WINDOW_SAMPLES * BYTES_PER_SAMPLE))

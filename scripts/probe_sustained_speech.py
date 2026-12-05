@@ -329,7 +329,7 @@ def fetch(cache: Path, pinned: Pinned) -> bytes:
 
 def parse_xml(data: bytes) -> Element:
     """The root of an annotation file; a DOCTYPE or ENTITY declaration is refused."""
-    return DefusedET.fromstring(data)
+    return DefusedET.fromstring(data, forbid_dtd=True)
 
 
 def decode_wav(data: bytes) -> tuple[int, np.ndarray]:

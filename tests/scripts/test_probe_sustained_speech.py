@@ -408,11 +408,18 @@ def test_a_cached_file_that_is_not_the_pin_is_refused(cache: Path) -> None:
         PROBE.fetch(cache, pinned)
 
 
-def test_an_annotation_that_declares_an_entity_is_refused() -> None:
-    bomb = b'<!DOCTYPE x [<!ENTITY a "aaaa">]><x>&a;</x>'
-
+@pytest.mark.parametrize(
+    "document",
+    [
+        pytest.param(
+            b'<!DOCTYPE x [<!ENTITY a "aaaa">]><x>&a;</x>', id="declares-an-entity"
+        ),
+        pytest.param(b"<!DOCTYPE x><x/>", id="declares-only-a-doctype"),
+    ],
+)
+def test_an_annotation_with_a_doctype_is_refused(document: bytes) -> None:
     with pytest.raises(DefusedXmlException):
-        PROBE.parse_xml(bomb)
+        PROBE.parse_xml(document)
 
 
 @pytest.mark.parametrize(
