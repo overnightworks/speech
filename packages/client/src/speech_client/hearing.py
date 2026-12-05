@@ -57,30 +57,28 @@ socket's logger above debug; no outcome and no repr carries a token or heard tex
   - `NoToken`: the token source returned `None`.
   - `ReconnectFailed`: the reconnect bound ran out.
   - `Cut`, `PastDeadline` and `Unreachable`, as for `speak`
-    (`speech_client.outcomes`); `deadline_seconds` bounds the whole
-    hearing, reopenings included. `opening_seconds` (default `OPENING_SECONDS`)
-    bounds each opening: the token source, the handshake and the wait for the
-    first event, which the service sends first. A service that does not speak by
-    then ends the opening with `Unreachable`; a strictly smaller deadline wins.
+    (`speech_client.outcomes`); `deadline_seconds` bounds the whole hearing,
+    reopenings included. `opening_seconds` (default `OPENING_SECONDS`) bounds each
+    opening: the token source, the handshake and the wait for the first event, which
+    the service sends first. A service that does not speak by then ends the opening
+    with `Unreachable`; a strictly smaller deadline wins.
 
 Once the hearing has had one successful opening, a session that closes with
-`DRAIN_CLOSE_CODE` or is cut after its `session.created`, having sent no `error`
-and no `failed` item, is reopened at the same origin with the same
-`session.update`: `Reconnected` reports why and which stretch of audio went
-unheard, and the new session's items start afresh. Any other end, and any end
-before the first success, ends the hearing as it did. `RECONNECT_BOUND` bounds
-the reopening from the end of the open session; a session that answered resets
-it. A session answers with an event about the audio or a transcript after its
-`session.created`; a repeated `session.created` and `session.updated` do not.
-A refusal `unavailable` or `busy` (its `Retry-After` is not waited for),
-`Unreachable`, a cut before `session.created`, an expired opening bound and a
-session that ended without answering each count as one failed attempt. A
-session that ended without answering does not restart the total time, which
-runs from the end of the last session that answered, or of the first session
-when none did, less the time the sessions since stayed open. No timer of it runs
-while a session is open, so a reopened session that stays open, silent or not,
-runs to the hearing deadline. Any other
-refusal or `Malformed` ends the hearing with that outcome.
+`DRAIN_CLOSE_CODE` or is cut after its `session.created`, having sent no `error` and no
+`failed` item, is reopened at the same origin with the same `session.update`:
+`Reconnected` reports why and which stretch of audio went unheard, and the new session's
+items start afresh. Any other end, and any end before the first success, ends the
+hearing as it did. `RECONNECT_BOUND` bounds the reopening from the end of the open
+session; a session that answered resets it. A session answers with an event about the
+audio or a transcript after its `session.created`; a repeated `session.created` and
+`session.updated` do not. A refusal `unavailable` or `busy` (its `Retry-After` is not
+waited for), `Unreachable`, a cut before `session.created`, an expired opening bound and
+a session that ended without answering each count as one failed attempt. A session that
+ended without answering does not restart the total time, which runs from the end of the
+last session that answered, or of the first session when none did, less the time the
+sessions since stayed open. No timer of it runs while a session is open, so a reopened
+session that stays open, silent or not, runs to the hearing deadline. Any other refusal
+or `Malformed` ends the hearing with that outcome.
 
 The positions `events()` yields (`audio_start_ms`, `audio_end_ms`) lie on one
 audio timeline across reconnects: the service's position plus the audio of every
@@ -259,8 +257,8 @@ NEEDED_HOLD_BYTES: Final = int(
     max(OPENING_SECONDS, RECONNECT_BOUND.within_seconds) * INPUT_BYTES_PER_SECOND
 )
 
-# The socket logs request headers and frame texts at debug; this logger never
-# passes them on unless an app raises it on purpose.
+# The socket logs request headers and frame texts at debug; only an app that raises this
+# logger on purpose sees them.
 _SOCKET_LOGGER = logging.getLogger(f"{__name__}.socket")
 _SOCKET_LOGGER.setLevel(logging.WARNING)
 
@@ -359,13 +357,9 @@ def _refusal_outcome(refused: InvalidStatus) -> HearingOutcome:
 
 
 def _is_failed_attempt(outcome: HearingOutcome) -> bool:
-    match outcome:
-        case Busy() | Unreachable() | Cut():
-            return True
-        case Refused(code=RefusalCode.UNAVAILABLE):
-            return True
-        case _:
-            return False
+    if isinstance(outcome, Refused):
+        return outcome.code is RefusalCode.UNAVAILABLE
+    return isinstance(outcome, Busy | Unreachable | Cut)
 
 
 class HearingSession:
@@ -430,24 +424,28 @@ class HearingSession:
         traceback: TracebackType | None,
     ) -> None:
         """Close the connection and wait until the session is gone."""
-        assert self._runner is not None  # noqa: S101 - entered
-        assert self._end is not None  # noqa: S101 - entered
+        runner, end = self._entered()
         if left_under_cancellation(exception):
-            self._runner.cancel()
-        elif not self._end.done():
-            self._end.set_result(Closed())
-        # A cancel landing while the runner runs is passed to it and raised here; once
-        # the runner has finished, asyncio raises it here or at the caller's next
-        # await. Nothing absorbs it.
-        await self._runner
+            runner.cancel()
+        elif not end.done():
+            end.set_result(Closed())
+        # A cancel landing while the runner runs is passed to it and raised here; after
+        # it, asyncio raises it here or at the next await. Nothing absorbs it.
+        await runner
+
+    def _entered(self) -> tuple[asyncio.Task[None], asyncio.Future[HearingOutcome]]:
+        if self._runner is None or self._end is None:
+            message = "the session is used outside `async with`"
+            raise RuntimeError(message)
+        return self._runner, self._end
 
     def send(self, pcm: bytes) -> None:
         """Queue PCM16 audio; past the held limit the session ends with `OverCap`."""
-        assert self._end is not None  # noqa: S101 - entered
-        if self._end.done():
+        _, end = self._entered()
+        if end.done():
             return
         if self._held_bytes + len(pcm) > self._held_limit_bytes:
-            self._end.set_result(OverCap())
+            end.set_result(OverCap())
             return
         self._held.append(pcm)
         self._held_bytes += len(pcm)
@@ -542,12 +540,12 @@ class HearingSession:
             if opening_at is None:
                 return ReconnectFailed()
             self._moments.new_wire()
-            self._wire = _Wire(
+            wire = self._wire = _Wire(
                 offset_ms=input_milliseconds(self._written_bytes),
                 last_turn_end_ms=input_milliseconds(self._written_bytes),
             )
-            outcome = await self._wire_session(end, opening_at)
-            wire, self._wire = self._wire, None
+            outcome = await self._wire_session(wire, end, opening_at)
+            self._wire = None
             ended = self._ended_by(outcome, wire, clock())
             if ended is not None:
                 return ended
@@ -626,28 +624,13 @@ class HearingSession:
             return ReconnectCause.DRAIN
         return ReconnectCause.CUT
 
-    async def _wire_session(  # noqa: PLR0911 - one return per way a session ends
-        self, end: asyncio.Future[HearingOutcome], opening_at: float
+    async def _wire_session(
+        self, wire: _Wire, end: asyncio.Future[HearingOutcome], opening_at: float
     ) -> HearingOutcome:
-        wire = self._wire
-        assert wire is not None  # noqa: S101 - set by the caller
         opening = wire.opening = asyncio.timeout_at(opening_at)
         try:
             async with opening:
-                socket = await self._open(end)
-                if socket is None:
-                    return end.result()
-                if isinstance(socket, NoToken):
-                    return socket
-                try:
-                    await socket.send(self._update)
-                    wire.ended = await self._converse(socket, end, opening, wire)
-                    await socket.close()
-                    return wire.ended
-                finally:
-                    # websockets aborts only on its close timeout, not on a cancelled
-                    # close; aborting after a completed close is a no-op.
-                    socket.transport.abort()
+                return await self._opened_session(wire, end, opening)
         except TimeoutError as timed_out:
             return _timeout_outcome(timed_out, wire.ended, opening)
         except InvalidStatus as refused:
@@ -656,6 +639,24 @@ class HearingSession:
             return Cut() if isinstance(unparsed.__cause__, EOFError) else Malformed()
         except FAILURES as failure:
             return failure_outcome(failure)
+
+    async def _opened_session(
+        self, wire: _Wire, end: asyncio.Future[HearingOutcome], opening: asyncio.Timeout
+    ) -> HearingOutcome:
+        socket = await self._open(end)
+        if socket is None:
+            return end.result()
+        if isinstance(socket, NoToken):
+            return socket
+        try:
+            await socket.send(self._update)
+            wire.ended = await self._converse(socket, end, opening, wire)
+            await socket.close()
+            return wire.ended
+        finally:
+            # websockets aborts only on its close timeout, not on a cancelled
+            # close; aborting after a completed close is a no-op.
+            socket.transport.abort()
 
     async def _open(
         self, end: asyncio.Future[HearingOutcome]
@@ -674,8 +675,8 @@ class HearingSession:
     async def _connect(self) -> ClientConnection | NoToken:
         try:
             tokens = await self._token_source()
-        except Exception as failure:  # noqa: BLE001 - re-raised unchanged by `_run`
-            raise SourceFailedError(failure) from None
+        except Exception as failure:
+            raise SourceFailedError(failure) from failure
         if tokens is None:
             return NoToken()
         return await _Connect(
