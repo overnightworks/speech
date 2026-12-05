@@ -9,10 +9,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from speech_client.outcomes import Cut, PastDeadline, Unreachable
 from speech_client.wire import DRAIN_CLOSE_CODE
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,36 +89,40 @@ def reopening_cause(outcome: object, wire: WireFacts[object]) -> ReconnectCause 
     return ReconnectCause.CUT
 
 
-class Reconnecting:
-    """The reconnect under way, if any, and the bound it runs against."""
+class Reconnecting[Outcome]:
+    """The reconnect under way, if any, and the bound it runs against.
 
-    def __init__(self, bound: ReconnectBound, opening_seconds: float) -> None:
+    `is_failed_attempt` decides whether an outcome counts as a failed attempt of
+    a reconnect.
+    """
+
+    def __init__(
+        self,
+        bound: ReconnectBound,
+        opening_seconds: float,
+        is_failed_attempt: Callable[[Outcome], bool],
+    ) -> None:
         self._bound = bound
         self._opening_seconds = opening_seconds
-        self.interrupted: Interrupted | None = None
+        self._is_failed_attempt = is_failed_attempt
+        self._interrupted: Interrupted | None = None
 
     def opening_at(self, attempt_started: float) -> float | None:
         """When an opening begun now must be over; `None` once the bound ran out."""
         opening_at = attempt_started + self._opening_seconds
-        if self.interrupted is None:
+        if self._interrupted is None:
             return opening_at
-        bound_ends_at = self.interrupted.at + self._bound.within_seconds
+        bound_ends_at = self._interrupted.at + self._bound.within_seconds
         if attempt_started >= bound_ends_at:
             return None
         return min(opening_at, bound_ends_at)
 
-    def ended_by[Outcome](
-        self,
-        outcome: Outcome,
-        wire: WireFacts[Outcome],
-        now: float,
-        *,
-        failed_attempt: bool,
+    def ended_by(
+        self, outcome: Outcome, wire: WireFacts[Outcome], now: float
     ) -> Outcome | ReconnectFailed | None:
         """The outcome that ends the hearing, or `None` when another opening follows.
 
-        `failed_attempt` is whether the outcome counts as a failed attempt of a
-        reconnect. A reopening records its reconnect as the one under way.
+        A reopening records its reconnect as the one under way.
         """
         if wire.opened.is_set():
             cause = reopening_cause(outcome, wire)
@@ -124,17 +131,17 @@ class Reconnecting:
             interrupted = _interruption_by(cause, wire, now)
             if interrupted.failed_attempts >= self._bound.attempts:
                 return ReconnectFailed()
-            self.interrupted = interrupted
+            self._interrupted = interrupted
             return None
-        interrupted = self.interrupted
-        if interrupted is None or not failed_attempt:
+        interrupted = self._interrupted
+        if interrupted is None or not self._is_failed_attempt(outcome):
             return outcome
         interrupted.failed_attempts += 1
         if interrupted.failed_attempts >= self._bound.attempts:
             return ReconnectFailed()
         return None
 
-    def past_deadline[Outcome](
+    def past_deadline(
         self, deadline_at: float, now: float, wire: WireFacts[Outcome] | None
     ) -> Outcome | PastDeadline | Unreachable | ReconnectFailed:
         """The outcome of a hearing whose deadline passed while `wire` ran."""
@@ -150,22 +157,22 @@ class Reconnecting:
         opening_at = wire.opening.when() if wire.opening is not None else None
         if opening_at is None or opening_at > deadline_at:
             return PastDeadline()
-        if self.interrupted is None:
+        if self._interrupted is None:
             return Unreachable()
         # A reopening counts the attempt the bound ended, as when it wins alone.
-        ended = self.ended_by(Unreachable(), wire, now, failed_attempt=True)
+        ended = self.ended_by(Unreachable(), wire, now)
         if ended is None and self.opening_at(now) is None:
             return ReconnectFailed()
         return ended or PastDeadline()
 
     def take_interrupted(self) -> Interrupted | None:
         """The reconnect under way, which the session that opened now ends."""
-        interrupted, self.interrupted = self.interrupted, None
+        interrupted, self._interrupted = self._interrupted, None
         return interrupted
 
     def pause_seconds(self, now: float) -> float | None:
         """How long to wait after a failed attempt; `None` when none failed."""
-        interrupted = self.interrupted
+        interrupted = self._interrupted
         if interrupted is None or interrupted.failed_attempts == 0:
             return None
         bound_ends_in = interrupted.at + self._bound.within_seconds - now

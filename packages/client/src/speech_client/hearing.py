@@ -368,7 +368,9 @@ class HearingSession:
         self._deadline_seconds = deadline_seconds
         self._opening_seconds = opening_seconds
         self._held_limit_bytes = held_limit_bytes
-        self._reconnecting = Reconnecting(RECONNECT_BOUND, opening_seconds)
+        self._reconnecting = Reconnecting(
+            RECONNECT_BOUND, opening_seconds, is_failed_attempt=_is_failed_attempt
+        )
         self._held: deque[bytes] = deque()
         self._held_bytes = 0
         self._held_changed = asyncio.Event()
@@ -500,24 +502,13 @@ class HearingSession:
             )
             outcome = await self._wire_session(wire, end, opening_at)
             self._wire = None
-            ended = self._ended_by(outcome, wire, clock())
+            ended = self._reconnecting.ended_by(outcome, wire, clock())
             if ended is not None:
                 return ended
             pause = self._reconnecting.pause_seconds(clock())
             if pause is not None:
                 await asyncio.wait({end}, timeout=pause)
             attempt_started = clock()
-
-    def _ended_by(
-        self, outcome: HearingOutcome, wire: _Wire, now: float
-    ) -> HearingOutcome | None:
-        """The outcome that ends the hearing, or `None` when another opening follows."""
-        return self._reconnecting.ended_by(
-            outcome,
-            wire,
-            now,
-            failed_attempt=_is_failed_attempt(outcome),
-        )
 
     async def _wire_session(
         self, wire: _Wire, end: asyncio.Future[HearingOutcome], opening_at: float
