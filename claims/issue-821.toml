@@ -1,0 +1,7 @@
+claim_id = "d79cb3b966fd4a90a7d1338fdfa64c9b"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "e31fb1b1fb2a375ad3208382922aa590116166ba"
+branch = "claude/issue-821-reconnect-bound-owner"
+scope = ["packages/client/src/speech_client/_reconnect.py", "packages/client/src/speech_client/hearing.py"]
+opened_commit = "06790d6c820dd2b9ae5d101e2ec47adcd85aa892"
