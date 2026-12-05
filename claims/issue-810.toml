@@ -1,0 +1,8 @@
+claim_id = "1549857413f54e43a36b81ebfd72d7b7"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "20ff73144870bf841ea9e37983749177fefa1655"
+branch = "claude/issue-810-browser-wav-constants-from-generator"
+scope = ["AGENTS.md", "packages/browser/src", "packages/client/src/speech_client", "scripts/generate_browser_wire.py", "src/speech_service/pcm.py", "tests/scripts/test_generate_browser_wire.py"]
+opened_commit = "663363fe14bd7d4c1c56430865ef2303ab52196b"
+whole_reason = "One generator change and its consumers in Python and TypeScript move together, so --check covers every twin at once."
