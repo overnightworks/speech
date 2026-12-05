@@ -440,14 +440,15 @@ def test_a_wav_with_two_channels_is_refused() -> None:
 
 
 def test_a_file_that_is_not_cached_is_downloaded_into_the_cache_once(
-    cache: Path, tmp_path: Path
+    cache: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    origin = tmp_path / "origin.bin"
-    origin.write_bytes(b"corpus")
-    pinned = PROBE.Pinned("file.bin", origin.as_uri(), sha256_of(b"corpus"))
+    downloads = [b"corpus"]
+    monkeypatch.setattr(PROBE, "download_pinned", lambda _url, _sha256: downloads.pop())
+    pinned = PROBE.Pinned(
+        "file.bin", "https://example.invalid/file.bin", sha256_of(b"corpus")
+    )
 
     first = PROBE.fetch(cache, pinned)
-    origin.unlink()
     second = PROBE.fetch(cache, pinned)
 
     assert first == second == b"corpus"
