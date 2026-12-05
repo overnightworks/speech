@@ -1,0 +1,8 @@
+claim_id = "b924cab426f04c518743afe714125cda"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "4db30b4362101096a532d92736f10f5f237c9d32"
+branch = "claude/issue-833-proof-tests-share-arrangements"
+scope = ["quality/baseline.toml", "scripts/contract_client.py", "scripts/image_stack.py", "scripts/prove_speech.py", "tests/scripts", "tests/support/fakes_support.py", "tests/support/gpu_voice_support.py", "tests/support/hearing_health_support.py", "tests/support/speaking_health_support.py"]
+opened_commit = "6f1d7b984616a0305e1d495719834abf1a615219"
+whole_reason = "One shared arrangement replaces copies spread over the proof scripts' test modules, so the scripts and every test that copied it move together."
