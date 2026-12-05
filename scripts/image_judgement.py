@@ -111,7 +111,6 @@ def proof_caller(config: CallerConfig, app: str) -> ProofCaller:
     Only the key set's address comes from the table; the voice is the first Piper voice.
     """
     key_set = urlsplit(config.identity.jwks_url)
-    assert key_set.hostname is not None  # noqa: S101 - the owner validated an https URL
     return ProofCaller(
         app=app,
         voice=PIPER_VOICES[0],

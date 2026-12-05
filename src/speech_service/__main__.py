@@ -253,14 +253,14 @@ async def _finished_within(work: Callable[[], None], seconds: float) -> bool:
     """Run `work` on a daemon thread; whether it returned within `seconds`.
 
     A thread that outlasts the wait does not hold the process back at its exit,
-    and its `work` still runs on. An error `work` raises is raised here.
+    and its `work` still runs on. A `RuntimeError` `work` raises is raised here.
     """
     outcome: Future[None] = Future()
 
     def run() -> None:
         try:
             work()
-        except Exception as error:  # noqa: BLE001 - handed to the waiting coroutine
+        except RuntimeError as error:
             outcome.set_exception(error)
         else:
             outcome.set_result(None)

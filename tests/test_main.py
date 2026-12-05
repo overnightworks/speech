@@ -561,20 +561,19 @@ def test_serve_refuses_to_start_without_a_readable_caller_configuration(
 
 
 @pytest.mark.parametrize(
-    "taken",
-    [True, False],
+    "host",
+    ["127.0.0.1", "192.0.2.1"],
     ids=["address taken", "host not on this machine"],
 )
 def test_serve_exits_nonzero_naming_the_address_before_any_runtime_work(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
-    taken: bool,  # noqa: FBT001 - a parametrized case selector
+    host: str,
 ) -> None:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as holder:
         holder.bind(("127.0.0.1", 0))
         holder.listen()
         port = holder.getsockname()[1]
-        host = "127.0.0.1" if taken else "192.0.2.1"
         settings = _serving_settings(
             tmp_path,
             host=host,

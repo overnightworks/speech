@@ -363,7 +363,7 @@ def test_a_sentence_without_alignments_is_null_with_every_later_one() -> None:
 
 
 def test_a_sentence_whose_alignments_do_not_cover_its_phonemes_is_null() -> None:
-    short = replace(JA, token_samples=JA.token_samples[:-1])  # type: ignore[index]
+    short = replace(JA, token_samples=JA.token_samples[:-1])
 
     [mark] = marked("Ja.", [short], [ja_pass(1, None)])
 
@@ -538,7 +538,7 @@ def test_stress_opens_the_sound_after_a_gap_and_precedes_the_word_it_belongs_to(
 
     assert mark.sounds == (heard("a", 0.256, 0.512), heard("b", 0.768, 1.28))
     _, second = mark.words or ()
-    assert second.start > mark.sounds[1].start  # type: ignore[index]
+    assert second.start > mark.sounds[1].start
 
 
 def test_the_sounds_of_a_word_lie_inside_it_but_for_the_stress_before_the_first() -> (
