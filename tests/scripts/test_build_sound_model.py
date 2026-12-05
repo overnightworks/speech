@@ -122,8 +122,10 @@ def test_download_refuses_a_scheme_that_is_not_http_or_https(
 ) -> None:
     local = tmp_path / "local"
     local.write_bytes(b"bytes")
+    url = local.as_uri()
+    pin = hashlib.sha256(b"bytes").hexdigest()
     with pytest.raises(urllib.error.URLError, match="unknown url type"):
-        script.download_pinned(local.as_uri(), hashlib.sha256(b"bytes").hexdigest())
+        script.download_pinned(url, pin)
 
 
 @pytest.fixture
