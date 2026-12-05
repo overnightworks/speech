@@ -51,6 +51,12 @@ def _trusting_only(identity: ProofIdentity) -> ssl.SSLContext:
     return ssl.create_default_context(cafile=str(identity.ca_path))
 
 
+@pytest.mark.parametrize("url", ["file:///etc/hostname", "http://localhost/key-set"])
+def test_fetch_https_refuses_a_scheme_that_is_not_https(url: str) -> None:
+    with pytest.raises(urllib.error.URLError):
+        fetch_https(url, ssl.create_default_context())
+
+
 def test_a_minted_pair_verifies_against_the_key_set_served_over_trusted_https(
     identity: ProofIdentity, minting: Minting
 ) -> None:
