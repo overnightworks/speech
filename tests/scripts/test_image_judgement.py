@@ -180,11 +180,10 @@ def test_a_refusal_body_other_than_the_wire_builds_for_its_code_fails_the_proof(
         update={"error": wire.error.model_copy(update={"message": "no entry"})}
     )
 
+    forged_reply = Reply(wire.status, forged.model_dump_json().encode())
+
     with pytest.raises(SystemExit, match="no wire refusal"):
-        judged.require_refusal(
-            Reply(wire.status, forged.model_dump_json().encode()),
-            RefusalCode.FORBIDDEN,
-        )
+        judged.require_refusal(forged_reply, RefusalCode.FORBIDDEN)
 
 
 def test_locked_names_come_from_the_export_for_this_platform_and_its_projects() -> None:
