@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import contextlib
 import json
@@ -71,36 +70,16 @@ class Refusal:
         return REFUSAL_STATUS[self.code] if self.code else HTTPStatus.BAD_GATEWAY
 
 
-class Visits(list[Visit]):
-    """The visits so far, one per attempt, and the wait for one more to arrive."""
-
-    def __init__(self) -> None:
-        """Start with no visit."""
-        super().__init__()
-        self._arrival = asyncio.Event()
-
-    def arrive(self, visit: Visit) -> None:
-        """Record `visit` and wake whoever waits for the next one."""
-        self.append(visit)
-        self._arrival.set()
-
-    async def reached(self, count: int) -> None:
-        """Wait until `count` visits have arrived."""
-        while len(self) < count:
-            self._arrival.clear()
-            await self._arrival.wait()
-
-
 type Script = Refusal | Callable[[ServerConnection, Visit], Awaitable[None]]
 
 
 @contextlib.asynccontextmanager
-async def scripted(*scripts: Script) -> AsyncIterator[tuple[int, Visits]]:
+async def scripted(*scripts: Script) -> AsyncIterator[tuple[int, list[Visit]]]:
     """Serve connection n with script n (the last script serves the rest).
 
     Yield the port and the visits, one per attempt so far, refused ones included.
     """
-    visits = Visits()
+    visits: list[Visit] = []
     visit_of: dict[int, Visit] = {}
 
     def script_of(visit: Visit) -> Script:
@@ -108,7 +87,7 @@ async def scripted(*scripts: Script) -> AsyncIterator[tuple[int, Visits]]:
 
     def meets(connection: ServerConnection, request: Request) -> Response | None:
         visit = Visit(request.headers)
-        visits.arrive(visit)
+        visits.append(visit)
         visit_of[id(request)] = visit
         script = script_of(visit)
         if not isinstance(script, Refusal):
