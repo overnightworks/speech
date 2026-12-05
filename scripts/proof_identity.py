@@ -182,7 +182,8 @@ def fetch_https(url: str, context: ssl.SSLContext) -> bytes:
 
 def fetch_key_set(url: str, trust: Path) -> bytes:
     """The key set the proof identity serves, read once from the host."""
-    return fetch_https(url, ssl.create_default_context(cafile=str(trust)))
+    context = ssl.create_default_context(cafile=str(trust))
+    return fetch_https(url, context)
 
 
 def _key_server(
