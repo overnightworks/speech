@@ -46,7 +46,7 @@ from dataclasses import dataclass, field
 from time import monotonic
 from typing import TYPE_CHECKING, Final, Literal, overload
 
-from speech_client._speech_stream import Finished, Refused, speech_chunks, with_length
+from speech_client._speech_stream import Finished, speech_chunks, with_length
 from speech_client._transport import checked_origin
 from speech_client.health import UnexpectedStatus, fetch_health
 from speech_client.outcomes import (
@@ -55,6 +55,7 @@ from speech_client.outcomes import (
     Malformed,
     OverCap,
     PastDeadline,
+    Refused,
     Unreachable,
 )
 from speech_client.wire import (

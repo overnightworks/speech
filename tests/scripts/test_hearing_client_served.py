@@ -11,7 +11,7 @@ import pytest
 
 import hearing_figures as figures
 from hearing_figures import LIVE_INPUT_RATE
-from speech_client.hearing import Refused
+from speech_client.outcomes import Refused
 from speech_client.realtime_wire import (
     DurationUsage,
     ItemFailure,
@@ -20,7 +20,7 @@ from speech_client.realtime_wire import (
     TranscriptFailed,
     TranscriptLanguage,
 )
-from speech_client.wire import Language, RefusalCode
+from speech_client.wire import Language, RefusalCode, refusal
 from tests.support.detector_support import LevelDetector
 from tests.support.fakes_support import sine_pcm
 from tests.support.hear_support import HEARD_TEXT, FakeHearing, hear_runtime
@@ -138,7 +138,7 @@ def test_a_decode_held_until_the_last_frame_ends_the_turn_after_every_frame_was_
 def test_a_refused_live_session_ends_the_proof_naming_its_refusal(
     minting: Minting, identity: ProofIdentity
 ) -> None:
-    refusal = Refused(int(HTTPStatus.SERVICE_UNAVAILABLE), RefusalCode.UNAVAILABLE)
+    refused = Refused(refusal(RefusalCode.UNAVAILABLE))
 
     async def scenario() -> None:
         async with service_of(hear_runtime(None), minting, identity) as service:
@@ -146,7 +146,7 @@ def test_a_refused_live_session_ends_the_proof_naming_its_refusal(
 
     ended = scenario()
 
-    with pytest.raises(SystemExit, match=re.escape(f"completed: {refusal}")):
+    with pytest.raises(SystemExit, match=re.escape(f"completed: {refused}")):
         asyncio.run(ended)
 
 

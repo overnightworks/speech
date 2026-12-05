@@ -42,11 +42,10 @@ from speech_client.utterances import (
     Utterance,
     hear_utterances,
 )
-from speech_client.wire import Language
+from speech_client.wire import REFUSAL_STATUS, Language, RefusalCode, refusal
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
-    from http import HTTPStatus
 
     from websockets.asyncio.server import ServerConnection
     from websockets.http11 import Request
@@ -289,10 +288,13 @@ async def service_saying(
 
 @contextlib.asynccontextmanager
 async def service_refusing(
-    status: HTTPStatus, *headers: tuple[str, str]
+    code: RefusalCode, *headers: tuple[str, str]
 ) -> AsyncIterator[int]:
+    status = REFUSAL_STATUS[code]
+    body = refusal(code).model_dump_json().encode()
+
     def refuse(_: ServerConnection, __: Request) -> Response:
-        return Response(status.value, status.phrase, Headers(headers), b"")
+        return Response(status.value, status.phrase, Headers(headers), body)
 
     async with serve(handler_saying(), LOOPBACK, 0, process_request=refuse) as server:
         yield server.sockets[0].getsockname()[1]

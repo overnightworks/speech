@@ -7,8 +7,6 @@ from dataclasses import dataclass, field
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Final
 
-from pydantic import ValidationError
-
 from speech_client._traceparent import given_traceparent_headers
 from speech_client._transport import (
     body_pieces,
@@ -22,25 +20,21 @@ from speech_client.outcomes import (
     Malformed,
     OverCap,
     PastDeadline,
-    RetryAfterError,
+    Refused,
     Unreachable,
-    busy_wait,
+    refusal_outcome,
 )
 from speech_client.realtime_wire import PcmFormat
 from speech_client.wire import (
     EVENT_END,
     SPEECH_PATH,
     Language,
-    Refusal,
-    RefusalCode,
-    RequestField,
     ResponseFormat,
     SentenceMarks,
     StreamFormat,
     VoiceId,
     answer_media_type,
     read_audio_event,
-    refusal,
     speech_request_body,
     speech_request_headers,
 )
@@ -65,28 +59,6 @@ class Spoken:
     """The audio, exactly as the service sent it."""
 
     audio: bytes = field(repr=False)
-
-
-@dataclass(frozen=True, slots=True)
-class Refused:
-    """A refusal of the wire."""
-
-    refusal: Refusal
-
-    @property
-    def status(self) -> HTTPStatus:
-        """The HTTP status the service answered."""
-        return self.refusal.status
-
-    @property
-    def code(self) -> RefusalCode:
-        """Why the service refused."""
-        return self.refusal.error.code
-
-    @property
-    def param(self) -> RequestField | None:
-        """The request field at fault, if any."""
-        return self.refusal.error.param
 
 
 type StreamFailure = (
@@ -209,16 +181,7 @@ def _refusal(response: HTTPResponse) -> SpeakOutcome:
     body = read_within(response, _REFUSAL_BODY_LIMIT)
     if body is None:
         return Malformed()
-    try:
-        parsed = Refusal.model_validate_json(body)
-        wait = busy_wait(response.status, dict(response.getheaders()))
-    except ValidationError, RetryAfterError:
-        return Malformed()
-    if parsed.status != response.status:
-        return Malformed()
-    if parsed != refusal(parsed.error.code, parsed.error.param):
-        return Malformed()
-    return Refused(parsed) if wait is None else Busy(wait)
+    return refusal_outcome(response.status, dict(response.getheaders()), body)
 
 
 def _answer(

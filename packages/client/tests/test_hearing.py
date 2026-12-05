@@ -46,7 +46,6 @@ from speech_client.hearing import (
     OPENING_SECONDS,
     Closed,
     HearingSession,
-    Refused,
 )
 from speech_client.outcomes import (
     Busy,
@@ -55,9 +54,10 @@ from speech_client.outcomes import (
     Malformed,
     OverCap,
     PastDeadline,
+    Refused,
 )
 from speech_client.realtime_wire import TranscriptDelta
-from speech_client.wire import Language, RefusalCode
+from speech_client.wire import Language, RefusalCode, refusal
 
 if TYPE_CHECKING:
     import socket
@@ -99,6 +99,13 @@ async def _outcome_against(handler: object) -> HearingOutcome | None:
 def _http_answer(status_line: str, *headers: str, body: bytes = b"") -> bytes:
     head = [status_line, *headers, f"Content-Length: {len(body)}", "Connection: close"]
     return ("\r\n".join(head) + "\r\n\r\n").encode() + body
+
+
+def _refusal_body(code: RefusalCode) -> bytes:
+    return refusal(code).model_dump_json().encode()
+
+
+_BUSY = _refusal_body(RefusalCode.BUSY)
 
 
 def _upgrade_answered(answer: bytes) -> Callable[..., object]:
@@ -144,15 +151,25 @@ def test_a_server_that_breaks_the_wire_or_drops_ends_the_session_with_its_outcom
         ),
         (
             _http_answer("HTTP/1.1 503 Service Unavailable", body=b"no"),
-            Refused(503, None),
+            Malformed(),
         ),
         (
-            _http_answer("HTTP/1.1 429 Too Many Requests", "Retry-After: 7"),
+            _http_answer(
+                "HTTP/1.1 429 Too Many Requests", "Retry-After: 7", body=_BUSY
+            ),
             Busy(BusyWait(retry_after_seconds=7)),
         ),
-        (_http_answer("HTTP/1.1 429 Too Many Requests"), Malformed()),
+        (_http_answer("HTTP/1.1 429 Too Many Requests", body=_BUSY), Malformed()),
         (
-            _http_answer("HTTP/1.1 429 Too Many Requests", "Retry-After: soon"),
+            _http_answer(
+                "HTTP/1.1 429 Too Many Requests", "Retry-After: soon", body=_BUSY
+            ),
+            Malformed(),
+        ),
+        (
+            _http_answer(
+                "HTTP/1.1 401 Unauthorized", body=_refusal_body(RefusalCode.UNAVAILABLE)
+            ),
             Malformed(),
         ),
     ],
@@ -166,15 +183,12 @@ def test_an_upgrade_answered_off_the_wire_ends_the_session_with_its_outcome_at_o
 
 
 def test_a_refused_upgrade_with_the_contract_body_gives_its_code() -> None:
-    body = (
-        b'{"error":{"message":"m","type":"server_error","param":null,'
-        b'"code":"unavailable"}}'
-    )
+    body = _refusal_body(RefusalCode.UNAVAILABLE)
     answer = _http_answer("HTTP/1.1 503 Service Unavailable", body=body)
 
     ended = asyncio.run(_outcome_against_raw(_upgrade_answered(answer)))
 
-    assert ended == Refused(503, RefusalCode.UNAVAILABLE)
+    assert ended == Refused(refusal(RefusalCode.UNAVAILABLE))
 
 
 def test_a_redirect_is_not_followed() -> None:
