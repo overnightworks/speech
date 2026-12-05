@@ -500,8 +500,9 @@ def test_a_failure_of_the_apps_event_handling_is_raised_and_leaves_nothing_behin
         raise RuntimeError(message)
 
     async def scenario() -> set[asyncio.Task[object]]:
+        hop = _hop(_Browser([]), session, on_event=refuse)
         with pytest.raises(RuntimeError, match="the app failed"):
-            await _hop(_Browser([]), session, on_event=refuse)
+            await hop
         return asyncio.all_tasks() - {asyncio.current_task()}
 
     assert not asyncio.run(scenario())
@@ -522,14 +523,15 @@ def test_a_failure_of_the_token_source_is_raised_from_the_hop_as_it_was() -> Non
             deadline_seconds=30,
             held_limit_bytes=1,
         )
+        hop = relay(
+            _Browser([]),
+            session,
+            app_ended=asyncio.Event(),
+            on_event=_no_events,
+            frame_limit_bytes=FRAME_LIMIT,
+        )
         with pytest.raises(OSError, match="source is down") as raised:
-            await relay(
-                _Browser([]),
-                session,
-                app_ended=asyncio.Event(),
-                on_event=_no_events,
-                frame_limit_bytes=FRAME_LIMIT,
-            )
+            await hop
         assert raised.value is failure
 
     asyncio.run(scenario())

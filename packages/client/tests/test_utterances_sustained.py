@@ -196,20 +196,19 @@ def test_a_moment_handle_or_callback_without_the_rest_raises_before_any_connecti
         on_speech_sustained_from=_unused if from_callback else None,
     )
 
+    hearing = hear_utterances(
+        Browser(),
+        "http://127.0.0.1:1",
+        token_source=_unused,
+        languages=(),
+        deadline_seconds=1,
+        held_limit_bytes=1,
+        ended=asyncio.Event(),
+        callbacks=callbacks,
+        moments=SustainMoments() if handle else None,
+    )
     with pytest.raises(ValueError, match=r"moments|on_speech_sustained"):
-        asyncio.run(
-            hear_utterances(
-                Browser(),
-                "http://127.0.0.1:1",
-                token_source=_unused,
-                languages=(),
-                deadline_seconds=1,
-                held_limit_bytes=1,
-                ended=asyncio.Event(),
-                callbacks=callbacks,
-                moments=SustainMoments() if handle else None,
-            )
-        )
+        asyncio.run(hearing)
 
 
 def test_a_handle_names_a_moment_only_while_a_hearing_runs() -> None:

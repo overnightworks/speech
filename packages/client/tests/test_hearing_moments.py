@@ -159,8 +159,9 @@ def test_a_session_that_did_not_ask_for_sustained_speech_names_no_moment() -> No
         ):
             session.sustain_from_now()
 
+    naming = scenario()
     with pytest.raises(ValueError, match="sustained speech"):
-        asyncio.run(scenario())
+        asyncio.run(naming)
 
 
 def test_no_moment_is_named_while_no_hearing_runs() -> None:
