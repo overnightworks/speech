@@ -105,9 +105,6 @@ def _refusal_body(code: RefusalCode) -> bytes:
     return refusal(code).model_dump_json().encode()
 
 
-_BUSY = _refusal_body(RefusalCode.BUSY)
-
-
 def _upgrade_answered(answer: bytes) -> Callable[..., object]:
     async def peer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         await reader.readuntil(b"\r\n\r\n")
@@ -155,14 +152,23 @@ def test_a_server_that_breaks_the_wire_or_drops_ends_the_session_with_its_outcom
         ),
         (
             _http_answer(
-                "HTTP/1.1 429 Too Many Requests", "Retry-After: 7", body=_BUSY
+                "HTTP/1.1 429 Too Many Requests",
+                "Retry-After: 7",
+                body=_refusal_body(RefusalCode.BUSY),
             ),
             Busy(BusyWait(retry_after_seconds=7)),
         ),
-        (_http_answer("HTTP/1.1 429 Too Many Requests", body=_BUSY), Malformed()),
         (
             _http_answer(
-                "HTTP/1.1 429 Too Many Requests", "Retry-After: soon", body=_BUSY
+                "HTTP/1.1 429 Too Many Requests", body=_refusal_body(RefusalCode.BUSY)
+            ),
+            Malformed(),
+        ),
+        (
+            _http_answer(
+                "HTTP/1.1 429 Too Many Requests",
+                "Retry-After: soon",
+                body=_refusal_body(RefusalCode.BUSY),
             ),
             Malformed(),
         ),

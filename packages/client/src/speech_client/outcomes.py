@@ -1,8 +1,7 @@
 """The outcomes the bounded calls share: what went wrong on the wire or the clock.
 
 `speak`, `fetch_health` and the hearing session each return their own success
-records and these, `Refused` included, so a caller matches one closed union per
-call:
+records and these, so a caller matches one closed union per call:
 
 - `Cut`: the connection was up and the answer ended, closed or was reset
   before it was whole.
