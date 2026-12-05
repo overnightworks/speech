@@ -1,7 +1,0 @@
-claim_id = "4877567cb9f94f028386eff3cfe32994"
-agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
-role = "builder"
-base = "34b28dc121bcb91988757bad966f474b25af9cfb"
-branch = "claude/issue-828-qwen-socket-path"
-scope = ["providers/qwen/src/speech_qwen/__main__.py", "providers/qwen/tests/test_main.py"]
-opened_commit = "46e2c19826a9f1c1c5ac6f4f112f4a3f1fac352a"
