@@ -91,12 +91,8 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def _absolute_path(text: str) -> Path:
-    """Parse an absolute path: it cannot be read as an option of the server command."""
-    path = Path(text)
-    if not path.is_absolute():
-        message = f"{text!r} is not an absolute path"
-        raise argparse.ArgumentTypeError(message)
-    return path
+    """Parse a path relative to the working directory: it cannot read as an option."""
+    return Path(text).absolute()
 
 
 if __name__ == "__main__":

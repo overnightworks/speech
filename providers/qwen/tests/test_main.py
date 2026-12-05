@@ -310,19 +310,27 @@ def test_the_whole_group_ends_with_the_service_even_before_a_stage_arms_its_own_
 
 
 @pytest.mark.parametrize("option", ["--cache", "--socket"])
-def test_a_relative_path_is_refused_before_anything_starts(
-    tmp_path: Path, option: str
+@pytest.mark.parametrize("text", ["relative/path", "--looks-like-an-option"])
+def test_a_relative_path_reaches_the_server_command_as_one_in_the_working_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, option: str, text: str
 ) -> None:
+    monkeypatch.chdir(tmp_path)
     arguments = _arguments(tmp_path, parent=1)
-    arguments[arguments.index(option) + 1] = "--relative"
-    started: list[str] = []
+    position = arguments.index(option)
+    arguments[position : position + 2] = [f"{option}={text}"]
+    received: list[Path] = []
 
-    with pytest.raises(SystemExit) as refused:
+    def served(cache: Path, socket_path: Path) -> list[str]:
+        received.extend([cache, socket_path])
+        return [sys.executable, "-c", "pass"]
+
+    with pytest.raises(SystemExit):
         launcher.main(
             arguments,
-            tie_to_parent=lambda _pid: started.append("tied"),
-            remove_leftovers=lambda: started.append("cleaned"),
+            tie_to_parent=lambda _pid: None,
+            remove_leftovers=lambda: None,
+            server_command=served,
         )
 
-    assert refused.value.code != 0
-    assert started == []
+    given = received[0 if option == "--cache" else 1]
+    assert given == tmp_path / text
