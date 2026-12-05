@@ -1,8 +1,0 @@
-claim_id = "8aa9cc95a283432382b92d0d380909f1"
-agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
-role = "builder"
-base = "20ff73144870bf841ea9e37983749177fefa1655"
-branch = "claude/issue-813-qwen-provider-without-markers"
-scope = ["providers/provider-contract/src/speech_provider_contract/__init__.py", "providers/qwen/src/speech_qwen", "providers/qwen/tests"]
-opened_commit = "3f6a69a2a01e9b49b8ee2793f27ed891753a2c47"
-whole_reason = "The Qwen package's start path spans __main__, server and design_voice; its markers change together."
