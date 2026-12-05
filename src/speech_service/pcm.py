@@ -9,6 +9,7 @@ import av
 import numpy as np
 
 from speech_client.realtime_wire import PcmFormat, SessionInput
+from speech_client.wav_framing import RIFF_TAG, STREAMING_DATA_SIZE, WAVE_TAG
 
 BYTES_PER_SAMPLE: Final = PcmFormat.sample_bytes
 BITS_PER_SAMPLE: Final = 8 * BYTES_PER_SAMPLE
@@ -16,8 +17,6 @@ CHANNELS: Final = PcmFormat.channels
 AV_SAMPLE_FORMAT: Final = "s16"
 AV_LAYOUT: Final = "mono"
 PCM_FORMAT: Final = 1
-# Streaming WAV: the length is not known when the first byte leaves.
-STREAMING_DATA_SIZE: Final = 0xFFFFFFFF
 INT16_SCALE: Final = PcmFormat.full_scale
 # The IPTC term id for synthetic audio; never fetched (AI Act Art. 50(2)).
 AI_MARK: Final = (
@@ -42,9 +41,9 @@ def wav_header(sample_rate: int, data_bytes: int = STREAMING_DATA_SIZE) -> bytes
     )
     format_chunk = struct.pack(
         "<4sI4s4sIHHIIHH",
-        b"RIFF",
+        RIFF_TAG,
         riff_size,
-        b"WAVE",
+        WAVE_TAG,
         b"fmt ",
         16,
         PCM_FORMAT,

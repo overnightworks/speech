@@ -1,12 +1,10 @@
-import { CHANNELS, SAMPLE_BYTES } from "./hop.js";
+import { CHANNELS, FULL_SCALE, RIFF_TAG, SAMPLE_BYTES, STREAMING_DATA_SIZE, WAVE_TAG } from "./hop.js";
 
-const UNKNOWN_SIZE = 0xffffffff;
 const RIFF_HEADER_BYTES = 12;
 const CHUNK_HEADER_BYTES = 8;
 const FORMAT_FIELDS_BYTES = 16;
 const PCM_TAG = 1;
 const SAMPLE_BITS = SAMPLE_BYTES * 8;
-const FULL_SCALE = 32768;
 const WAV_MEDIA_TYPE = /^audio\/(x-)?wav\b/i;
 
 export type Samples = Float32Array<ArrayBuffer>;
@@ -21,7 +19,7 @@ function tagAt(bytes: Uint8Array, offset: number): string {
  * Turns the body of a 16-bit mono PCM WAV, pushed in chunks of any size, into float samples.
  *
  * The header may split anywhere; chunks before `data` (the AI mark's LIST/INFO among them) are skipped, a
- * sample split across chunks is carried, and a `data` size of 0xFFFFFFFF means the body's end is the end.
+ * sample split across chunks is carried, and a `data` size of `STREAMING_DATA_SIZE` means the body's end is the end.
  */
 export class WavPcmDecoder {
   #phase: Phase = "riff";
@@ -77,7 +75,7 @@ export class WavPcmDecoder {
         if (buffer.length < RIFF_HEADER_BYTES) {
           return false;
         }
-        this.#phase = tagAt(buffer, 0) === "RIFF" && tagAt(buffer, 8) === "WAVE" ? "chunks" : "unsupported";
+        this.#phase = tagAt(buffer, 0) === RIFF_TAG && tagAt(buffer, 8) === WAVE_TAG ? "chunks" : "unsupported";
         this.#consume(RIFF_HEADER_BYTES);
         return true;
       case "chunks":
@@ -114,7 +112,7 @@ export class WavPcmDecoder {
     const size = new DataView(buffer.buffer, buffer.byteOffset, buffer.length).getUint32(4, true);
     if (id === "data") {
       this.#phase = this.#rate === 0 ? "unsupported" : "data";
-      this.#remaining = size === UNKNOWN_SIZE ? Infinity : size;
+      this.#remaining = size === STREAMING_DATA_SIZE ? Infinity : size;
       this.#consume(CHUNK_HEADER_BYTES);
     } else if (id === "fmt ") {
       if (buffer.length < CHUNK_HEADER_BYTES + size) {
