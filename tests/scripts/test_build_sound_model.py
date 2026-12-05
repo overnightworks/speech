@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import functools
 import hashlib
-import http.server
 import importlib.abc
 import importlib.machinery
 import json
 import os
 import sys
-import threading
 import types
 import urllib.error
 import wave
@@ -20,6 +17,7 @@ import numpy as np
 import pytest
 
 from speech_service import pcm, sound_events
+from tests.support.http_tree_support import served_over_http
 from tests.support.script_support import script_module
 
 if TYPE_CHECKING:
@@ -109,21 +107,14 @@ def upstream(
     pins = {
         path: hashlib.sha256(content).hexdigest() for path, content in served.items()
     }
-    handler = functools.partial(
-        http.server.SimpleHTTPRequestHandler, directory=str(root)
-    )
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    base = f"http://127.0.0.1:{server.server_port}"
-    monkeypatch.setattr(script, "SOURCE_URL", f"{base}/{{path}}")
-    monkeypatch.setattr(script, "SOURCE_SHA256", pins)
-    monkeypatch.setattr(script, "CHECKPOINT_URL", f"{base}/checkpoint.pt")
-    monkeypatch.setattr(
-        script, "CHECKPOINT_SHA256", hashlib.sha256(b"weights").hexdigest()
-    )
-    yield root
-    server.shutdown()
-    server.server_close()
+    with served_over_http(root) as (base, _):
+        monkeypatch.setattr(script, "SOURCE_URL", f"{base}/{{path}}")
+        monkeypatch.setattr(script, "SOURCE_SHA256", pins)
+        monkeypatch.setattr(script, "CHECKPOINT_URL", f"{base}/checkpoint.pt")
+        monkeypatch.setattr(
+            script, "CHECKPOINT_SHA256", hashlib.sha256(b"weights").hexdigest()
+        )
+        yield root
 
 
 def test_download_refuses_a_scheme_that_is_not_http_or_https(

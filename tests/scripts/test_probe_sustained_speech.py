@@ -21,6 +21,7 @@ import pytest
 import sustained_figures as figures
 from speech_service.voice_activity import WINDOW_SAMPLES
 from sustained_figures import DelayCorpus, Sound
+from tests.support.http_tree_support import served_over_http
 from tests.support.script_support import script_module
 
 if TYPE_CHECKING:
@@ -440,18 +441,19 @@ def test_a_wav_with_two_channels_is_refused() -> None:
 
 
 def test_a_file_that_is_not_cached_is_downloaded_into_the_cache_once(
-    cache: Path, monkeypatch: pytest.MonkeyPatch
+    cache: Path, tmp_path: Path
 ) -> None:
-    downloads = [b"corpus"]
-    monkeypatch.setattr(PROBE, "download_pinned", lambda _url, _sha256: downloads.pop())
-    pinned = PROBE.Pinned(
-        "file.bin", "https://example.invalid/file.bin", sha256_of(b"corpus")
-    )
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    (origin / "file.bin").write_bytes(b"corpus")
 
-    first = PROBE.fetch(cache, pinned)
-    second = PROBE.fetch(cache, pinned)
+    with served_over_http(origin) as (base, requests):
+        pinned = PROBE.Pinned("file.bin", f"{base}/file.bin", sha256_of(b"corpus"))
+        first = PROBE.fetch(cache, pinned)
+        second = PROBE.fetch(cache, pinned)
 
     assert first == second == b"corpus"
+    assert requests == ["/file.bin"]
     assert [path.name for path in cache.iterdir()] == ["file.bin"]
 
 
