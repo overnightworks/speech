@@ -18,18 +18,21 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
+from hearing_figures import WIRE_WINDOW_BYTES, voiced_indices
 from speech_service.config import DEFAULT_LIVE_SILENCE_SECONDS
-from speech_service.hearing_session import HearingSession, SpeechSustain
-from speech_service.pcm import BYTES_PER_SAMPLE, HEARING_SAMPLE_RATE, LIVE_INPUT_RATE
-from speech_service.voice_activity import WINDOW_SAMPLES, WINDOW_SECONDS, is_voiced
+from speech_service.hearing_session import (
+    DEFAULT_SUSTAINED_SPEECH_MS,
+    SUSTAINED_PAUSE_SECONDS,
+    HearingSession,
+    SpeechSustain,
+)
+from speech_service.pcm import BYTES_PER_SAMPLE
+from speech_service.voice_activity import WINDOW_SAMPLES, WINDOW_SECONDS
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
 
 WINDOW_MS: Final = round(WINDOW_SECONDS * 1000)
-WIRE_WINDOW_BYTES: Final = (
-    WINDOW_SAMPLES * LIVE_INPUT_RATE // HEARING_SAMPLE_RATE * BYTES_PER_SAMPLE
-)
 CLOSING_WINDOWS: Final = math.ceil(DEFAULT_LIVE_SILENCE_SECONDS / WINDOW_SECONDS)
 
 DURATION_WINDOWS: Final = range(9, 20)
@@ -77,7 +80,16 @@ class Cell:
 GRID: Final = tuple(
     Cell(duration, run) for duration in DURATION_WINDOWS for run in RESTART_RUNS
 )
-RULED_CELL: Final = Cell(13, 5)
+
+
+def cell_of(duration_ms: int, pause_seconds: float) -> Cell:
+    """The cell whose session settings are these: the windows the session counts."""
+    return Cell(
+        math.ceil(duration_ms / WINDOW_MS), int(pause_seconds / WINDOW_SECONDS) + 1
+    )
+
+
+RULED_CELL: Final = cell_of(DEFAULT_SUSTAINED_SPEECH_MS, SUSTAINED_PAUSE_SECONDS)
 
 
 class Sound(StrEnum):
@@ -174,11 +186,6 @@ def first_sustain_ms(probabilities: Sequence[float], cell: Cell) -> int | None:
 def closed(probabilities: Sequence[float]) -> tuple[float, ...]:
     """The windows followed by the silence that ends a turn."""
     return (*probabilities, *(0.0,) * CLOSING_WINDOWS)
-
-
-def voiced_indices(probabilities: Sequence[float]) -> list[int]:
-    """The indices of the windows the service counts as voiced."""
-    return [index for index, p in enumerate(probabilities) if is_voiced(p)]
 
 
 def lies_outside(

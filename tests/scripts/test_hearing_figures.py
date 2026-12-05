@@ -10,17 +10,19 @@ import numpy as np
 import pytest
 
 import hearing_figures as figures
+from hearing_figures import WIRE_WINDOW_BYTES
 from speech_client.wire import Language, RefusalCode
 from speech_service.config import DEFAULT_LIVE_SILENCE_SECONDS
+from speech_service.pcm import LIVE_INPUT_RATE
 from speech_service.voice_activity import PRE_ROLL_SECONDS, START_WINDOWS
 from tests.support.hear_support import NEIN_DANKE
 from wav_audio import pcm_from_wav
 
-RATE = 24000
+RATE = LIVE_INPUT_RATE
 LOUD = 8000
 # The silence the phrase carries before and after its words.
 EDGES_SECONDS = 0.3
-WINDOW_BYTES = 512 * RATE // 16_000 * 2
+WINDOW_BYTES = WIRE_WINDOW_BYTES
 # Fewer Silero windows than confirm a turn, taken from inside the words, some of
 # which Silero rates as voiced.
 BURST_BYTES = (START_WINDOWS - 1) * WINDOW_BYTES
@@ -318,7 +320,7 @@ def taken(**changes: object) -> list[str]:
         "spoke_bytes": 4096,
     }
     return figures.taken_card_failures(
-        figures.TakenCardObservation(**{**held, **changes})  # type: ignore[arg-type]
+        figures.TakenCardObservation(**{**held, **changes})
     )
 
 

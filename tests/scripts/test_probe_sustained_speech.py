@@ -17,9 +17,11 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
+from defusedxml.common import DefusedXmlException
 
 import sustained_figures as figures
-from speech_service.voice_activity import WINDOW_SAMPLES
+from hearing_figures import WIRE_WINDOW_BYTES
+from speech_service.pcm import BYTES_PER_SAMPLE
 from sustained_figures import DelayCorpus, Sound
 from tests.support.script_support import script_module
 
@@ -28,7 +30,7 @@ if TYPE_CHECKING:
 
 PROBE = script_module("probe_sustained_speech")
 NATIVE_RATE = 16_000
-WIRE_WINDOW_SAMPLES = WINDOW_SAMPLES * 3 // 2
+WIRE_WINDOW_SAMPLES = WIRE_WINDOW_BYTES // BYTES_PER_SAMPLE
 LOUD = 8000
 VOICED_LEVEL = 1000
 MEETING = "M1"
@@ -406,11 +408,18 @@ def test_a_cached_file_that_is_not_the_pin_is_refused(cache: Path) -> None:
         PROBE.fetch(cache, pinned)
 
 
-def test_an_annotation_that_declares_an_entity_is_refused() -> None:
-    bomb = b'<!DOCTYPE x [<!ENTITY a "aaaa">]><x>&a;</x>'
-
-    with pytest.raises(SystemExit, match="DOCTYPE or an ENTITY"):
-        PROBE.parse_xml(bomb)
+@pytest.mark.parametrize(
+    "document",
+    [
+        pytest.param(
+            b'<!DOCTYPE x [<!ENTITY a "aaaa">]><x>&a;</x>', id="declares-an-entity"
+        ),
+        pytest.param(b"<!DOCTYPE x><x/>", id="declares-only-a-doctype"),
+    ],
+)
+def test_an_annotation_with_a_doctype_is_refused(document: bytes) -> None:
+    with pytest.raises(DefusedXmlException):
+        PROBE.parse_xml(document)
 
 
 @pytest.mark.parametrize(
