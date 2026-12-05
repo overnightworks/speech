@@ -1,0 +1,7 @@
+claim_id = "4f5abcfb6cfe43ef8bb9483870f85ecc"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "34b28dc121bcb91988757bad966f474b25af9cfb"
+branch = "claude/issue-824-sonar-client-tests"
+scope = ["sonar-project.properties"]
+opened_commit = "a3ba256e43be72d9fade1feed3faa60181192091"
