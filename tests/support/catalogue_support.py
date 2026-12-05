@@ -1,5 +1,6 @@
 """Fixture catalogue files: known ids that carry other names and pins."""
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -11,17 +12,25 @@ MODEL_SHA256 = "a" * 64
 METADATA_SHA256 = "b" * 64
 
 
-def piper_table(  # noqa: PLR0913 - one keyword per field a scenario may bend
+@dataclass(frozen=True)
+class PiperPin:
+    """The pin of a Piper voice's files; each field may be bent."""
+
+    revision: str = PIPER_REVISION
+    model_sha256: str = MODEL_SHA256
+    metadata_sha256: str = METADATA_SHA256
+
+
+def piper_table(
     voice: str = "de_DE-thorsten-medium",
     *,
     engine: str = "piper",
     name: str = "Scenario Thorsten",
     languages: str = '["de"]',
-    revision: str = PIPER_REVISION,
-    model_sha256: str = MODEL_SHA256,
-    metadata_sha256: str = METADATA_SHA256,
+    pin: PiperPin | None = None,
 ) -> str:
     """A `[voices.<voice>]` table of a Piper voice; each argument may be bent."""
+    pin = pin or PiperPin()
     return f"""
 [voices.{voice}]
 engine = "{engine}"
@@ -30,15 +39,15 @@ languages = {languages}
 
 [voices.{voice}.pin]
 repository = "{PIPER_REPOSITORY}"
-revision = "{revision}"
+revision = "{pin.revision}"
 
 [voices.{voice}.pin.model]
 path = "a/b/{voice}.onnx"
-sha256 = "{model_sha256}"
+sha256 = "{pin.model_sha256}"
 
 [voices.{voice}.pin.metadata]
 path = "a/b/{voice}.onnx.json"
-sha256 = "{metadata_sha256}"
+sha256 = "{pin.metadata_sha256}"
 """
 
 

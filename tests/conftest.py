@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from speech_service.onnxruntime_telemetry import disable_onnxruntime_telemetry
+from tests.support.browser_player_support import take_recording
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -24,8 +25,6 @@ def pytest_runtest_makereport(
     """A player cell that failed leaves the record of what its page showed."""
     report = yield
     if call.when == "call" and item.get_closest_marker("browser"):
-        from tests.support.browser_player_support import take_recording  # noqa: PLC0415 - only a browser cell needs the stage
-
         recording = take_recording()
         if recording is not None and report.failed:
             recording.write(item.nodeid)

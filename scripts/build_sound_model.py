@@ -63,6 +63,7 @@ import onnxruntime
 
 if TYPE_CHECKING:
     import numpy.typing as npt
+    import torch
 
 type Samples = npt.NDArray[np.float32]
 
@@ -122,9 +123,24 @@ REFERENCE_CLIP: Final = Path(__file__).parent / "sound_reference" / "laughter.wa
 MODEL_NAME: Final = "frame_mn10.onnx"
 
 
+def web_opener() -> urllib.request.OpenerDirector:
+    """An opener that takes http and https URLs and no other scheme."""
+    opener = urllib.request.OpenerDirector()
+    for handler in (
+        urllib.request.HTTPHandler(),
+        urllib.request.HTTPSHandler(),
+        urllib.request.HTTPRedirectHandler(),
+        urllib.request.HTTPDefaultErrorHandler(),
+        urllib.request.HTTPErrorProcessor(),
+        urllib.request.UnknownHandler(),
+    ):
+        opener.add_handler(handler)
+    return opener
+
+
 def download_pinned(url: str, sha256: str) -> bytes:
-    """The bytes at the https `url`, refused unless they hash to `sha256`."""
-    with urllib.request.urlopen(url, timeout=120) as response:  # noqa: S310 - pinned https
+    """The bytes at the http(s) `url`, refused unless they hash to `sha256`."""
+    with web_opener().open(url, timeout=120) as response:
         content = response.read()
     if hashlib.sha256(content).hexdigest() != sha256:
         message = f"{url} is not the pinned {sha256}"
@@ -156,7 +172,7 @@ def class_names(source: Path) -> list[str]:
     return list(module.as_strong_train_classes)
 
 
-def pytorch_model(source: Path):  # noqa: ANN201 - torch stays lazy
+def pytorch_model(source: Path) -> torch.nn.Module:
     """The repository's model with its checkpoint, mel front end included."""
     sys.path.insert(0, str(source))
     import models.prediction_wrapper as wrapper  # noqa: PLC0415 - the source path is added just above
@@ -173,12 +189,12 @@ def pytorch_model(source: Path):  # noqa: ANN201 - torch stays lazy
         ).eval()
 
 
-def convert(model, onnx: Path) -> None:  # noqa: ANN001 - torch stays lazy
+def convert(model: torch.nn.Module, onnx: Path) -> None:
     """Export the model's scores for one window to `onnx`."""
     import torch  # noqa: PLC0415 - only the conversion and its check need it
 
     class Scores(torch.nn.Module):
-        def forward(self, window):  # noqa: ANN001, ANN202 - torch stays lazy
+        def forward(self, window: torch.Tensor) -> torch.Tensor:
             return torch.sigmoid(model(model.mel_forward(window))[0])
 
     # The export prints its progress; the build's own failures are the output.
@@ -224,7 +240,9 @@ def score_difference(found: Samples, expected: Samples, labels: int) -> float:
     return float(difference.max())
 
 
-def worst_difference(model, onnx: Path, windows: list[Samples], labels: int) -> float:  # noqa: ANN001 - torch stays lazy
+def worst_difference(
+    model: torch.nn.Module, onnx: Path, windows: list[Samples], labels: int
+) -> float:
     """The largest score difference between the ONNX and the PyTorch model."""
     import torch  # noqa: PLC0415 - torch stays lazy
 
@@ -274,6 +292,8 @@ def build(destination: Path) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:  # noqa: PLR2004 - the one destination argument
-        sys.exit(f"usage: {Path(sys.argv[0]).name} <destination>")
-    build(Path(sys.argv[1]).resolve())
+    match sys.argv[1:]:
+        case [destination]:
+            build(Path(destination).resolve())
+        case _:
+            sys.exit(f"usage: {Path(sys.argv[0]).name} <destination>")
