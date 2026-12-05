@@ -1,15 +1,15 @@
 """The gpu image offers the catalogue voices."""
 
 import re
+from pathlib import Path
 
 import pytest
 
 from shipped_catalogue import CATALOGUE
 from speech_service.catalogue import offered_voices
 from speech_service.config import Settings
-from tests.support.browser_support import REPOSITORY
 
-_DOCKERFILE = (REPOSITORY / "Dockerfile").read_text()
+_DOCKERFILE = (Path(__file__).resolve().parents[1] / "Dockerfile").read_text()
 _STAGES = re.split(r"^FROM ", _DOCKERFILE, flags=re.MULTILINE)[1:]
 
 

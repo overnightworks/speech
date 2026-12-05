@@ -46,6 +46,8 @@ pytestmark = pytest.mark.browser
 # How far past LEAD_SECONDS the late-chunk sound's read must grow once the
 # next chunk arrives.
 GROWTH_SECONDS = 0.3
+# The seconds a sound has played by the time the pause cell pauses it.
+PLAYED_BEFORE_THE_PAUSE_SECONDS = 0.3
 # How far past a stop's edge the clock reads when the cut comes.
 PAST_THE_EDGE_SECONDS = 0.5
 # Where the page's task is blocked around the player's start call.
@@ -250,7 +252,8 @@ def test_a_pause_holds_the_seconds_a_sound_has_played(
         async with stepped(tmp_path) as stage:
             await stage.hear(url(sound), for_seconds=0)
             await stage.step_until(
-                f"s.playedNow[0] > {GROWTH_SECONDS}", within_seconds=GROWTH_SECONDS
+                f"s.playedNow[0] > {PLAYED_BEFORE_THE_PAUSE_SECONDS}",
+                within_seconds=PLAYED_BEFORE_THE_PAUSE_SECONDS,
             )
             await stage.paused()
             held = await stage.snapshot()
@@ -259,7 +262,7 @@ def test_a_pause_holds_the_seconds_a_sound_has_played(
 
     held, later = asyncio.run(scenario())
 
-    assert held["playedNow"][0] > GROWTH_SECONDS
+    assert held["playedNow"][0] > PLAYED_BEFORE_THE_PAUSE_SECONDS
     assert later["playedNow"][0] == held["playedNow"][0]
 
 
@@ -351,7 +354,7 @@ def test_a_streamed_sound_that_breaks_off_after_playing_keeps_what_it_played(
 
     assert after_break["sounds"][0]["endedValue"] == "failed"
     assert before_break["playedNow"][0] > 0
-    assert after_break["playedNow"][0] >= before_break["playedNow"][0]
+    assert after_break["playedNow"][0] == pytest.approx(before_break["playedNow"][0])
 
 
 def test_the_read_never_steps_back_across_a_stops_fade_and_its_end(

@@ -40,6 +40,7 @@ from tests.support.browser_player_support import (
     WAIT_SECONDS,
     activated,
     audible_after_edge,
+    audible_after_fade,
     bytes_of,
     ends,
     events,
@@ -174,7 +175,7 @@ def test_stop_ends_waiting_sounds_at_once_the_playing_one_after_its_edge_and_abo
     assert at_stop == [None, "stopped", "stopped"]
     assert ends(seen) == ["stopped"] * 3
     assert starts(seen) == ["playing", "ended", "ended"]
-    assert audible_after_edge(seen, "stop") == 0
+    assert audible_after_fade(seen) == 0
 
 
 def test_a_stopped_sound_reports_nothing_more_at_its_natural_end_and_starts_nothing(
@@ -244,7 +245,7 @@ def test_a_second_stop_while_the_first_ones_edge_runs_changes_nothing(
     assert seen["sounds"][0]["playedSeconds"] == pytest.approx(
         last_ramp_end(seen, 0) - start_of(seen)
     )
-    assert audible_after_edge(seen, "stop") == 0
+    assert audible_after_fade(seen) == 0
 
 
 def test_a_second_stop_in_the_task_where_the_edges_source_ends_changes_nothing(
@@ -395,7 +396,7 @@ def test_stop_silences_a_streamed_wav_at_once_and_aborts_its_fetch(
     seen = asyncio.run(scenario())
 
     assert ends(seen) == ["stopped"]
-    assert audible_after_edge(seen, "stop") == 0
+    assert audible_after_fade(seen) == 0
 
 
 def test_a_route_that_aborts_mid_body_fails_and_the_next_one_plays(

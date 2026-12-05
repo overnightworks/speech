@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from speech_service.onnxruntime_telemetry import disable_onnxruntime_telemetry
-from tests.support.browser_player_support import take_recording
+from tests.support.browser_player_support import take_recordings
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -25,7 +25,10 @@ def pytest_runtest_makereport(
     """A player cell that failed leaves the record of what its page showed."""
     report = yield
     if call.when == "call" and item.get_closest_marker("browser"):
-        recording = take_recording()
-        if recording is not None and report.failed:
-            recording.write(item.nodeid)
+        recordings = take_recordings()
+        if report.failed:
+            for number, recording in enumerate(recordings, start=1):
+                recording.write(
+                    item.nodeid if number == 1 else f"{item.nodeid}#{number}"
+                )
     return report
