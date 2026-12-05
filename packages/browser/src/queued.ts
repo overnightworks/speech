@@ -1,5 +1,5 @@
 import { endOf, playedBy, type Chunk } from "./timeline.js";
-import type { Held, Playback, PlaybackEnd, PlaybackStart } from "./player.js";
+import type { Held, Playback, PlaybackEnd, PlaybackStart } from "./playback.js";
 import type { PcmStream } from "./wav-stream.js";
 
 export type Loaded =
