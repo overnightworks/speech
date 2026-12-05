@@ -10,6 +10,18 @@ share at its start and end. With `--two-halves` it measures an idle half,
 writes `HALF_SIGNAL` on stderr, waits for one line on stdin (the caller's own
 load has started) and measures a loaded half. Given lines are judged on the
 last half by the slowest warm run, each final on the routes named.
+`--sessions N` (live route only, not with `--two-halves`) starts the service with
+`SPEECH_MAX_HEARING_SESSIONS` set to N and runs N live sessions at once, each
+speaking the clip for `--warmups` discarded turns and then `--runs` turns, and
+prints each session's warm live finals. The line N holds is that every turn of
+every session ends with a final (none is refused `busy`, none fails), that no
+session's last final exceeds its first by more than `GROWTH_TOLERANCE` (decoding
+keeps up with the audio) and, with `--final-max`, that each session's slowest
+final stays within it. The service reports no decode wait on the wire, so the
+document carries none. The bench takes no memory option: run the command in a
+scope with the memory bound that holds the service and its sessions, for example
+`systemd-run --user --scope -p MemoryMax=3G uv run --locked python
+scripts/voice_lines.py ...`; a service the bound kills ends the run as a missed line.
 Exit 0: every given line met. Exit 3: a line missed. Exit 1: a run failed.
 """
 
@@ -61,8 +73,11 @@ HALF_SIGNAL: Final = "VOICE_LINES_IDLE_HALF_MEASURED"
 CALLER_WAIT_SECONDS: Final = 900.0
 """How long the command waits for the caller's line before it ends its service."""
 MISSED_EXIT: Final = 3
+GROWTH_TOLERANCE: Final = 1.25
+"""The share a session's last final may exceed its first by; more is a backlog."""
 AUDIBLE_SAMPLE: Final = 1000
 LOAD_AT_START_SETTING: Final = setting_variable("load_gpu_voices_at_start")
+MAX_SESSIONS_SETTING: Final = setting_variable("max_hearing_sessions")
 FIGURES: Final = (
     "first_audio_seconds",
     "first_audible_seconds",
@@ -225,9 +240,12 @@ def wait_for_caller(stream: TextIO, seconds: float) -> None:
         raise SystemExit(message)
 
 
-def start_settings(voice: VoiceId) -> dict[str, str]:
-    """What the service needs to have `voice` loaded when it starts."""
-    return {LOAD_AT_START_SETTING: "1"} if voice in ON_DEMAND_VOICES else {}
+def start_settings(voice: VoiceId, sessions: int = 1) -> dict[str, str]:
+    """What the service needs to load `voice` and carry `sessions` live sessions."""
+    settings = {LOAD_AT_START_SETTING: "1"} if voice in ON_DEMAND_VOICES else {}
+    if sessions > 1:
+        settings[MAX_SESSIONS_SETTING] = str(sessions)
+    return settings
 
 
 def clip_of(service: Service, seconds: float) -> bytes:
@@ -271,6 +289,86 @@ def document(
             }
             for half, summary in halves.items()
         },
+        "lines": lines,
+        "met": all(line["met"] for line in lines.values()),
+    }
+
+
+@dataclass(frozen=True)
+class SessionTurns:
+    """One session's turns: its warm-up finals, its measured finals, why it stopped."""
+
+    warmups: list[float]
+    finals: list[float]
+    failure: str | None
+
+
+async def session_turns(
+    live_turn: Callable[[], Awaitable[LiveTurn]], warmups: int, runs: int
+) -> SessionTurns:
+    """Take `warmups` and then `runs` live turns; a failed turn ends the session."""
+    finals: list[float] = []
+    failure = None
+    try:
+        for _ in range(warmups + runs):
+            finals += [final_after_speech_stopped(await live_turn())]
+    except SystemExit as failed:
+        failure = str(failed.code)
+    return SessionTurns(finals[:warmups], finals[warmups:], failure)
+
+
+def concurrent_lines(
+    sessions: Sequence[SessionTurns], runs: int, final_max: float | None
+) -> dict[str, dict[str, object]]:
+    """The lines N concurrent sessions hold: every final, no backlog, the limit."""
+    failures = [
+        f"session {index}: {session.failure}"
+        for index, session in enumerate(sessions)
+        if session.failure is not None
+    ]
+    lines: dict[str, dict[str, object]] = {
+        "every_turn_final": {"met": not failures, "failures": failures}
+    }
+    complete = [session.finals for session in sessions if len(session.finals) == runs]
+    lines["no_backlog"] = {
+        "limit": GROWTH_TOLERANCE,
+        "met": all(finals[-1] <= finals[0] * GROWTH_TOLERANCE for finals in complete),
+    }
+    if final_max is not None:
+        lines["live_final_seconds"] = {
+            "limit": final_max,
+            "met": all(max(finals) <= final_max for finals in complete),
+        }
+    return lines
+
+
+def measure_sessions(
+    arguments: argparse.Namespace, live_turn: Callable[[], Awaitable[LiveTurn]]
+) -> dict[str, object]:
+    """The JSON document of `arguments.sessions` live sessions run at once."""
+
+    async def together() -> list[SessionTurns]:
+        return await asyncio.gather(
+            *(
+                session_turns(live_turn, arguments.warmups, arguments.runs)
+                for _ in range(arguments.sessions)
+            )
+        )
+
+    sessions = asyncio.run(together())
+    lines = concurrent_lines(sessions, arguments.runs, arguments.final_max)
+    return {
+        "voice": arguments.voice,
+        "hearing_model": arguments.hearing_model,
+        "device": arguments.device,
+        "route": arguments.route,
+        "sessions": [
+            {"warmups": session.warmups, "live_final_seconds": session.finals}
+            for session in sessions
+        ],
+        "runs": arguments.runs,
+        "warmups": arguments.warmups,
+        "clip_seconds": arguments.clip_seconds,
         "lines": lines,
         "met": all(line["met"] for line in lines.values()),
     }
@@ -361,6 +459,7 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
     for name in ("first-audio-max", "rtf-max", "final-max"):
         parser.add_argument(f"--{name}", type=float, help="the line, in its unit")
     parser.add_argument("--two-halves", action="store_true")
+    parser.add_argument("--sessions", type=int, default=1)
     parsed = parser.parse_args(arguments)
     offered = CATALOGUE[parsed.voice].languages
     parsed.language = parsed.language or first_language(parsed.voice)
@@ -373,7 +472,28 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
         parser.error(
             "--runs and --clip-seconds must be positive, --warmups not negative"
         )
+    if parsed.sessions < 1:
+        parser.error("--sessions must be positive")
+    if parsed.sessions > 1 and (parsed.route != Route.LIVE or parsed.two_halves):
+        parser.error("--sessions above 1 needs --route live and no --two-halves")
     return parsed
+
+
+def measured(
+    arguments: argparse.Namespace, ports: ServicePorts, started: Service, clip: bytes
+) -> dict[str, object]:
+    """The document of one live bench through a started service, or of N at once."""
+    live_turn = functools.partial(ports.live, started, (Language.DE,), clip)
+    if arguments.sessions > 1:
+        return measure_sessions(arguments, live_turn)
+    return measure(
+        arguments,
+        lambda text, voice, language: ports.speak(
+            started.base_url, text, voice, started.minting, language=language
+        ),
+        lambda: ports.hear(started, Language.DE, clip)[0],
+        live=live_final(lambda: asyncio.run(live_turn())),
+    )
 
 
 def prove(arguments: argparse.Namespace, ports: ServicePorts | None = None) -> None:
@@ -381,23 +501,12 @@ def prove(arguments: argparse.Namespace, ports: ServicePorts | None = None) -> N
     ports = ports or ServicePorts()
     output = sys.stdout
     with contextlib.redirect_stdout(sys.stderr):
-        os.environ.update(start_settings(arguments.voice))
+        os.environ.update(start_settings(arguments.voice, arguments.sessions))
         with ports.service(
             arguments.device, arguments.hearing_model, arguments.voice
         ) as started:
             spoken_clip = ports.clip(started, arguments.clip_seconds)
-            result = measure(
-                arguments,
-                lambda text, voice, language: ports.speak(
-                    started.base_url, text, voice, started.minting, language=language
-                ),
-                lambda: ports.hear(started, Language.DE, spoken_clip)[0],
-                live=live_final(
-                    lambda: asyncio.run(
-                        ports.live(started, (Language.DE,), spoken_clip)
-                    )
-                ),
-            )
+            result = measured(arguments, ports, started, spoken_clip)
     json.dump(result, output)
     output.write("\n")
     raise SystemExit(0 if result["met"] else MISSED_EXIT)
