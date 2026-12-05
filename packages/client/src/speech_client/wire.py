@@ -30,6 +30,8 @@ from pydantic import (
     model_serializer,
 )
 
+from speech_client.wav_framing import RIFF_TAG, WAVE_TAG
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -79,7 +81,7 @@ class ResponseFormat(StrEnum):
     def begins_like_container(self, body: bytes) -> bool:
         """Whether `body` begins with this format's container signature."""
         if self is ResponseFormat.WAV:
-            return body[:4] == b"RIFF" and body[8:12] == b"WAVE"
+            return body[:4] == RIFF_TAG and body[8:12] == WAVE_TAG
         return body[:4] == b"OggS"
 
 

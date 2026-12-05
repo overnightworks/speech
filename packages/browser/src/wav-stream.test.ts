@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { STREAMING_DATA_SIZE } from "./hop.js";
 import { openSound, WavPcmDecoder } from "./wav-stream.js";
 
 const RATE = 22_050;
-const UNKNOWN = 0xffffffff;
 
 function ascii(text: string): number[] {
   return [...text].map((letter) => letter.charCodeAt(0));
@@ -34,7 +34,7 @@ function wav(samples: number[], options: { dataSize?: number; before?: number[];
   const data = pcm(samples);
   const header = [...ascii("data"), ...u32(options.dataSize ?? data.length)];
   const body = [...ascii("WAVE"), ...format(), ...(options.before ?? chunk("LIST", [...ascii("INFO"), ...chunk("ICMT", ascii("AI"))])), ...header, ...data, ...(options.after ?? [])];
-  return Uint8Array.from([...ascii("RIFF"), ...u32(options.dataSize === UNKNOWN ? UNKNOWN : body.length), ...body]);
+  return Uint8Array.from([...ascii("RIFF"), ...u32(options.dataSize === STREAMING_DATA_SIZE ? STREAMING_DATA_SIZE : body.length), ...body]);
 }
 
 function decodedIn(bytes: Uint8Array, sizes: number[]): { samples: number[]; decoder: WavPcmDecoder } {
@@ -105,7 +105,7 @@ describe("WavPcmDecoder", () => {
   });
 
   it("takes the end of the body as the end of data when the size is the unknown marker", () => {
-    const { samples, decoder } = decodedIn(wav(SAMPLES, { dataSize: UNKNOWN }), [4]);
+    const { samples, decoder } = decodedIn(wav(SAMPLES, { dataSize: STREAMING_DATA_SIZE }), [4]);
 
     expect(samples).toEqual(EXPECTED);
     expect(() => decoder.finish()).not.toThrow();

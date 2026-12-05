@@ -1,4 +1,4 @@
-import { HopClose } from "./hop.js";
+import { CHANNELS, HopClose } from "./hop.js";
 import { Framer, Resampler } from "./resampler.js";
 
 export { HOP_FRAME_BYTES, HOP_FRAME_SAMPLES, HopClose } from "./hop.js";
@@ -174,7 +174,7 @@ class CaptureRun {
       return;
     }
     try {
-      this.#node = new AudioWorkletNode(context, PROCESSOR, { channelCount: 1, channelCountMode: "explicit" });
+      this.#node = new AudioWorkletNode(context, PROCESSOR, { channelCount: CHANNELS, channelCountMode: "explicit" });
     } catch {
       this.finish({ kind: "local", failure: "worklet-refused" });
       return;

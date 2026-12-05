@@ -6,7 +6,7 @@ Run each in its project's own directory (the root, or `providers/qwen`).
 
 - `uv run --locked ruff check` and `uv run --locked ruff format --check`: lint and format.
 - `uv run --locked pytest -q <named tests>`: targeted tests. The default run deselects the `keycloak` and `browser` markers.
-- `uv run --locked python scripts/generate_browser_wire.py`: rewrite `packages/browser/src/hop.ts` from `PcmFormat` and `speech_client.relay`; `--check` fails on a drifted or missing module.
+- `uv run --locked python scripts/generate_browser_wire.py`: rewrite `packages/browser/src/hop.ts` from `PcmFormat`, `speech_client.relay` and `speech_client.wav_framing`; `--check` fails on a drifted or missing module.
 - In `packages/browser`: `pnpm install --frozen-lockfile`, `pnpm run check`, `pnpm run build` and `pnpm run test:coverage`.
 - In `packages/browser`: `node scripts/pack-release.js <destination>` packs the tarball into the empty `<destination>` and installs it into an empty project.
 - `probe-run uv run --locked pytest -q -n 2 -m browser tests/test_wire_route_browser_*.py`: the browser flows (capture, player, its hold, played seconds and hold at a position) in Chromium against `packages/browser/dist` (build it first; `uv run --locked playwright install chromium` once); `SPEECH_BROWSER_CPU_THROTTLE=<factor>` slows the page's CPU that many times, as a loaded machine does; a failed player cell writes its page's state as JSON into `SPEECH_BROWSER_FAILURE_DIR`, which CI uploads as `browser-failures`.
