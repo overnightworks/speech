@@ -113,12 +113,16 @@ def test_a_caller_timeout_during_the_wait_for_the_first_event_leaves_no_task() -
     async def scenario() -> float:
         async with stalled_service(()) as (port, opened):
             started = time.monotonic()
-            with pytest.raises(TimeoutError):
+
+            async def stalled() -> None:
                 async with (
                     asyncio.timeout(0.2),
                     session_to(port, 30, opening_seconds=10) as session,
                 ):
                     await _takes_every_event_once_open(session, opened)
+
+            with pytest.raises(TimeoutError):
+                await stalled()
             elapsed = time.monotonic() - started
         assert asyncio.all_tasks() == {asyncio.current_task()}
         return elapsed
@@ -247,12 +251,16 @@ def test_a_caller_timeout_during_a_stalled_opening_leaves_no_task_behind() -> No
 
         async with await asyncio.start_server(silent, LOOPBACK, 0) as server:
             started = time.monotonic()
-            with pytest.raises(TimeoutError):
+
+            async def stalled() -> None:
                 async with (
                     asyncio.timeout(0.2),
                     session_to(server.sockets[0].getsockname()[1], 30) as session,
                 ):
                     await takes_every_event(session)
+
+            with pytest.raises(TimeoutError):
+                await stalled()
             elapsed = time.monotonic() - started
             assert asyncio.all_tasks() - peers == {asyncio.current_task()}
         return elapsed
