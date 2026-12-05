@@ -1,0 +1,8 @@
+claim_id = "094c1ebecfd040cbb0ee240c21f756aa"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "50552ea01c07387a6aca14135c2a2699c8a69b36"
+branch = "claude/issue-834-browser-cells-tighten"
+scope = ["quality/baseline.toml", "tests/fixtures/browser/capture_page.js", "tests/support/browser_player_support.py", "tests/test_voices_gpu_image.py", "tests/test_wire_route_browser_capture.py", "tests/test_wire_route_browser_player.py", "tests/test_wire_route_browser_player_hold.py", "tests/test_wire_route_browser_player_played_seconds.py"]
+opened_commit = "7e09303370b4194ef7a026d46bd751a7a2e905cf"
+whole_reason = "The browser flow cells share one support module, so its cleanup and the cells that use it move together."
