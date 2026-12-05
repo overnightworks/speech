@@ -309,19 +309,11 @@ def test_the_whole_group_ends_with_the_service_even_before_a_stage_arms_its_own_
                     os.killpg(group, signal.SIGKILL)
 
 
-@pytest.mark.parametrize("option", ["--cache", "--socket"])
-@pytest.mark.parametrize("text", ["relative/path", "--looks-like-an-option"])
-def test_a_relative_path_reaches_the_server_command_as_one_in_the_working_directory(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, option: str, text: str
-) -> None:
-    monkeypatch.chdir(tmp_path)
-    arguments = _arguments(tmp_path, parent=1)
-    position = arguments.index(option)
-    arguments[position : position + 2] = [f"{option}={text}"]
-    received: list[Path] = []
+def _served_paths(arguments: list[str]) -> tuple[Path, Path]:
+    received: list[tuple[Path, Path]] = []
 
     def served(cache: Path, socket_path: Path) -> list[str]:
-        received.extend([cache, socket_path])
+        received.append((cache, socket_path))
         return [sys.executable, "-c", "pass"]
 
     with pytest.raises(SystemExit):
@@ -331,8 +323,21 @@ def test_a_relative_path_reaches_the_server_command_as_one_in_the_working_direct
             remove_leftovers=lambda: None,
             server_command=served,
         )
+    return received[0]
 
-    given = received[0 if option == "--cache" else 1]
+
+@pytest.mark.parametrize("option", ["--cache", "--socket"])
+@pytest.mark.parametrize("text", ["relative/path", "--looks-like-an-option"])
+def test_a_relative_path_reaches_the_server_command_as_one_in_the_working_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, option: str, text: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    arguments = _arguments(tmp_path, parent=1)
+    position = arguments.index(option)
+    arguments[position : position + 2] = [f"{option}={text}"]
+    cache, socket_path = _served_paths(arguments)
+
+    given = cache if option == "--cache" else socket_path
     assert given == tmp_path.resolve() / text
 
 
@@ -367,18 +372,6 @@ def test_a_tmpdir_shaped_socket_path_reaches_the_server_command_unresolved(
         given = link / "server.sock"
     arguments = _arguments(tmp_path, parent=1)
     arguments[arguments.index("--socket") + 1] = str(given)
-    received: list[Path] = []
+    _cache, socket_path = _served_paths(arguments)
 
-    def served(_cache: Path, socket_path: Path) -> list[str]:
-        received.append(socket_path)
-        return [sys.executable, "-c", "pass"]
-
-    with pytest.raises(SystemExit):
-        launcher.main(
-            arguments,
-            tie_to_parent=lambda _pid: None,
-            remove_leftovers=lambda: None,
-            server_command=served,
-        )
-
-    assert received == [given]
+    assert socket_path == given
