@@ -4,8 +4,7 @@
 
 import json
 import shutil
+import tempfile
 
-TMP = "/tmp"  # noqa: S108 - the service's own tmpfs which the proof inspects
-
-usage = shutil.disk_usage(TMP)
+usage = shutil.disk_usage(tempfile.gettempdir())
 print(json.dumps({"used_bytes": usage.used, "size_bytes": usage.total}))

@@ -83,11 +83,12 @@ def run_returning(
 
     def run(
         command: list[str],
-        env: dict[str, str],  # noqa: ARG001 - the run signature
+        env: dict[str, str],
         *,
         check: bool,
     ) -> subprocess.CompletedProcess[bytes]:
         assert not check
+        del env
         return subprocess.CompletedProcess(command, status)
 
     return run

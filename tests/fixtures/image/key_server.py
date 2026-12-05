@@ -2,6 +2,7 @@
 
 import http.server
 import os
+import socket
 import ssl
 from pathlib import Path
 
@@ -29,6 +30,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 context.minimum_version = ssl.TLSVersion.TLSv1_2
 context.load_cert_chain(DIRECTORY / "tls.crt", DIRECTORY / "tls.key")
-server = http.server.ThreadingHTTPServer(("0.0.0.0", HTTPS_PORT), Handler)  # noqa: S104 - the proof's isolated network
+own_address = socket.gethostbyname(socket.gethostname())
+server = http.server.ThreadingHTTPServer((own_address, HTTPS_PORT), Handler)
 server.socket = context.wrap_socket(server.socket, server_side=True)
 server.serve_forever()

@@ -10,6 +10,7 @@ from speech_service.catalogue import PACKAGED_CATALOGUE, CatalogueError, load_ca
 from speech_service.config import Settings, catalogue_of
 from speech_service.service import Runtime
 from tests.support.catalogue_support import (
+    PiperPin,
     piper_table,
     qwen_table,
     write_catalogue,
@@ -78,9 +79,9 @@ def test_an_offered_voice_the_catalogue_lacks_stops_the_start(tmp_path: Path) ->
     ("table", "field"),
     [
         (piper_table(engine="espeak"), "voices.de_DE-thorsten-medium.*engine"),
-        (piper_table(model_sha256="xyz"), "pin.model.sha256"),
-        (piper_table(metadata_sha256="B" * 64), "pin.metadata.sha256"),
-        (piper_table(revision="main"), "pin.revision"),
+        (piper_table(pin=PiperPin(model_sha256="xyz")), "pin.model.sha256"),
+        (piper_table(pin=PiperPin(metadata_sha256="B" * 64)), "pin.metadata.sha256"),
+        (piper_table(pin=PiperPin(revision="main")), "pin.revision"),
         (piper_table(languages="[]"), "languages"),
         (piper_table(languages='["fr"]'), "languages"),
         (piper_table(name=""), "name"),

@@ -70,7 +70,7 @@ def a_voice(espeak_voice: str, *, outputs: int = OUTPUTS_WITH_ALIGNMENT) -> Pipe
         phoneme_type=PhonemeType.ESPEAK,
     )
     session = SimpleNamespace(get_outputs=lambda: [object()] * outputs)
-    return PiperVoice(session=session, config=config)  # type: ignore[arg-type]
+    return PiperVoice(session=session, config=config)
 
 
 def words_of(
@@ -254,7 +254,7 @@ def test_an_unexpected_bridge_switches_words_off_once_and_loudly(
         events = load_espeak_events(a_voice("en-us"), bridge)
 
     assert events is None
-    assert [record.reason for record in caplog.records] == [reason.value]  # type: ignore[attr-defined]
+    assert [record.reason for record in caplog.records] == [reason.value]
 
 
 def test_a_voice_without_the_alignment_output_switches_words_off() -> None:
@@ -285,7 +285,7 @@ def test_a_lock_that_piper_does_not_have_switches_words_off(
         events = load_espeak_events(a_voice("en-us"))
 
     assert events is None
-    assert [record.reason for record in caplog.records] == [reason.value]  # type: ignore[attr-defined]
+    assert [record.reason for record in caplog.records] == [reason.value]
 
 
 @pytest.mark.parametrize(

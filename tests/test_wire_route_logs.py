@@ -393,14 +393,14 @@ async def _held_at(
             reached.set()
             await blocked.wait()
 
-        callers.admit = admit  # type: ignore[method-assign]
+        callers.admit = admit
     if await_point == "load":
 
         def never_loaded(_voice: VoiceId) -> Future[None]:
             reached.set()
             return Future()
 
-        runtime.load_on_demand = never_loaded  # type: ignore[method-assign]
+        runtime.load_on_demand = never_loaded
     if await_point == "gate":
         reached = gate_acquisition_began(runtime)
     return reached

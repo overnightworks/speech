@@ -22,6 +22,7 @@ from speech_service.piper_voices import VoiceHashMismatchError, fetch_voice_file
 from speech_service.voices import missing_artifacts, piper_voice_paths
 from tests.support.catalogue_support import (
     PIPER_REPOSITORY,
+    PiperPin,
     piper_table,
     qwen_table,
     write_catalogue,
@@ -88,9 +89,11 @@ def scenario(
         *(
             piper_table(
                 voice.value,
-                revision=revision,
-                model_sha256=sha256(model_bytes),
-                metadata_sha256=sha256(metadata_bytes),
+                pin=PiperPin(
+                    revision=revision,
+                    model_sha256=sha256(model_bytes),
+                    metadata_sha256=sha256(metadata_bytes),
+                ),
             )
             for voice in PIPER_VOICES
         ),

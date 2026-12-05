@@ -121,7 +121,7 @@ def _with_value(path: tuple[str, ...], value: object) -> dict[str, object]:
     body = _health_body()
     node: dict[str, object] = body
     for key in path[:-1]:
-        node = node[key]  # type: ignore[assignment]
+        node = node[key]
     node[path[-1]] = value
     return body
 
@@ -350,7 +350,7 @@ def test_a_gives_marks_flag_that_is_not_a_boolean_is_refused(
     kind: str, value: object
 ) -> None:
     body = _health_body()
-    body["speaking"]["voices"]["v"]["gives_marks"][kind] = value  # type: ignore[index]
+    body["speaking"]["voices"]["v"]["gives_marks"][kind] = value
 
     with pytest.raises(ValidationError):
         Health.model_validate(body)

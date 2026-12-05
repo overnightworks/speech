@@ -276,19 +276,40 @@ def document(
     }
 
 
-def measure(  # noqa: PLR0913 - each port is one boundary the tests replace
+@dataclass(frozen=True)
+class HostPorts:
+    """What `measure` asks of its surroundings: the caller's go and the host's load."""
+
+    wait: Callable[[], None] = lambda: wait_for_caller(sys.stdin, CALLER_WAIT_SECONDS)
+    reading: Callable[[], HostReading] = host_reading
+
+
+@dataclass(frozen=True)
+class ServicePorts:
+    """The boundaries `prove` crosses, each one a test replaces."""
+
+    service: Callable[..., AbstractContextManager[Service]] = hearing_service
+    speak: Callable[..., tuple[bytes, float, float]] = speak_measured
+    hear: Callable[[Service, Language, bytes], tuple[float, str]] = hear_file
+    clip: Callable[[Service, float], bytes] = clip_of
+    live: Callable[[Service, tuple[Language, ...], bytes], Awaitable[LiveTurn]] = (
+        hear_live
+    )
+
+
+def measure(
     arguments: argparse.Namespace,
     speak: Speak,
     hear: Hear,
-    wait: Callable[[], None] = lambda: wait_for_caller(sys.stdin, CALLER_WAIT_SECONDS),
     *,
     live: Hear | None = None,
-    host: Callable[[], HostReading] = host_reading,
+    host: HostPorts | None = None,
 ) -> dict[str, object]:
     """The command's JSON document for a started service's `speak` and `hear`.
 
     `hear` is the file route's final, `live` the live route's.
     """
+    ports = host or HostPorts()
     voice = arguments.voice
     file = hear if arguments.route in {Route.FILE, Route.BOTH} else None
     live_route = live if arguments.route in {Route.LIVE, Route.BOTH} else None
@@ -299,14 +320,16 @@ def measure(  # noqa: PLR0913 - each port is one boundary the tests replace
         return speak(SENTENCES[language], voice, language)
 
     def take(count: int) -> list[Run]:
-        return [measure_run(speak_it, host, file, live_route) for _ in range(count)]
+        return [
+            measure_run(speak_it, ports.reading, file, live_route) for _ in range(count)
+        ]
 
     warmups = take(arguments.warmups)
     halves: dict[str, Summary] = {}
     if arguments.two_halves:
         halves["idle"] = summarised(take(arguments.runs))
         print(HALF_SIGNAL, file=sys.stderr, flush=True)
-        wait()
+        ports.wait()
         halves["loaded"] = summarised(take(arguments.runs))
     else:
         halves["single"] = summarised(take(arguments.runs))
@@ -353,33 +376,26 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
     return parsed
 
 
-def prove(  # noqa: PLR0913 - each port is one boundary the tests replace
-    arguments: argparse.Namespace,
-    *,
-    service: Callable[..., AbstractContextManager[Service]] = hearing_service,
-    speak: Callable[..., tuple[bytes, float, float]] = speak_measured,
-    hear: Callable[[Service, Language, bytes], tuple[float, str]] = hear_file,
-    clip: Callable[[Service, float], bytes] = clip_of,
-    live: Callable[
-        [Service, tuple[Language, ...], bytes], Awaitable[LiveTurn]
-    ] = hear_live,
-) -> None:
+def prove(arguments: argparse.Namespace, ports: ServicePorts | None = None) -> None:
     """Start the service, measure, print the document and exit with its verdict."""
+    ports = ports or ServicePorts()
     output = sys.stdout
     with contextlib.redirect_stdout(sys.stderr):
         os.environ.update(start_settings(arguments.voice))
-        with service(
+        with ports.service(
             arguments.device, arguments.hearing_model, arguments.voice
         ) as started:
-            spoken_clip = clip(started, arguments.clip_seconds)
+            spoken_clip = ports.clip(started, arguments.clip_seconds)
             result = measure(
                 arguments,
-                lambda text, voice, language: speak(
+                lambda text, voice, language: ports.speak(
                     started.base_url, text, voice, started.minting, language=language
                 ),
-                lambda: hear(started, Language.DE, spoken_clip)[0],
+                lambda: ports.hear(started, Language.DE, spoken_clip)[0],
                 live=live_final(
-                    lambda: asyncio.run(live(started, (Language.DE,), spoken_clip))
+                    lambda: asyncio.run(
+                        ports.live(started, (Language.DE,), spoken_clip)
+                    )
                 ),
             )
     json.dump(result, output)

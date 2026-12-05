@@ -138,7 +138,7 @@ def with_sound(
 ) -> Callable[[list], list]:
     def change(events: list[dict[str, object]]) -> list[dict[str, object]]:
         marked = dict(events[index])
-        listed = list(marked["sounds"])  # type: ignore[call-overload]
+        listed = list(marked["sounds"])
         listed[position] = sound(entry)
         marked["sounds"] = listed
         return replaced(index, marked)(events)
@@ -151,7 +151,7 @@ def with_word(
 ) -> Callable[[list], list]:
     def change(events: list[dict[str, object]]) -> list[dict[str, object]]:
         marked = dict(events[index])
-        listed = list(marked["words"])  # type: ignore[call-overload]
+        listed = list(marked["words"])
         listed[position] = word(entry)
         marked["words"] = listed
         return replaced(index, marked)(events)
