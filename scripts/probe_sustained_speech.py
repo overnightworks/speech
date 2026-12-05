@@ -23,7 +23,6 @@ import io
 import json
 import math
 import re
-import struct
 import sys
 import tarfile
 import zipfile
@@ -32,14 +31,15 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
-from xml.etree import ElementTree as ET
 
 import numpy as np
+from defusedxml import ElementTree as DefusedET
 
 import sustained_figures as figures
 from build_sound_model import download_pinned
-from hearing_figures import speech_probabilities, to_wire_rate
-from speech_service.voice_activity import WINDOW_SECONDS, is_voiced
+from hearing_figures import speech_probabilities, to_wire_rate, voiced_indices
+from speech_client.realtime_wire import PcmFormat
+from speech_service.voice_activity import WINDOW_SECONDS
 from sustained_figures import (
     Backchannel,
     DelayCorpus,
@@ -52,20 +52,18 @@ from sustained_figures import (
     Tally,
     Timed,
 )
-from wav_audio import pcm_from_wav
+from wav_audio import FLOAT_TAG, PCM_TAG, pcm_from_wav, wav_format
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
     from typing import TextIO
+    from xml.etree.ElementTree import Element
 
 MISSED_EXIT: Final = 3
 NITE_ID: Final = "{http://nite.sourceforge.net/}id"
 MAJOR_ACT_CLASSES: Final = frozenset({"task", "elicit", "other"})
-_FLOAT_WAV_FORMAT: Final = 3
-_PCM_WAV_FORMAT: Final = 1
-_FIXED_WAV_FIELDS: Final = (("<HH", 20), ("<H", 34))
+_PCM_BITS: Final = PcmFormat.sample_bytes * 8
 _FLOAT_BITS: Final = 32
-_PCM_BITS: Final = 16
 _VOCALSOUND_LABELS: Final = (Sound.LAUGHTER, Sound.COUGH, Sound.THROAT_CLEARING)
 
 AMI_ANNOTATIONS_URL: Final = (
@@ -329,29 +327,34 @@ def fetch(cache: Path, pinned: Pinned) -> bytes:
     return content
 
 
-def parse_xml(data: bytes) -> ET.Element:
-    """The root of an annotation file, refused with a DOCTYPE or ENTITY declaration."""
-    if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
-        message = "an annotation file declares a DOCTYPE or an ENTITY"
-        raise SystemExit(message)
-    return ET.fromstring(data)  # noqa: S314 - no declaration reaches the parser
+def parse_xml(data: bytes) -> Element:
+    """The root of an annotation file; a DOCTYPE or ENTITY declaration is refused."""
+    return DefusedET.fromstring(data)
 
 
 def decode_wav(data: bytes) -> tuple[int, np.ndarray]:
     """Sample rate and the samples of a mono WAV of 16-bit PCM or 32-bit float."""
-    rate, payload = pcm_from_wav(data)
-    (tag, channels), (bits,) = (
-        struct.unpack_from(layout, data, offset) for layout, offset in _FIXED_WAV_FIELDS
-    )
-    if channels != 1:
-        message = f"a WAV with {channels} channels: the probe reads one"
+    _, payload = pcm_from_wav(data)
+    fmt = wav_format(data)
+    if fmt.channels != PcmFormat.channels:
+        message = f"a WAV with {fmt.channels} channels: the probe reads one"
         raise ValueError(message)
-    if tag == _FLOAT_WAV_FORMAT and bits == _FLOAT_BITS:
-        floats = np.frombuffer(payload[: len(payload) // 4 * 4], dtype="<f4")
-        return rate, np.clip(np.round(floats * 32768), -32768, 32767).astype("<i2")
-    if tag == _PCM_WAV_FORMAT and bits == _PCM_BITS:
-        return rate, np.frombuffer(payload[: len(payload) // 2 * 2], dtype="<i2")
-    message = f"a WAV of format {tag} and {bits} bits: the probe reads PCM16 or float32"
+    if fmt.tag == FLOAT_TAG and fmt.bits == _FLOAT_BITS:
+        width = _FLOAT_BITS // 8
+        floats = np.frombuffer(payload[: len(payload) // width * width], dtype="<f4")
+        scaled = np.round(floats * PcmFormat.full_scale)
+        return fmt.rate, np.clip(
+            scaled, -PcmFormat.full_scale, PcmFormat.full_scale - 1
+        ).astype("<i2")
+    if fmt.tag == PCM_TAG and fmt.bits == _PCM_BITS:
+        width = PcmFormat.sample_bytes
+        return fmt.rate, np.frombuffer(
+            payload[: len(payload) // width * width], dtype="<i2"
+        )
+    message = (
+        f"a WAV of format {fmt.tag} and {fmt.bits} bits: "
+        "the probe reads PCM16 or float32"
+    )
     raise ValueError(message)
 
 
@@ -450,7 +453,7 @@ class SpeakerAnnotation:
     acts: list[figures.Act]
 
 
-def _timed(element: ET.Element) -> Timed | None:
+def _timed(element: Element) -> Timed | None:
     start, end = element.get("starttime"), element.get("endtime")
     if start is None or end is None or element.get("punc") == "true":
         return None
@@ -666,11 +669,7 @@ def collect_fleurs(collection: Collection, cache: Path, sources: Sources) -> Non
         collection.read[Corpus.FLEURS].append(split)
         for _, content in tar_members(fetch(cache, split), "r:gz"):
             rate, samples = decode_wav(content)
-            voiced = [
-                index
-                for index, p in enumerate(collection.hear(samples, rate).probabilities)
-                if is_voiced(p)
-            ]
+            voiced = voiced_indices(collection.hear(samples, rate).probabilities)
             if not voiced:
                 continue
             onset = voiced[0] * WINDOW_SECONDS

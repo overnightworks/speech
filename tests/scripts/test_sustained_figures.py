@@ -7,6 +7,14 @@ import math
 import pytest
 
 import sustained_figures as figures
+from hearing_figures import WIRE_WINDOW_BYTES
+from speech_service.config import DEFAULT_LIVE_SILENCE_SECONDS
+from speech_service.hearing_session import (
+    DEFAULT_SUSTAINED_SPEECH_MS,
+    HearingSession,
+    SpeechSustain,
+)
+from speech_service.pcm import BYTES_PER_SAMPLE
 from speech_service.voice_activity import WINDOW_SAMPLES
 from sustained_figures import (
     Act,
@@ -26,14 +34,8 @@ from sustained_figures import (
     Tally,
     Timed,
 )
-from tests.support.detector_support import FOUR_TENTHS_MS
-
-_PROBABILITY = {"v": 0.9, ".": 0.0}
-
-
-def windows(pattern: str) -> tuple[float, ...]:
-    """One window per character: `v` is voiced speech, `.` is not voiced."""
-    return tuple(_PROBABILITY[character] for character in pattern)
+from tests.support.detector_support import ScriptedDetector
+from tests.support.detector_support import pattern_probabilities as windows
 
 
 def word(start: float, end: float) -> Timed:
@@ -95,9 +97,25 @@ def test_a_cell_restarts_the_count_after_its_run_of_unvoiced_windows(run: int) -
     assert restarting is None
 
 
-def test_the_ruled_cell_is_the_ruled_pair() -> None:
-    assert figures.RULED_CELL.duration_ms == FOUR_TENTHS_MS
-    assert figures.RULED_CELL.pause_seconds == pytest.approx(0.144)
+@pytest.mark.parametrize(
+    "pause",
+    [
+        pytest.param("." * 4, id="a-run-the-service-keeps"),
+        pytest.param("." * 5, id="a-run-the-service-restarts-on"),
+    ],
+)
+def test_the_ruled_cell_sustains_where_the_services_defaults_do(pause: str) -> None:
+    probabilities = windows("v" * 8 + pause + "v" * 14)
+    session = HearingSession(
+        lambda: 0.0, ScriptedDetector(probabilities), DEFAULT_LIVE_SILENCE_SECONDS
+    )
+    session.sustain_after(DEFAULT_SUSTAINED_SPEECH_MS)
+    events = session.add(bytes(len(probabilities) * WINDOW_SAMPLES * BYTES_PER_SAMPLE))
+    service_ms = next(
+        (e.audio_ms for e in events if isinstance(e, SpeechSustain)), None
+    )
+
+    assert figures.first_sustain_ms(probabilities, figures.RULED_CELL) == service_ms
 
 
 @pytest.mark.parametrize(
@@ -318,9 +336,7 @@ def test_a_word_inside_an_act_after_a_pause_is_no_onset() -> None:
 
 def clip(fills: str) -> HeardClip:
     """A clip of one wire window per character, filled with that character's byte."""
-    pcm = b"".join(
-        character.encode() * figures.WIRE_WINDOW_BYTES for character in fills
-    )
+    pcm = b"".join(character.encode() * WIRE_WINDOW_BYTES for character in fills)
     return HeardClip(pcm, windows("".join("v" if c.isupper() else "." for c in fills)))
 
 
@@ -330,7 +346,7 @@ def test_a_pair_joins_the_speech_of_both_clips_around_a_gap() -> None:
 
     joined = figures.join_pair(first, second, gap_windows=3)
 
-    window = figures.WIRE_WINDOW_BYTES
+    window = WIRE_WINDOW_BYTES
     expected = (
         first.pcm[: 4 * window]
         + bytes(3 * window)

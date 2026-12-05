@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Final
 
 import numpy as np
 
+from speech_client.realtime_wire import PcmFormat
 from speech_client.wire import Language, RefusalCode
 from speech_service.config import DEFAULT_LIVE_SILENCE_SECONDS
 from speech_service.hearing_session import (
@@ -47,6 +48,9 @@ MIN_RUNS: Final = 5
 MIN_GROWING_DELTAS: Final = 2
 FRAME_SECONDS: Final = 0.1
 FRAME_BYTES: Final = int(LIVE_INPUT_RATE * FRAME_SECONDS) * BYTES_PER_SAMPLE
+WIRE_WINDOW_BYTES: Final = (
+    WINDOW_SAMPLES * LIVE_INPUT_RATE // HEARING_SAMPLE_RATE * BYTES_PER_SAMPLE
+)
 TRAILING_SILENCE_SECONDS: Final = 2.0
 PARTIAL_FIGURES: Final = frozenset(
     {"first_partial_from_start", "first_partial_after_end"}
@@ -251,9 +255,9 @@ def speech_probabilities(pcm: bytes) -> list[float]:
     ]
 
 
-def _voiced_windows(pcm: bytes) -> list[bool]:
-    """Whether each window of 24 kHz `pcm`, as the service hears it, is voiced."""
-    return [is_voiced(p) for p in speech_probabilities(pcm)]
+def voiced_indices(probabilities: Sequence[float]) -> list[int]:
+    """The indices of the windows the service counts as voiced."""
+    return [index for index, p in enumerate(probabilities) if is_voiced(p)]
 
 
 def _turns(pcm: bytes) -> list[TurnEnd]:
@@ -304,16 +308,14 @@ def check_continuous_turn(pcm: bytes) -> float:
 
 def speech_only(pcm: bytes) -> bytes:
     """`pcm` (24 kHz) from a pre-roll before its first speech to its last speech."""
-    voiced = [index for index, yes in enumerate(_voiced_windows(pcm)) if yes]
+    voiced = voiced_indices(speech_probabilities(pcm))
     if not voiced:
         message = "the clip holds no speech"
         raise ClipError(message)
-    window_bytes = (
-        WINDOW_SAMPLES * LIVE_INPUT_RATE // HEARING_SAMPLE_RATE * BYTES_PER_SAMPLE
-    )
     pre_roll = int(PRE_ROLL_SECONDS * LIVE_INPUT_RATE) * BYTES_PER_SAMPLE
     return pcm[
-        max(voiced[0] * window_bytes - pre_roll, 0) : (voiced[-1] + 1) * window_bytes
+        max(voiced[0] * WIRE_WINDOW_BYTES - pre_roll, 0) : (voiced[-1] + 1)
+        * WIRE_WINDOW_BYTES
     ]
 
 
@@ -330,7 +332,7 @@ def wav_of(pcm: bytes) -> bytes:
     """A WAV file around 24 kHz PCM16 mono."""
     buffer = io.BytesIO()
     with wave.open(buffer, "wb") as writer:
-        writer.setnchannels(1)
+        writer.setnchannels(PcmFormat.channels)
         writer.setsampwidth(BYTES_PER_SAMPLE)
         writer.setframerate(LIVE_INPUT_RATE)
         writer.writeframes(pcm)

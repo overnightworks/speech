@@ -19,17 +19,18 @@ from speech_service.voice_activity import (
     START_WINDOWS,
     WINDOW_SECONDS,
 )
+from tests.support.clock_support import FakeClock
 from tests.support.detector_support import (
     FOUR_TENTHS_MS,
     LOUD_LEVEL,
     THRESHOLD_WINDOWS,
     ScriptedDetector,
     end_of_window,
+    pattern_probabilities,
     start_of_window,
 )
 from tests.support.hearing_session_support import (
     SILENT_WINDOWS,
-    Clock,
     ends,
     level_session,
     quiet,
@@ -37,9 +38,6 @@ from tests.support.hearing_session_support import (
     speech,
 )
 
-# One character is one 32 ms window: voiced speech, a faint voiced window that only
-# the pre-roll can hold, or a window that is not voiced.
-_WINDOW_PROBABILITY = {"v": 0.9, "f": 0.4, ".": 0.0}
 SHORT_PAUSE = "." * 4
 LONG_PAUSE = "." * 5
 PRE_ROLL_WINDOWS = int(PRE_ROLL_SECONDS / WINDOW_SECONDS)
@@ -49,9 +47,9 @@ def _sustained_session(
     windows: str, sustained_ms: int | None, **session_settings: float
 ) -> HearingSession:
     """A session whose detector answers `windows`, asked for `sustained_ms`."""
-    detector = ScriptedDetector(_WINDOW_PROBABILITY[window] for window in windows)
+    detector = ScriptedDetector(pattern_probabilities(windows))
     session = HearingSession(
-        Clock(), detector, DEFAULT_LIVE_SILENCE_SECONDS, **session_settings
+        FakeClock().now, detector, DEFAULT_LIVE_SILENCE_SECONDS, **session_settings
     )
     if sustained_ms is not None:
         session.sustain_after(sustained_ms)

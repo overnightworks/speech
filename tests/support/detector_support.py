@@ -20,6 +20,14 @@ FOUR_TENTHS_MS = 400
 THRESHOLD_WINDOWS = 13
 
 
+_PATTERN_PROBABILITIES = {"v": 0.9, "f": 0.4, ".": 0.0}
+
+
+def pattern_probabilities(pattern: str) -> tuple[float, ...]:
+    """One window per character: `v` voiced speech, `f` a faint voice, `.` neither."""
+    return tuple(_PATTERN_PROBABILITIES[character] for character in pattern)
+
+
 def end_of_window(index: int) -> int:
     """The millisecond at which the window of this index ends."""
     return round((index + 1) * WINDOW_SECONDS * 1000)

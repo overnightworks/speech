@@ -5,8 +5,9 @@ from __future__ import annotations
 from itertools import groupby
 from typing import TYPE_CHECKING
 
+from speech_service.voice_activity import is_voiced
 from tests.support.clock_support import FakeClock
-from tests.support.detector_support import FOUR_TENTHS_MS
+from tests.support.detector_support import FOUR_TENTHS_MS, pattern_probabilities
 from tests.support.hear_support import FakeHearing, loaded
 from tests.support.live_support import (
     SPEECH_LEVEL,
@@ -22,7 +23,6 @@ if TYPE_CHECKING:
     from speech_service.sound_events import SoundTaggers
 
 FOUR_TENTHS = {"duration_ms": FOUR_TENTHS_MS}
-LEVELS = {"v": SPEECH_LEVEL, ".": 0}
 
 
 def voice(pattern: str) -> str:
@@ -31,8 +31,11 @@ def voice(pattern: str) -> str:
     A silent window follows: the resampler holds back the last samples it is fed.
     """
     return "".join(
-        windows(len(list(run)), LEVELS[character])
-        for character, run in groupby(pattern + ".")
+        windows(len(list(run)), SPEECH_LEVEL if voiced else 0)
+        for voiced, run in groupby(
+            is_voiced(probability)
+            for probability in pattern_probabilities(pattern + ".")
+        )
     )
 
 

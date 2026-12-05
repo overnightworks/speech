@@ -8,6 +8,7 @@ import json
 import struct
 from typing import TYPE_CHECKING, get_args
 
+from hearing_figures import WIRE_WINDOW_BYTES
 from speech_client.realtime_wire import (
     AudioAppend,
     AudioCommit,
@@ -20,8 +21,7 @@ from speech_client.realtime_wire import (
 )
 from speech_service.config import DEFAULT_LIVE_SILENCE_SECONDS
 from speech_service.live_session import LiveSession
-from speech_service.pcm import HEARING_SAMPLE_RATE
-from speech_service.voice_activity import WINDOW_SAMPLES
+from speech_service.pcm import BYTES_PER_SAMPLE, LIVE_INPUT_RATE
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -31,11 +31,11 @@ if TYPE_CHECKING:
     from speech_service.hearing import Hearing
 
 SPEECH_LEVEL = 5000
-INPUT_RATE = 24_000
+INPUT_RATE = LIVE_INPUT_RATE
 WAIT_SECONDS = 5.0
 ASK_FOR_SOUNDS = {"type": "audioset"}
 NOT_ASKED = object()
-_INPUT_SAMPLES_PER_WINDOW = WINDOW_SAMPLES * INPUT_RATE // HEARING_SAMPLE_RATE
+_INPUT_SAMPLES_PER_WINDOW = WIRE_WINDOW_BYTES // BYTES_PER_SAMPLE
 
 
 def read_event(text: str) -> ServerEvent:

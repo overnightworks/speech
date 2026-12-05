@@ -6,7 +6,9 @@ caller of the wire and may not import `speech_service`.
 
 from __future__ import annotations
 
+import struct
 from array import array
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 from speech_client.realtime_wire import PcmFormat
@@ -17,7 +19,21 @@ if TYPE_CHECKING:
 
 WAV_HEADER_BYTES: Final = 44
 SILENCE_RMS: Final = 0.01
+PCM_TAG: Final = 1
+FLOAT_TAG: Final = 3
 _CHUNK_HEADER_BYTES: Final = 8
+_FMT_FIELDS: Final = struct.Struct("<HHIIHH")
+_FMT_OFFSET: Final = 20
+
+
+@dataclass(frozen=True)
+class WavFormat:
+    """The fields of a WAV's `fmt ` chunk that the scripts read."""
+
+    tag: int
+    channels: int
+    rate: int
+    bits: int
 
 
 def riff_chunks(wav: bytes) -> Iterator[tuple[bytes, int, int]]:
@@ -30,6 +46,12 @@ def riff_chunks(wav: bytes) -> Iterator[tuple[bytes, int, int]]:
         position = end
 
 
+def wav_format(data: bytes) -> WavFormat:
+    """The `fmt ` fields of a WAV body whose `fmt ` chunk comes first."""
+    tag, channels, rate, _, _, bits = _FMT_FIELDS.unpack_from(data, _FMT_OFFSET)
+    return WavFormat(tag, channels, rate, bits)
+
+
 def pcm_from_wav(data: bytes) -> tuple[int, bytes]:
     """Sample rate and PCM payload of a 16-bit mono WAV, ignoring a streaming size."""
     if len(data) < WAV_HEADER_BYTES or not ResponseFormat.WAV.begins_like_container(
@@ -39,8 +61,7 @@ def pcm_from_wav(data: bytes) -> tuple[int, bytes]:
         raise ValueError(message)
     for chunk_id, start, _ in riff_chunks(data):
         if chunk_id == b"data":
-            rate = int.from_bytes(data[24:28], "little")
-            return rate, data[start + _CHUNK_HEADER_BYTES :]
+            return wav_format(data).rate, data[start + _CHUNK_HEADER_BYTES :]
     message = "WAV has no data chunk"
     raise ValueError(message)
 

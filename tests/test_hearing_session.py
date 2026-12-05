@@ -18,6 +18,7 @@ from speech_service.voice_activity import (
     WINDOW_SAMPLES,
     WINDOW_SECONDS,
 )
+from tests.support.clock_support import FakeClock
 from tests.support.detector_support import (
     LOUD_LEVEL,
     LevelDetector,
@@ -25,7 +26,6 @@ from tests.support.detector_support import (
 )
 from tests.support.hearing_session_support import (
     SILENT_WINDOWS,
-    Clock,
     ends,
     level_session,
     quiet,
@@ -102,7 +102,7 @@ def test_the_turn_is_silent_from_its_first_quiet_window_until_speech_returns() -
 
 def test_a_turn_ends_after_the_configured_silence_and_not_the_default() -> None:
     longer = DEFAULT_LIVE_SILENCE_SECONDS * 3
-    session = HearingSession(Clock(), LevelDetector(), longer)
+    session = HearingSession(FakeClock().now, LevelDetector(), longer)
     long_windows = round(longer / WINDOW_SECONDS + 0.5)
     session.add(speech(30))
 
@@ -138,7 +138,7 @@ def test_a_turn_counts_the_voiced_windows_of_its_pre_roll_and_no_older_ones(
     faint, speech = 0.4, 0.9
     probabilities = [faint] * leading + [speech] * 50 + [0.0] * SILENT_WINDOWS
     session = HearingSession(
-        Clock(), ScriptedDetector(probabilities), DEFAULT_LIVE_SILENCE_SECONDS
+        FakeClock().now, ScriptedDetector(probabilities), DEFAULT_LIVE_SILENCE_SECONDS
     )
 
     (ended,) = ends(session.add(quiet(len(probabilities))))
@@ -249,9 +249,9 @@ def test_a_partial_is_due_only_every_four_tenths_of_a_second() -> None:
     session.partial_started()
     session.add(speech(3))
 
-    clock.now = 0.39
+    clock.jump(0.39)
     too_soon = session.partial_due()
-    clock.now = 0.4
+    clock.jump(0.01)
 
     assert too_soon is None
     assert session.partial_due() is not None
@@ -262,7 +262,7 @@ def test_a_partial_waits_for_new_audio() -> None:
     session.add(speech(20))
     session.partial_started()
 
-    clock.now = 10.0
+    clock.jump(10.0)
 
     assert session.partial_due() is None
 
