@@ -166,11 +166,24 @@ def issue_certificates(directory: Path, host: str, key_set: bytes) -> None:
         path.parent.chmod(WORLD_READABLE_DIRECTORY)
 
 
+def fetch_https(url: str, context: ssl.SSLContext) -> bytes:
+    """The body at the https `url`; the opener takes no other scheme."""
+    opener = urllib.request.OpenerDirector()
+    for handler in (
+        urllib.request.HTTPSHandler(context=context),
+        urllib.request.HTTPDefaultErrorHandler(),
+        urllib.request.HTTPErrorProcessor(),
+        urllib.request.UnknownHandler(),
+    ):
+        opener.add_handler(handler)
+    with opener.open(url, timeout=10) as response:
+        return response.read()
+
+
 def fetch_key_set(url: str, trust: Path) -> bytes:
     """The key set the proof identity serves, read once from the host."""
     context = ssl.create_default_context(cafile=str(trust))
-    with urllib.request.urlopen(url, context=context, timeout=10) as response:  # noqa: S310 - the proof's own https URL
-        return response.read()
+    return fetch_https(url, context)
 
 
 def _key_server(

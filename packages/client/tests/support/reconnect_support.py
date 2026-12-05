@@ -120,7 +120,7 @@ def skip_ahead(seconds: float) -> None:
     """
     loop = asyncio.get_running_loop()
     clock = loop.time
-    loop.time = lambda: clock() + seconds  # type: ignore[method-assign]
+    loop.time = lambda: clock() + seconds
     loop.call_soon(lambda: delattr(loop, "time"))
 
 
@@ -137,7 +137,7 @@ def jumpable_clock() -> Callable[[float], None]:
         nonlocal moved
         moved += seconds
 
-    loop.time = lambda: clock() + moved  # type: ignore[method-assign]
+    loop.time = lambda: clock() + moved
     return jump
 
 

@@ -49,7 +49,7 @@ class MemorySampler:
     def __init__(self) -> None:
         """Prepare to sample; nothing runs before entry."""
         self.samples: list[int] = []
-        self._failure: Exception | None = None
+        self._failure: ValueError | IndexError | None = None
         self._stopped = threading.Event()
         self._thread = threading.Thread(target=self._sample, daemon=True)
 
@@ -59,7 +59,7 @@ class MemorySampler:
                 self.samples.append(used_mib())
                 if self._stopped.wait(MEMORY_SAMPLE_SECONDS):
                     return
-        except Exception as failure:  # noqa: BLE001 - kept and raised from __exit__
+        except (ValueError, IndexError) as failure:
             self._failure = failure
 
     def __enter__(self) -> Self:

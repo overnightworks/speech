@@ -23,6 +23,7 @@ import sustained_figures as figures
 from hearing_figures import WIRE_WINDOW_BYTES
 from speech_service.pcm import BYTES_PER_SAMPLE
 from sustained_figures import DelayCorpus, Sound
+from tests.support.http_tree_support import served_over_http
 from tests.support.script_support import script_module
 
 if TYPE_CHECKING:
@@ -451,15 +452,17 @@ def test_a_wav_with_two_channels_is_refused() -> None:
 def test_a_file_that_is_not_cached_is_downloaded_into_the_cache_once(
     cache: Path, tmp_path: Path
 ) -> None:
-    origin = tmp_path / "origin.bin"
-    origin.write_bytes(b"corpus")
-    pinned = PROBE.Pinned("file.bin", origin.as_uri(), sha256_of(b"corpus"))
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    (origin / "file.bin").write_bytes(b"corpus")
 
-    first = PROBE.fetch(cache, pinned)
-    origin.unlink()
-    second = PROBE.fetch(cache, pinned)
+    with served_over_http(origin) as (base, requests):
+        pinned = PROBE.Pinned("file.bin", f"{base}/file.bin", sha256_of(b"corpus"))
+        first = PROBE.fetch(cache, pinned)
+        second = PROBE.fetch(cache, pinned)
 
     assert first == second == b"corpus"
+    assert requests == ["/file.bin"]
     assert [path.name for path in cache.iterdir()] == ["file.bin"]
 
 

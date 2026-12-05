@@ -64,7 +64,7 @@ def test_piper_load_requires_local_onnx_and_metadata(tmp_path: Path) -> None:
     engine = PiperSpeaking(
         "local-voice",
         tmp_path,
-        load_voice=load_voice,  # type: ignore[arg-type,return-value]
+        load_voice=load_voice,
         load_events=lambda _voice: None,
     )
 
@@ -152,8 +152,8 @@ def a_loaded_engine(
     engine = PiperSpeaking(
         "local-voice",
         tmp_path,
-        load_voice=lambda _onnx: voice,  # type: ignore[arg-type,return-value]
-        load_events=lambda _voice: events,  # type: ignore[arg-type,return-value]
+        load_voice=lambda _onnx: voice,
+        load_events=lambda _voice: events,
     )
     engine.load()
     return engine, voice

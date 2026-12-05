@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import types
+import urllib.error
 import wave
 from typing import TYPE_CHECKING
 
@@ -16,9 +17,11 @@ import numpy as np
 import pytest
 
 from speech_service import pcm, sound_events
+from tests.support.http_tree_support import served_over_http
 from tests.support.script_support import script_module
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
 
@@ -88,8 +91,8 @@ _CLASSES = ["laughter", "cough"]
 @pytest.fixture
 def upstream(
     script: types.ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> Path:
-    """A small upstream tree served over file://, its bytes pinned by their hashes."""
+) -> Iterator[Path]:
+    """A small upstream tree served over http, its bytes pinned by their hashes."""
     root = tmp_path / "upstream"
     served = {path: path.encode() for path in script.SOURCE_SHA256}
     served["LICENSE"] = b"licence"
@@ -104,13 +107,25 @@ def upstream(
     pins = {
         path: hashlib.sha256(content).hexdigest() for path, content in served.items()
     }
-    monkeypatch.setattr(script, "SOURCE_URL", f"{root.as_uri()}/{{path}}")
-    monkeypatch.setattr(script, "SOURCE_SHA256", pins)
-    monkeypatch.setattr(script, "CHECKPOINT_URL", checkpoint.as_uri())
-    monkeypatch.setattr(
-        script, "CHECKPOINT_SHA256", hashlib.sha256(b"weights").hexdigest()
-    )
-    return root
+    with served_over_http(root) as (base, _):
+        monkeypatch.setattr(script, "SOURCE_URL", f"{base}/{{path}}")
+        monkeypatch.setattr(script, "SOURCE_SHA256", pins)
+        monkeypatch.setattr(script, "CHECKPOINT_URL", f"{base}/checkpoint.pt")
+        monkeypatch.setattr(
+            script, "CHECKPOINT_SHA256", hashlib.sha256(b"weights").hexdigest()
+        )
+        yield root
+
+
+def test_download_refuses_a_scheme_that_is_not_http_or_https(
+    script: types.ModuleType, tmp_path: Path
+) -> None:
+    local = tmp_path / "local"
+    local.write_bytes(b"bytes")
+    url = local.as_uri()
+    pin = hashlib.sha256(b"bytes").hexdigest()
+    with pytest.raises(urllib.error.URLError, match="unknown url type"):
+        script.download_pinned(url, pin)
 
 
 @pytest.fixture
