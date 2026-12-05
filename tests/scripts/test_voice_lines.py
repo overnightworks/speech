@@ -377,7 +377,9 @@ class FakeService:
 
 @pytest.fixture(autouse=True)
 def no_load_at_start(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(LINES.LOAD_AT_START_SETTING, raising=False)
+    for variable in (LINES.LOAD_AT_START_SETTING, LINES.MAX_SESSIONS_SETTING):
+        monkeypatch.setenv(variable, "")
+        monkeypatch.delenv(variable)
 
 
 def test_the_command_refuses_without_a_device(
