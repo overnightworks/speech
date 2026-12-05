@@ -203,8 +203,9 @@ def test_a_set_the_service_cannot_hear_is_refused_naming_the_field_at_fault(
     setting: dict[str, object], param: str
 ) -> None:
     """WIRE-58: each refusal names the dotted path of the field at fault."""
+    event = _transcription(setting)
     with pytest.raises(ClientEventError) as refused:
-        parse_client_event(_transcription(setting))
+        parse_client_event(event)
 
     assert refused.value.param == param
     assert refused.value.event_id == "e1"
@@ -319,8 +320,9 @@ def test_session_created_carries_no_languages_key() -> None:
 
 
 def test_a_session_update_whose_session_names_no_type_is_refused() -> None:
+    event = _session_update({})
     with pytest.raises(ClientEventError) as refused:
-        parse_client_event(_session_update({}))
+        parse_client_event(event)
 
     assert refused.value.param == "session.type"
 
@@ -657,8 +659,9 @@ def test_a_moment_the_parser_refuses_names_the_field_and_its_type(
     fields: dict[str, object], param: str
 ) -> None:
     """WIRE-176: the refusal names the field, and the raw type is kept for the ask."""
+    event = _moment(**fields, event_id="m1")
     with pytest.raises(ClientEventError) as refused:
-        parse_client_event(_moment(**fields, event_id="m1"))
+        parse_client_event(event)
 
     assert (refused.value.param, refused.value.event_id, refused.value.event_type) == (
         param,

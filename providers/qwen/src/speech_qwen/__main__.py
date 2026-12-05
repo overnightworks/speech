@@ -23,7 +23,7 @@ from types import FrameType
 from speech_qwen.parent_death import install_parent_death_signal
 from speech_qwen.server import remove_leftover_shared_memory, run_until_ended
 
-_SOCKET_PATH_PATTERN = r"/[A-Za-z0-9_./-]+"
+_SOCKET_PATH_PATTERN = r"/[^\x00-\x1f\x7f]*"
 
 
 def main(
@@ -103,10 +103,10 @@ def _absolute_path(text: str) -> Path:
 
 
 def _checked_socket(socket_path: Path) -> Path:
-    """Return `socket_path` once it is a plain absolute path, else end the launcher."""
+    """Return `socket_path` without control characters, else end the launcher."""
     text = str(socket_path)
     if re.fullmatch(_SOCKET_PATH_PATTERN, text) is None:
-        message = "--socket must be an absolute path of letters, digits and _.-/"
+        message = "--socket must be an absolute path without control characters"
         raise SystemExit(message)
     return Path(text)
 
