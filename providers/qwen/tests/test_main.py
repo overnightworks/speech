@@ -333,4 +333,4 @@ def test_a_relative_path_reaches_the_server_command_as_one_in_the_working_direct
         )
 
     given = received[0 if option == "--cache" else 1]
-    assert given == tmp_path / text
+    assert given == tmp_path.resolve() / text
