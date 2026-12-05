@@ -14,6 +14,7 @@ alone.
 
 import argparse
 import os
+import re
 import signal
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -21,6 +22,8 @@ from types import FrameType
 
 from speech_qwen.parent_death import install_parent_death_signal
 from speech_qwen.server import remove_leftover_shared_memory, run_until_ended
+
+_SOCKET_PATH_PATTERN = r"/[A-Za-z0-9_./-]+"
 
 
 def main(
@@ -44,7 +47,7 @@ def main(
     if server_command is None:
         from speech_qwen.model import pinned_server_command as server_command
 
-    command = server_command(arguments.cache, arguments.socket)
+    command = server_command(arguments.cache, _checked_socket(arguments.socket))
     _end_as(run_until_ended(command))
 
 
@@ -85,14 +88,27 @@ def _end_as(server_status: int) -> None:
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--expected-parent-pid", type=int, required=True)
-    parser.add_argument("--cache", type=_resolved_path, required=True)
-    parser.add_argument("--socket", type=_resolved_path, required=True)
+    parser.add_argument("--cache", type=_absolute_path, required=True)
+    parser.add_argument("--socket", type=_absolute_path, required=True)
     return parser.parse_args(argv)
 
 
-def _resolved_path(text: str) -> Path:
-    """Parse a path relative to the working directory: it cannot read as an option."""
-    return Path(text).resolve()
+def _absolute_path(text: str) -> Path:
+    """Parse a path relative to the working directory: it cannot read as an option.
+
+    A symbolic link stays unresolved: the service connects through the path it
+    gave, and the target of a link can lengthen it beyond what a socket allows.
+    """
+    return Path(text).absolute()
+
+
+def _checked_socket(socket_path: Path) -> Path:
+    """Return `socket_path` once it is a plain absolute path, else end the launcher."""
+    text = str(socket_path)
+    if re.fullmatch(_SOCKET_PATH_PATTERN, text) is None:
+        message = "--socket must be an absolute path of letters, digits and _.-/"
+        raise SystemExit(message)
+    return Path(text)
 
 
 if __name__ == "__main__":

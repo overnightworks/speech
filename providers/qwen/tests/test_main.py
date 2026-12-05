@@ -334,3 +334,21 @@ def test_a_relative_path_reaches_the_server_command_as_one_in_the_working_direct
 
     given = received[0 if option == "--cache" else 1]
     assert given == tmp_path.resolve() / text
+
+
+@pytest.mark.parametrize("directory", ["with space", "with'quote"])
+def test_an_unplain_socket_path_ends_the_launcher_before_any_server_starts(
+    tmp_path: Path, directory: str
+) -> None:
+    arguments = _arguments(tmp_path, parent=1)
+    arguments[arguments.index("--socket") + 1] = str(
+        tmp_path / directory / "server.sock"
+    )
+
+    with pytest.raises(SystemExit, match="--socket"):
+        launcher.main(
+            arguments,
+            tie_to_parent=lambda _pid: None,
+            remove_leftovers=lambda: None,
+            server_command=lambda _cache, _socket: pytest.fail("a server started"),
+        )
