@@ -105,7 +105,6 @@ import contextlib
 import logging
 from collections import deque
 from dataclasses import dataclass, field
-from enum import StrEnum
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Final, Self
 
@@ -123,6 +122,13 @@ from speech_client._failures import (
     failure_outcome,
     left_under_cancellation,
     settled,
+)
+from speech_client._reconnect import (
+    Interrupted,
+    ReconnectBound,
+    ReconnectCause,
+    ReconnectFailed,
+    Reconnecting,
 )
 from speech_client._traceparent import given_traceparent_headers
 from speech_client._transport import base_origin
@@ -157,7 +163,6 @@ from speech_client.realtime_wire import (
     session_update,
 )
 from speech_client.wire import (
-    DRAIN_CLOSE_CODE,
     Language,
     Refusal,
     RefusalCode,
@@ -189,11 +194,6 @@ class NoToken:
     """The token source returned `None`; nothing more was opened."""
 
 
-@dataclass(frozen=True, slots=True)
-class ReconnectFailed:
-    """The reconnect bound ran out before a session opened."""
-
-
 type HearingOutcome = (
     Closed
     | Refused
@@ -217,22 +217,6 @@ class SessionTokens:
 
 
 type TokenSource = Callable[[], Awaitable[SessionTokens | None]]
-
-
-@dataclass(frozen=True, slots=True)
-class ReconnectBound:
-    """How long and how often the session tries to reopen."""
-
-    attempts: int
-    pause_seconds: float
-    within_seconds: float
-
-
-class ReconnectCause(StrEnum):
-    """Why a session was reopened."""
-
-    DRAIN = "drain"
-    CUT = "cut"
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,16 +255,6 @@ class _Connect(connect):
 
 
 @dataclass(slots=True)
-class _Interrupted:
-    """The reconnect under way: why, from when, and how many attempts failed."""
-
-    cause: ReconnectCause
-    unheard_start_ms: int
-    at: float
-    failed_attempts: int = 0
-
-
-@dataclass(slots=True)
 class _Wire:
     """One wire session: where its audio starts on the timeline and how it went."""
 
@@ -293,7 +267,7 @@ class _Wire:
     stopped: dict[str, int] = field(default_factory=dict)
     ended: HearingOutcome | None = None
     opening: asyncio.Timeout | None = None
-    carried: _Interrupted | None = None
+    carried: Interrupted | None = None
     answered: bool = False
 
 
@@ -394,7 +368,9 @@ class HearingSession:
         self._deadline_seconds = deadline_seconds
         self._opening_seconds = opening_seconds
         self._held_limit_bytes = held_limit_bytes
-        self._bound = RECONNECT_BOUND
+        self._reconnecting = Reconnecting(
+            RECONNECT_BOUND, opening_seconds, is_failed_attempt=_is_failed_attempt
+        )
         self._held: deque[bytes] = deque()
         self._held_bytes = 0
         self._held_changed = asyncio.Event()
@@ -402,7 +378,6 @@ class HearingSession:
         self._sustained_asked = sustained_speech is not None
         self._moments = MomentLedger()
         self._wire: _Wire | None = None
-        self._interrupted: _Interrupted | None = None
         self._end: asyncio.Future[HearingOutcome] | None = None
         self._received: asyncio.Queue[ServerEvent | Reconnected | None] = asyncio.Queue(
             maxsize=1
@@ -505,27 +480,8 @@ class HearingSession:
             return self._past_deadline(deadline_at)
 
     def _past_deadline(self, deadline_at: float) -> HearingOutcome:
-        wire = self._wire
-        if wire is None:
-            # A pause ends at the reconnect bound; only a strictly smaller deadline wins
-            # against it.
-            bound_ran_out = self._opening_at(deadline_at) is None
-            return ReconnectFailed() if bound_ran_out else PastDeadline()
-        # A deadline that cuts the polite close of an end keeps that end.
-        if wire.ended is not None:
-            return wire.ended
-        # Only a strictly smaller deadline wins against a pending opening bound.
-        opening_at = wire.opening.when() if wire.opening is not None else None
-        if opening_at is None or opening_at > deadline_at:
-            return PastDeadline()
-        if self._interrupted is None:
-            return Unreachable()
-        # A reopening counts the attempt the bound ended, as when it wins alone.
         now = asyncio.get_running_loop().time()
-        ended = self._ended_by(Unreachable(), wire, now)
-        if ended is None and self._opening_at(now) is None:
-            return ReconnectFailed()
-        return ended or PastDeadline()
+        return self._reconnecting.past_deadline(deadline_at, now, self._wire)
 
     async def _reopening(
         self, end: asyncio.Future[HearingOutcome], started: float
@@ -536,7 +492,7 @@ class HearingSession:
         while True:
             if end.done():
                 return end.result()
-            opening_at = self._opening_at(attempt_started)
+            opening_at = self._reconnecting.opening_at(attempt_started)
             if opening_at is None:
                 return ReconnectFailed()
             self._moments.new_wire()
@@ -546,83 +502,13 @@ class HearingSession:
             )
             outcome = await self._wire_session(wire, end, opening_at)
             self._wire = None
-            ended = self._ended_by(outcome, wire, clock())
+            ended = self._reconnecting.ended_by(outcome, wire, clock())
             if ended is not None:
                 return ended
-            await self._paused(end, clock())
+            pause = self._reconnecting.pause_seconds(clock())
+            if pause is not None:
+                await asyncio.wait({end}, timeout=pause)
             attempt_started = clock()
-
-    def _opening_at(self, attempt_started: float) -> float | None:
-        """When an opening begun now must be over; `None` once the bound ran out."""
-        opening_at = attempt_started + self._opening_seconds
-        if self._interrupted is None:
-            return opening_at
-        bound_ends_at = self._interrupted.at + self._bound.within_seconds
-        if attempt_started >= bound_ends_at:
-            return None
-        return min(opening_at, bound_ends_at)
-
-    def _ended_by(
-        self, outcome: HearingOutcome, wire: _Wire, now: float
-    ) -> HearingOutcome | None:
-        """The outcome that ends the hearing, or `None` when another opening follows."""
-        if wire.opened.is_set():
-            cause = self._reopening_cause(outcome, wire)
-            if cause is None:
-                return outcome
-            interrupted = self._interruption_by(cause, wire, now)
-            if interrupted.failed_attempts >= self._bound.attempts:
-                return ReconnectFailed()
-            self._interrupted = interrupted
-            return None
-        interrupted = self._interrupted
-        if interrupted is None or not _is_failed_attempt(outcome):
-            return outcome
-        interrupted.failed_attempts += 1
-        if interrupted.failed_attempts >= self._bound.attempts:
-            return ReconnectFailed()
-        return None
-
-    @staticmethod
-    def _interruption_by(
-        cause: ReconnectCause, wire: _Wire, now: float
-    ) -> _Interrupted:
-        """The reconnect a session's end starts, or the one it keeps running.
-
-        A session that answered starts a fresh one. One that did not costs an
-        attempt on top of those the reconnect it was opened by had spent, from
-        that reconnect's start moved on by the time the session was open, so a
-        service that drops every session runs the bound out while the time a
-        session stayed open never counts against it.
-        """
-        if wire.answered:
-            return _Interrupted(cause, wire.last_turn_end_ms, now)
-        carried = wire.carried or _Interrupted(
-            cause, wire.last_turn_end_ms, wire.opened_at
-        )
-        return _Interrupted(
-            cause,
-            carried.unheard_start_ms,
-            carried.at + (now - wire.opened_at),
-            carried.failed_attempts + 1,
-        )
-
-    async def _paused(self, end: asyncio.Future[HearingOutcome], now: float) -> None:
-        """Wait the pause after a failed attempt, or until the hearing ends."""
-        interrupted = self._interrupted
-        if interrupted is None or interrupted.failed_attempts == 0:
-            return
-        bound_ends_in = interrupted.at + self._bound.within_seconds - now
-        pause = min(self._bound.pause_seconds, bound_ends_in)
-        await asyncio.wait({end}, timeout=max(pause, 0))
-
-    @staticmethod
-    def _reopening_cause(outcome: HearingOutcome, wire: _Wire) -> ReconnectCause | None:
-        if not isinstance(outcome, Cut) or wire.failed_sent:
-            return None
-        if wire.close_code == DRAIN_CLOSE_CODE:
-            return ReconnectCause.DRAIN
-        return ReconnectCause.CUT
 
     async def _wire_session(
         self, wire: _Wire, end: asyncio.Future[HearingOutcome], opening_at: float
@@ -739,7 +625,7 @@ class HearingSession:
                 await self._received.put(moved)
 
     async def _announce_reconnect(self, wire: _Wire) -> None:
-        interrupted, self._interrupted = self._interrupted, None
+        interrupted = self._reconnecting.take_interrupted()
         if interrupted is not None:
             wire.carried = interrupted
             await self._received.put(
