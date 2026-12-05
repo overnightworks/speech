@@ -102,5 +102,7 @@ def test_a_step_the_page_does_not_end_fails_naming_the_step(
         AppSide.new(), cast("Page", StalledPage()), "", Recording(tmp_path)
     )
 
+    rendering = stage.render(7)
+
     with pytest.raises(TimeoutError, match="step of 7 render quanta"):
-        asyncio.run(stage.render(7))
+        asyncio.run(rendering)
