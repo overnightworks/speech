@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import math
 import os
 import sys
 from dataclasses import dataclass, field, replace
@@ -591,24 +592,25 @@ def test_a_session_refused_busy_misses_the_line_and_is_named() -> None:
 
 
 @pytest.mark.parametrize(
-    ("first_final", "last_final", "kept"),
+    ("first_final", "last_final", "kept", "growth"),
     [
-        (2.0, 2.4, True),
-        (2.0, 3.5, False),
-        (0.0, 0.0, True),
-        (0.0, 1.0, False),
+        (2.0, 2.4, True, 1.2),
+        (2.0, 3.5, False, 1.75),
+        (0.0, 0.0, True, 0.0),
+        (0.0, 1.0, False, math.inf),
     ],
     ids=["steady", "backlog", "instant", "backlog from instant"],
 )
 def test_finals_that_grow_from_the_first_warm_turn_to_the_last_are_a_backlog(
-    first_final: float, last_final: float, *, kept: bool
+    first_final: float, last_final: float, growth: float, *, kept: bool
 ) -> None:
-    result = LINES.measure_sessions(
+    measurement = LINES.measure_sessions(
         concurrent_arguments(sessions=1),
         scripted_turns(2.0, first_final, last_final),
-    ).document
+    )
 
-    assert result["lines"]["no_backlog"]["met"] is kept
+    assert measurement.document["lines"]["no_backlog"]["met"] is kept
+    assert measurement.lines["no_backlog"].measured == pytest.approx(growth)
 
 
 def test_the_final_limit_judges_each_sessions_slowest_warm_final() -> None:
