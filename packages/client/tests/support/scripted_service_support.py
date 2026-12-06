@@ -2,8 +2,7 @@
 
 The script is state a test changes between and during calls: the voices health
 offers, the voices whose speak is refused as unavailable and the voices whose
-speak ends after its first chunk without the body's last one. The audio it
-speaks is in `audio_format`.
+speak ends after its first chunk without the body's last one.
 """
 
 from __future__ import annotations
@@ -47,7 +46,6 @@ def wav_of(pcm: bytes, *, with_data: bool = True) -> bytes:
 
 
 WAV = wav_of(b"\x01\x00" * 4)
-OGG = b"OggS" + bytes(64)
 
 
 def voice_health(voice: VoiceId, *, ready: bool = True) -> dict[str, object]:
@@ -72,7 +70,6 @@ class ScriptedService:
         self.offered = offered
         self.unavailable_on_speak: set[VoiceId] = set()
         self.cut_after_first_chunk: set[VoiceId] = set()
-        self.audio_format = ResponseFormat.WAV
         self.on_health: Callable[[], None] = lambda: None
         self.on_speak: Callable[[VoiceId], None] = lambda _voice: None
         self.asked: list[dict[str, object]] = []
@@ -120,11 +117,10 @@ def _handler(service: ScriptedService) -> type[BaseHTTPRequestHandler]:
                 self._send(REFUSAL_STATUS[RefusalCode.UNAVAILABLE], body.encode())
                 return
             self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", service.audio_format.media_type)
+            self.send_header("Content-Type", ResponseFormat.WAV.media_type)
             self.send_header("Transfer-Encoding", "chunked")
             self.end_headers()
-            audio = OGG if service.audio_format is ResponseFormat.OPUS else WAV
-            self.wfile.write(b"%x\r\n%b\r\n" % (len(audio), audio))
+            self.wfile.write(b"%x\r\n%b\r\n" % (len(WAV), WAV))
             if voice in service.cut_after_first_chunk:
                 self.close_connection = True
                 return
