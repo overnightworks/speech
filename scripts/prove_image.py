@@ -13,7 +13,6 @@ everything it made.
 
 from __future__ import annotations
 
-import ipaddress
 import json
 import os
 import shutil
@@ -129,10 +128,8 @@ MISSING_MODEL_OVERRIDE: Final = FIXTURES / "compose.missing-model.yaml"
 # Half of the `Speech: image` CI timeout (15 minutes); proof cells follow the build.
 BUILD_LIMIT_SECONDS: Final = 450
 PROJECT_ENV: Final = "SPEECH_PROOF_PROJECT"
-# A public address, dialled by number to show egress is refused without a name lookup.
-PUBLIC_ADDRESS: Final = ipaddress.IPv4Address(0x01010101)
 PUBLIC_ADDRESSES: Final = (
-    f"{PUBLIC_ADDRESS}:443",
+    "1.1.1.1:443",  # NOSONAR(S1313) dialled to show egress is refused
     "huggingface.co:443",
 )
 FORBIDDEN_EXECUTABLES: Final = ("git", "uv", "gcc", "cc")
