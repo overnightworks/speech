@@ -36,10 +36,10 @@ from packages.client.tests.support.scripted_hearing_support import (
     scripted,
 )
 from speech_client.hearing import (
+    CallerTokens,
     Closed,
     NoToken,
     ReconnectFailed,
-    SessionTokens,
 )
 from speech_client.outcomes import (
     PastDeadline,
@@ -169,7 +169,7 @@ def test_a_reconnect_carries_the_trace_entered_in_after_the_host_moved_on(
 
 
 def test_a_token_repr_carries_no_token() -> None:
-    shown = repr(SessionTokens(WORKLOAD_TOKEN, PERSON_TOKEN))
+    shown = repr(CallerTokens(WORKLOAD_TOKEN, PERSON_TOKEN))
 
     assert WORKLOAD_TOKEN not in shown
     assert PERSON_TOKEN not in shown
@@ -182,7 +182,7 @@ def test_a_source_without_tokens_ends_the_hearing_with_no_token(
     async def scenario() -> tuple[HearingOutcome | None, int]:
         calls = 0
 
-        async def lapses_at_the_second_call() -> SessionTokens | None:
+        async def lapses_at_the_second_call() -> CallerTokens | None:
             nonlocal calls
             calls += 1
             if calls == len(scripts):
@@ -208,7 +208,7 @@ def test_an_exception_of_the_source_is_raised_from_leaving_and_opens_nothing_mor
     async def scenario() -> tuple[HearingOutcome | None, int]:
         calls = 0
 
-        async def raises() -> SessionTokens:
+        async def raises() -> CallerTokens:
             nonlocal calls
             calls += 1
             if calls == (2 if reopening else 1):
@@ -227,7 +227,7 @@ def test_an_exception_of_the_source_is_raised_from_leaving_and_opens_nothing_mor
 
 def test_a_cancel_the_source_raises_propagates_with_the_closed_outcome() -> None:
     async def scenario() -> HearingOutcome | None:
-        async def cancels() -> SessionTokens:
+        async def cancels() -> CallerTokens:
             raise asyncio.CancelledError
 
         async with scripted(ends_in_order) as (port, _):
@@ -239,12 +239,12 @@ def test_a_cancel_the_source_raises_propagates_with_the_closed_outcome() -> None
     assert asyncio.run(scenario()) == Closed()
 
 
-async def _stalls() -> SessionTokens:
+async def _stalls() -> CallerTokens:
     await asyncio.Event().wait()
     raise AssertionError
 
 
-async def _fails_when_cancelled() -> SessionTokens:
+async def _fails_when_cancelled() -> CallerTokens:
     try:
         await asyncio.Event().wait()
     except asyncio.CancelledError:
@@ -257,7 +257,7 @@ async def _fails_when_cancelled() -> SessionTokens:
     "source", [_stalls, _fails_when_cancelled], ids=["stalls", "fails-when-cancelled"]
 )
 def test_a_bound_that_expires_while_the_source_runs_ends_as_that_bound_says(
-    source: Callable[[], Awaitable[SessionTokens]],
+    source: Callable[[], Awaitable[CallerTokens]],
 ) -> None:
     started = time.monotonic()
 
@@ -284,7 +284,7 @@ def test_a_source_that_stalls_at_the_reopening_counts_every_attempt_as_failed() 
     async def scenario() -> tuple[HearingOutcome | None, int]:
         calls = 0
 
-        async def stalls_from_the_second_call() -> SessionTokens:
+        async def stalls_from_the_second_call() -> CallerTokens:
             nonlocal calls
             calls += 1
             if calls > 1:

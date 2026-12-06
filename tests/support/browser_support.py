@@ -38,7 +38,7 @@ from webauth.web_auth import (
     WebAuthStores,
 )
 
-from speech_client.hearing import HearingSession, SessionTokens
+from speech_client.hearing import CallerTokens, HearingSession
 from speech_client.realtime_wire import (
     ServerEvent,
     TranscriptCompleted,
@@ -129,9 +129,9 @@ class AppSide:
         pair = valid_pair()
         return cls(tokens=(pair.workload, pair.person))
 
-    async def token_source(self) -> SessionTokens:
+    async def token_source(self) -> CallerTokens:
         """This side's tokens as the token source of its hearing session."""
-        return SessionTokens(*self.tokens)
+        return CallerTokens(*self.tokens)
 
     def record_request(self, path: str) -> None:
         """Note that the app's route `path` was asked."""

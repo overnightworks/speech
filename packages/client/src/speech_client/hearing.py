@@ -5,7 +5,7 @@ on entry, takes every input from its call site, and never logs, and keeps its
 socket's logger above debug; no outcome and no repr carries a token or heard text.
 
 - The tokens come from a `TokenSource`, an async callable with no arguments that
-  returns `SessionTokens` or `None`. The session awaits it before every opening,
+  returns `CallerTokens` or `None`. The session awaits it before every opening,
   reconnects included, within that opening's bound: the service checks tokens
   only at the upgrade (WIRE-140), so each opening presents the source's current
   ones. `None` ends the session with `NoToken`. An `Exception` the source
@@ -163,6 +163,7 @@ from speech_client.realtime_wire import (
     session_update,
 )
 from speech_client.wire import (
+    CallerTokens,
     Language,
     RefusalCode,
     token_headers,
@@ -199,15 +200,7 @@ type HearingOutcome = (
 )
 
 
-@dataclass(frozen=True, slots=True)
-class SessionTokens:
-    """The two tokens of one opening; neither is shown in a repr."""
-
-    workload_token: str = field(repr=False)
-    person_token: str = field(repr=False)
-
-
-type TokenSource = Callable[[], Awaitable[SessionTokens | None]]
+type TokenSource = Callable[[], Awaitable[CallerTokens | None]]
 
 
 @dataclass(frozen=True, slots=True)

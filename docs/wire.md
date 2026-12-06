@@ -44,7 +44,7 @@ cap and answers with a typed outcome; the outcomes the calls share live in
 session: audio in, typed events out, one closed outcome when it ends, within a total
 deadline and an opening bound; a service that does not open the session in time ends
 it with `Unreachable`. It takes its tokens from a token source (an async callable
-returning `SessionTokens`, or `None`), which it awaits before every opening, so each
+returning `CallerTokens`, or `None`), which it awaits before every opening, so each
 opening is an upgrade (WIRE-140) with current tokens: `None` ends the hearing with
 `NoToken`, and an exception of the source is raised from leaving the session, with
 nothing more opened. Once one opening has succeeded, a session that closes with `1012`

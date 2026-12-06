@@ -45,13 +45,13 @@ from packages.client.tests.support.utterances_support import (
     utterance_of,
 )
 from speech_client.hearing import (
+    CallerTokens,
     Closed,
     NoToken,
     ReconnectBound,
     ReconnectCause,
     Reconnected,
     ReconnectFailed,
-    SessionTokens,
 )
 from speech_client.outcomes import (
     Busy,
@@ -698,7 +698,7 @@ def test_a_token_source_failure_is_raised_and_the_browser_is_left_to_the_app() -
     browser = Browser()
     failure = OSError("the token exchange is down")
 
-    async def raises() -> SessionTokens:
+    async def raises() -> CallerTokens:
         raise failure
 
     with pytest.raises(OSError, match="token exchange") as raised:

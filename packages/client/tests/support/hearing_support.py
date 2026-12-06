@@ -12,8 +12,8 @@ from websockets.asyncio.server import serve
 
 from speech_client.hearing import (
     OPENING_SECONDS,
+    CallerTokens,
     HearingSession,
-    SessionTokens,
     TokenSource,
 )
 from speech_client.realtime_wire import (
@@ -43,8 +43,8 @@ CREATED_EVENT = SessionCreated(
 ).model_dump_json()
 
 
-async def fixed_tokens() -> SessionTokens:
-    return SessionTokens(WORKLOAD_TOKEN, PERSON_TOKEN)
+async def fixed_tokens() -> CallerTokens:
+    return CallerTokens(WORKLOAD_TOKEN, PERSON_TOKEN)
 
 
 async def silent_peer(reader: asyncio.StreamReader, _: object) -> None:
