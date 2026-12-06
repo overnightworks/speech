@@ -3,6 +3,6 @@ agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
 role = "builder"
 base = "bcd4ed8ee10941e5b73172e385a4f01007fe0193"
 branch = "claude/issue-886-fake-speaks"
-scope = ["docs/ARCHITECTURE.md", "packages/client/pyproject.toml", "packages/client/src/speech_client/testing.py", "packages/client/tests"]
+scope = ["docs/ARCHITECTURE.md", "packages/client/pyproject.toml", "packages/client/src/speech_client/testing.py", "packages/client/src/speech_client/wire.py", "packages/client/tests", "src/speech_service/service.py"]
 opened_commit = "de6a566f7243179956b4cf33d67b8ff0c8454726"
 whole_reason = "One new module and the client tests that dogfood it; the tests move to it together, or the deleted support file breaks them."
