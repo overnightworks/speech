@@ -3,6 +3,6 @@ agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
 role = "builder"
 base = "62176c50eb8d9a13519d00847c10137ada65ac0b"
 branch = "claude/issue-851-sustained-duration-bound"
-scope = ["packages/client/src/speech_client/realtime_wire.py", "packages/client/tests/test_realtime_wire.py", "src/speech_service/hearing_session.py", "src/speech_service/live_session.py"]
+scope = ["packages/client/src/speech_client/realtime_wire.py", "packages/client/tests/test_realtime_wire.py", "packages/client/tests/test_utterances_sustained.py", "src/speech_service/hearing_session.py", "src/speech_service/live_session.py"]
 opened_commit = "da4617c6f5ecd9a7f798476b37e18e35a67f272d"
 whole_reason = "One bound moves from the service to the client's wire model: the model, the service's two modules that hold and refuse it, and the client test that pins the new refusal change together."
