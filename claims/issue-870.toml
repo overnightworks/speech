@@ -1,0 +1,7 @@
+claim_id = "8a144cd1a3f84650a41ea08576da16de"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "79ff0fcefdc46ff17698f014f7fcdd2e9f3885c0"
+branch = "claude/issue-870-release-host-pins"
+scope = ["scripts/check_release.py", "tests/scripts/test_check_release.py"]
+opened_commit = "1d08db840c5c431e2ea8dea59ff501365f953b35"
