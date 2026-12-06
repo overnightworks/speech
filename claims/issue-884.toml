@@ -1,7 +1,0 @@
-claim_id = "3af8b2eb2dd841c8a82a09045dab88fa"
-agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
-role = "builder"
-base = "d7be7a5d2cf1cabfee67c9d15aac37b4cf41b819"
-branch = "claude/issue-884-voice-lines-documents"
-scope = ["scripts/voice_lines.py", "tests/scripts/test_voice_lines.py"]
-opened_commit = "2ce096a125f3e9613bcbc2dd18ea4f8e82704463"
