@@ -48,6 +48,7 @@ from functools import partial
 from http import HTTPStatus
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Self
+from urllib.parse import urlunsplit
 
 from pydantic import ValidationError
 
@@ -335,7 +336,7 @@ class FakeSpeechService:
             asyncio.start_server(self._accept, _LOOPBACK, 0), self._loop
         ).result(timeout=_STOP_SECONDS)
         port = self._server.sockets[0].getsockname()[1]
-        self.origin = f"http://{_LOOPBACK}:{port}"
+        self.origin = urlunsplit(("http", f"{_LOOPBACK}:{port}", "", "", ""))
         return self
 
     def __exit__(self, *_error: object) -> None:
