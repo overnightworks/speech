@@ -1,7 +1,0 @@
-claim_id = "8c36c5712f7c4b59b7b93e990169db02"
-agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
-role = "builder"
-base = "dfeaf9a0c025efea5cf77cbd3f7dd8d6a22ccf0b"
-branch = "claude/issue-879-stream-failure-public"
-scope = ["packages/client/src/speech_client/speak.py", "packages/client/tests/test_speak.py"]
-opened_commit = "d7cae9b6136429a55cccc189cab9fdfb2a44cb9e"
