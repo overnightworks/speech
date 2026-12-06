@@ -15,6 +15,7 @@ import httpx2
 import hearing_figures as figures
 from image_judgement import (
     MemoryCounts,
+    ProofFailureError,
     TmpUsage,
     minting_for,
     proof_caller,
@@ -54,10 +55,6 @@ if TYPE_CHECKING:
     from proof_minting import Minting
     from speech_client.wire import VoiceId
     from speech_service.config import CallerConfig
-
-
-class ProofFailureError(Exception):
-    """A proof step that failed; a wait for the service to come up may retry it."""
 
 
 REPOSITORY: Final = Path(__file__).resolve().parents[1]

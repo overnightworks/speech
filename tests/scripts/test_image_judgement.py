@@ -131,6 +131,19 @@ def test_the_proof_fails_when_an_action_fails_for_another_reason() -> None:
         )
 
 
+def test_an_action_that_fails_with_a_proof_failure_naming_it_passes() -> None:
+    def compose_is_unhealthy() -> None:
+        message = "compose up failed: unhealthy"
+        raise judged.ProofFailureError(message)
+
+    judged.require_fails(compose_is_unhealthy, "an unhealthy start", naming="unhealthy")
+
+    with pytest.raises(SystemExit, match="not as healthy_after"):
+        judged.require_fails(
+            compose_is_unhealthy, "an unhealthy start", naming="healthy_after"
+        )
+
+
 def test_a_refusal_passes_only_as_the_expected_code_with_its_status() -> None:
     body = refusal(RefusalCode.FORBIDDEN).model_dump_json().encode()
     status = refusal(RefusalCode.FORBIDDEN).status

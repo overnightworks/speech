@@ -282,6 +282,19 @@ def test_the_wait_for_speaking_alone_retries_a_health_that_is_not_up_yet(
     assert session.answers == []
 
 
+def test_a_failed_proof_step_ends_the_proof_with_its_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def failing_proof() -> None:
+        message = "compose up failed: unhealthy"
+        raise PROVE.ProofFailureError(message)
+
+    monkeypatch.setattr(PROVE, "prove", failing_proof)
+
+    with pytest.raises(SystemExit, match="compose up failed: unhealthy"):
+        PROVE.prove_or_exit()
+
+
 def test_a_health_that_never_shows_speaking_alone_fails_after_the_wait(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
