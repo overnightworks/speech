@@ -89,6 +89,11 @@ _MEDIA_TYPES: Final = {
     ResponseFormat.WAV: "audio/wav",
     ResponseFormat.OPUS: "audio/ogg",
 }
+# The IPTC term id for synthetic audio; never fetched (AI Act Art. 50(2)).
+AI_MARK: Final = (
+    "DigitalSourceType=http://cv.iptc.org/newscodes/"  # NOSONAR(S5332) id, not fetched
+    "digitalsourcetype/trainedAlgorithmicMedia"
+)
 
 
 class StreamFormat(StrEnum):

@@ -15,6 +15,7 @@ from proof_minting import mint_pair
 from shipped_catalogue import CATALOGUE, ON_DEMAND_VOICES, PIPER_VOICES
 from speech_client.realtime_wire import SoundName
 from speech_client.utterances import HeardSound
+from speech_client.wav_head import wav_header
 from speech_client.wire import (
     Language,
     RefusalCode,
@@ -23,7 +24,6 @@ from speech_client.wire import (
 )
 from speech_service.config import CallerConfig, load_caller_config
 from speech_service.hearing_models import HearingModel
-from speech_service.pcm import wav_header
 from tests.support.hear_support import NEIN_DANKE
 from tests.support.speaking_health_support import health_of
 from wav_audio import pcm_from_wav

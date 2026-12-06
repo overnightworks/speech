@@ -11,9 +11,9 @@ import pytest
 
 import speaking_marks as marks
 from shipped_catalogue import CATALOGUE, PIPER_VOICES
+from speech_client.wav_head import wav_header
 from speech_client.wire import AudioEventType, GivesMarks, Language, ResponseFormat
 from speech_service.ogg_opus import ogg_opus_chunks
-from speech_service.pcm import wav_header
 from speech_service.service import Runtime, RuntimeDependencies
 from tests.support.fakes_support import SPEAK_SAMPLE_RATE, FakeMarkingSpeaking, sine_pcm
 from tests.support.identity_support import callers_trusting

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from hearing_figures import to_wire_rate
 from shipped_catalogue import CATALOGUE
+from speech_client.wav_head import wav_header
 from speech_client.wire import (
     MODEL,
     TRANSCRIPTIONS_PATH,
@@ -19,7 +20,6 @@ from speech_service.clock import LoopClock
 from speech_service.config import Settings
 from speech_service.control import create_control_app
 from speech_service.hearing import DRAIN_TURN_SECONDS, Heard, Hearing
-from speech_service.pcm import wav_header
 from speech_service.service import Runtime, RuntimeDependencies
 from tests.support.detector_support import LevelDetector
 from tests.support.fakes_support import FakeSpeaking, sine_pcm

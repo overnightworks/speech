@@ -26,6 +26,7 @@ from websockets.exceptions import InvalidStatus
 
 from shipped_catalogue import CATALOGUE
 from speech_client.wire import (
+    AI_MARK,
     AUTHORIZATION_HEADER,
     REALTIME_PATH,
     SPEECH_PATH,
@@ -34,7 +35,7 @@ from speech_client.wire import (
     ResponseFormat,
     VoiceId,
 )
-from speech_service.pcm import AI_MARK, BYTES_PER_SAMPLE
+from speech_service.pcm import BYTES_PER_SAMPLE
 from speech_service.service import Runtime, RuntimeDependencies
 from tests.support.fakes_support import (
     GATE_TIMEOUT_SECONDS,
