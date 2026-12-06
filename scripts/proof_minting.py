@@ -7,18 +7,22 @@ module imports no `speech_service`, so a client loads it alone.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from dataclasses import dataclass, field
+from functools import partial
 from typing import TYPE_CHECKING, Final
 
 import jwt
 
-from speech_client.hearing import CallerTokens
+from speech_client.wire import CallerTokens
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
+
+    from speech_client.hearing import TokenSource
 
 WORKLOAD_SECONDS: Final = 300
 PERSON_SECONDS: Final = 300
@@ -42,19 +46,7 @@ class Minting:
     person_subject: str
 
 
-@dataclass(frozen=True)
-class TokenPair:
-    """The app's workload token and the person's token for one request."""
-
-    workload: str = field(repr=False)
-    person: str = field(repr=False)
-
-    async def tokens(self) -> CallerTokens:  # NOSONAR(S7503) async by contract
-        """This pair as the token source of a hearing session."""
-        return CallerTokens(self.workload, self.person)
-
-
-def mint_pair(minting: Minting, clock: Callable[[], float] = time.time) -> TokenPair:
+def mint_pair(minting: Minting, clock: Callable[[], float] = time.time) -> CallerTokens:
     """Mint a workload and a person token that are valid at `clock()`."""
     issued_at = int(clock())
     common = {
@@ -77,12 +69,15 @@ def mint_pair(minting: Minting, clock: Callable[[], float] = time.time) -> Token
         minting.group_claim: [minting.app_group, minting.service_group],
     }
     headers = {"kid": minting.key_identifier}
-    return TokenPair(
-        workload=jwt.encode(
-            workload, minting.private_key_pem, ALGORITHM, headers=headers
-        ),
-        person=jwt.encode(person, minting.private_key_pem, ALGORITHM, headers=headers),
+    return CallerTokens(
+        jwt.encode(workload, minting.private_key_pem, ALGORITHM, headers=headers),
+        jwt.encode(person, minting.private_key_pem, ALGORITHM, headers=headers),
     )
+
+
+def minted_tokens(minting: Minting) -> TokenSource:
+    """A hearing's token source: tokens minted fresh at every opening, off the loop."""
+    return partial(asyncio.to_thread, mint_pair, minting)
 
 
 def load_minting(path: Path) -> Minting:

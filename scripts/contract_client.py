@@ -46,11 +46,11 @@ def speak(
     Each call mints a fresh pair of tokens, so a long run never presents an
     expired one.
     """
-    pair = mint_pair(minting)
+    tokens = mint_pair(minting)
     outcome = speaking_call.speak(
         speaking_call.SpeakingBounds(base_url, SPEAK_DEADLINE_SECONDS, WAV_CAP_BYTES),
         speaking_call.Speech(text, voice, language),
-        speaking_call.CallerTokens(pair.workload, pair.person),
+        tokens,
         response_format=ResponseFormat.WAV,
     )
     if not isinstance(outcome, speaking_call.Spoken):

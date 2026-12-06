@@ -22,10 +22,11 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 from proof_identity import proof_identity
-from proof_minting import load_minting, mint_pair
+from proof_minting import load_minting, mint_pair, minted_tokens
 from speech_client.hearing import (
     NEEDED_HOLD_BYTES,
-    CallerTokens,
+    HearingBounds,
+    HearingOpening,
     ReconnectCause,
     Reconnected,
 )
@@ -78,6 +79,8 @@ if TYPE_CHECKING:
 
     from websockets.asyncio.client import ClientConnection
 
+    from speech_client.hearing import TokenSource
+
 _LOOPBACK = "127.0.0.1"
 _WAIT_SECONDS = 30
 _SESSION_URL = "ws://{host}:{port}" + f"{REALTIME_PATH}?intent=transcription"
@@ -95,15 +98,15 @@ class _Pair:
     hearing_hold_file: Path
     minting_path: Path
 
-    async def tokens(self) -> CallerTokens:
+    def token_source(self) -> TokenSource:
         """Freshly minted tokens, as a hearing session's token source."""
-        return await mint_pair(load_minting(self.minting_path)).tokens()
+        return minted_tokens(load_minting(self.minting_path))
 
     def headers(self) -> dict[str, str]:
         """The request headers of freshly minted tokens the processes accept."""
         tokens = mint_pair(load_minting(self.minting_path))
         return speech_request_headers(
-            workload_token=tokens.workload, person_token=tokens.person
+            workload_token=tokens.workload_token, person_token=tokens.person_token
         )
 
 
@@ -405,14 +408,15 @@ async def _hearing_through_the_balancer(
         hop = asyncio.create_task(
             hear_utterances(
                 browser,
-                f"http://{_LOOPBACK}:{entry}",
-                token_source=pair.tokens,
-                languages=(Language.DE,),
-                deadline_seconds=_WAIT_SECONDS * 4,
-                held_limit_bytes=NEEDED_HOLD_BYTES,
-                ended=hearing.ended,
-                callbacks=HearingCallbacks(
+                HearingBounds(
+                    f"http://{_LOOPBACK}:{entry}",
+                    deadline_seconds=_WAIT_SECONDS * 4,
+                    held_limit_bytes=NEEDED_HOLD_BYTES,
+                ),
+                HearingOpening(pair.token_source(), (Language.DE,)),
+                HearingCallbacks(
                     on_utterance=hearing.on_utterance,
+                    ended=hearing.ended,
                     on_speech_started=hearing.on_speech_started,
                     on_reconnected=hearing.on_reconnected,
                 ),

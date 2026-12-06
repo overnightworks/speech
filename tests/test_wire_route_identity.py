@@ -41,7 +41,7 @@ from tests.support.identity_support import (
     altered,
     callers_over,
     signing_key,
-    valid_pair,
+    valid_tokens,
 )
 from tests.support.speak_support import (
     SpeakCall,
@@ -91,8 +91,8 @@ class Issuer:
 
     def tokens(self) -> tuple[str, str]:
         """A valid workload and person token at the scenario's now."""
-        pair = valid_pair(self.clocks.wall)
-        return pair.workload, pair.person
+        tokens = valid_tokens(self.clocks.wall)
+        return tokens.workload_token, tokens.person_token
 
     def speak(
         self, workload: str | None, person: str | None, body: bytes | None = None

@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING
 from speech_client.hearing import (
     CallerTokens,
     Closed,
+    HearingBounds,
+    HearingOpening,
     HearingSession,
 )
 from speech_client.outcomes import OverCap, PastDeadline, Refused, Unreachable
@@ -21,7 +23,7 @@ from speech_client.realtime_wire import (
 )
 from speech_client.wire import Language, RefusalCode
 from tests.support.hear_support import HEARD_TEXT, FakeHearing, hear_runtime
-from tests.support.identity_support import valid_pair
+from tests.support.identity_support import valid_tokens
 from tests.support.live_support import INPUT_RATE, SPEECH_LEVEL
 from tests.support.tcp_server_support import free_loopback_port, serving_over_tcp
 
@@ -48,17 +50,14 @@ def _session(
     held_limit_bytes: int = HELD_LIMIT_BYTES,
     traceparent: str | None = None,
 ) -> HearingSession:
-    pair = valid_pair()
+    valid = valid_tokens()
 
     async def tokens() -> CallerTokens:
-        return CallerTokens(workload_token or pair.workload, pair.person)
+        return CallerTokens(workload_token or valid.workload_token, valid.person_token)
 
     return HearingSession(
-        base_url,
-        token_source=tokens,
-        languages=(Language.EN,),
-        deadline_seconds=deadline_seconds,
-        held_limit_bytes=held_limit_bytes,
+        HearingBounds(base_url, deadline_seconds, held_limit_bytes),
+        HearingOpening(tokens, (Language.EN,)),
         traceparent=traceparent,
     )
 

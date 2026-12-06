@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from speech_client.hearing import HearingSession
+from speech_client.hearing import HearingBounds, HearingOpening, HearingSession
 from speech_client.realtime_wire import SessionCreated
 from speech_client.wire import (
     REALTIME_INTENT,
@@ -22,7 +22,11 @@ from speech_service.config import Settings
 from speech_service.control import create_control_app
 from speech_service.live_session import LiveSession
 from tests.support.hear_support import FakeHearing, hear_runtime
-from tests.support.identity_support import valid_callers, valid_headers, valid_pair
+from tests.support.identity_support import (
+    valid_callers,
+    valid_headers,
+    valid_token_source,
+)
 from tests.support.speak_support import speak_app, speak_scope
 from tests.support.tcp_server_support import serving_asgi
 
@@ -140,13 +144,11 @@ async def _leave_as_the_accept_is_sent(
 
 
 async def _second_hearing_first_event(base_url: str) -> object:
-    pair = valid_pair()
     async with HearingSession(
-        base_url,
-        token_source=pair.tokens,
-        languages=(Language.EN,),
-        deadline_seconds=WAIT_SECONDS,
-        held_limit_bytes=1024 * 1024,
+        HearingBounds(
+            base_url, deadline_seconds=WAIT_SECONDS, held_limit_bytes=1024 * 1024
+        ),
+        HearingOpening(valid_token_source(), (Language.EN,)),
     ) as session:
         return await asyncio.wait_for(anext(session.events()), WAIT_SECONDS)
 

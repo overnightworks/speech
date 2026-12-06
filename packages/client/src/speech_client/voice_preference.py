@@ -42,7 +42,6 @@ from typing import TYPE_CHECKING, Final, Literal, overload
 
 from speech_client._speech_stream import (
     Finished,
-    SpeakingBounds,
     request_headers,
     speech_chunks,
     with_length,
@@ -58,6 +57,7 @@ from speech_client.outcomes import (
     Refused,
     Unreachable,
 )
+from speech_client.speak import SpeakingBounds
 from speech_client.wire import (
     VOICES,
     CallerTokens,

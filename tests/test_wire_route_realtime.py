@@ -66,7 +66,7 @@ from tests.support.identity_support import (
     callers_of_two_apps,
     callers_over,
     valid_headers,
-    valid_pair,
+    valid_tokens,
 )
 from tests.support.live_support import (
     append,
@@ -383,10 +383,10 @@ def test_a_caller_without_tokens_is_told_so_before_anything_else() -> None:
 
 def test_a_person_outside_the_service_group_is_forbidden() -> None:
     """WIRE-51, WIRE-98: a person outside the service group is forbidden."""
-    pair = valid_pair()
+    tokens = valid_tokens()
     headers = token_headers(
-        workload_token=pair.workload,
-        person_token=altered(pair.person, groups=[MINTING.app_group]),
+        workload_token=tokens.workload_token,
+        person_token=altered(tokens.person_token, groups=[MINTING.app_group]),
     )
 
     denial = _denied(_client(), headers=headers)

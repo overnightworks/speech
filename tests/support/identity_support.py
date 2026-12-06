@@ -20,7 +20,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from webauth.https_client import KeySetFetchError
 
-from proof_minting import ALGORITHM, Minting, TokenPair, mint_pair
+from proof_minting import ALGORITHM, Minting, mint_pair, minted_tokens
 from speech_client.wire import CallerTokens, speech_request_headers
 from speech_service.callers import SpeechCallers
 from speech_service.config import (
@@ -34,6 +34,8 @@ from speech_service.config import (
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
+
+    from speech_client.hearing import TokenSource
 
 ISSUER = "https://identity.test/realm"
 KEY_SET_ADDRESS = "https://identity.test/certs?credential=SENTINEL-KEY-SET-CREDENTIAL"
@@ -225,26 +227,25 @@ def valid_callers() -> SpeechCallers:
     )
 
 
-def valid_pair(
+def valid_tokens(
     clock: Callable[[], float] = time.time, minting: Minting = MINTING
-) -> TokenPair:
+) -> CallerTokens:
     """A workload and a person token the scenario issuer vouches for at `clock()`."""
     return mint_pair(minting, clock)
 
 
-def valid_tokens() -> CallerTokens:
-    """The tokens of a valid pair, as the client's calls take them."""
-    pair = valid_pair()
-    return CallerTokens(pair.workload, pair.person)
+def valid_token_source() -> TokenSource:
+    """A hearing's token source of tokens the scenario issuer vouches for."""
+    return minted_tokens(MINTING)
 
 
 def valid_headers(
     clock: Callable[[], float] = time.time, minting: Minting = MINTING
 ) -> dict[str, str]:
     """The wire headers of a valid pair, without the content type."""
-    pair = valid_pair(clock, minting)
+    tokens = valid_tokens(clock, minting)
     return speech_request_headers(
-        workload_token=pair.workload, person_token=pair.person
+        workload_token=tokens.workload_token, person_token=tokens.person_token
     )
 
 

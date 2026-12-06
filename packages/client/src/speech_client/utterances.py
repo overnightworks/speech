@@ -1,11 +1,13 @@
 """Finished utterances from a browser's live audio, for an app's server.
 
-`hear_utterances` builds the `HearingSession` on a token source, relays the
-browser's audio to it with `speech_client.relay.relay` and hands the app what
-the service heard as typed records, through the `HearingCallbacks` it passes.
-The app keeps the route, its admission, the token choice, its rule and when a
-hearing ends: it sets `ended` to end it, and the relay's hard end holds, so
-after `ended` is set no callback is called again.
+`hear_utterances` builds the `HearingSession` on the service with its bounds
+(`HearingBounds`) and what the hearing opens with (`HearingOpening`: the token
+source and the languages), relays the browser's audio to it with
+`speech_client.relay.relay` and hands the app what the service heard as typed
+records, through the `HearingCallbacks` it passes. The app keeps the route, its
+admission, the token choice, its rule and when a hearing ends: it sets the
+callbacks' `ended` to end it, and the relay's hard end holds, so after `ended` is
+set no callback is called again.
 
 - `on_utterance` gets an `Utterance` for each finished item with a non-empty
   transcript: its text, its decoded language and the positions, in milliseconds
@@ -23,30 +25,29 @@ after `ended` is set no callback is called again.
   audio, in event order with the other callbacks: before that item's utterance
   and `on_turn_ended`. Without it nothing of the event reaches the app.
 - `on_speech_sustained`, if given, gets a `SustainedVoice` for each
-  `speech_sustained` event, once a person's voice has lasted `sustained_speech_ms`
-  (the service's default when it is `None`), `audio_end_ms` into the audio, in
-  event order with the other callbacks: after that item's `on_speech_started` and
-  before its `on_speech_stopped`. Passing it is what asks the service for the
-  event; without it the hearing asks for none and sends the bytes it always sent,
-  and a `speech_sustained` that arrives anyway raises `ServerEventError`. A
-  `sustained_speech_ms` without the callback, or outside the wire's bound for a
-  duration, raises `ValueError` at the call, before any connection. The ask needs
+  `speech_sustained` event, once a person's voice has lasted the service's default
+  duration, `audio_end_ms` into the audio, in event order with the other callbacks:
+  after that item's `on_speech_started` and before its `on_speech_stopped`. Passing
+  it is what asks the service for the event; without it the hearing asks for none
+  and sends the bytes it always sent, and a `speech_sustained` that arrives anyway
+  raises `ServerEventError`. Another duration is asked of a `HearingSession` built
+  with `SustainedSpeech(duration_ms=...)` and passed to `relay`. The ask needs
   service release `v2026.11.26.1`: an older service refuses it and the hearing
   ends `invalid_request`.
 - `on_speech_sustained_from`, if given with `moments`, a `SustainMoments` handle, gets
   a `SustainedFrom` when the voice of the item at the newest moment has lasted
-  `sustained_speech_ms` from it, `audio_end_ms` into the audio, in event order with the
-  other callbacks: after that item's `on_speech_sustained`. `moments.now()` names a
-  moment at the audio handed to the hearing so far and returns its position on the
-  hearing's timeline, in whole milliseconds rounded down, or `None` while no hearing
-  runs; an item whose `audio_start_ms` is above that position is covered by its first
-  partial. Only the newest moment's event is delivered, also across a reconnect; an
-  older moment's is dropped, and an event when no moment was written raises
-  `ServerEventError`. A handle or callback without the other, or without
-  `on_speech_sustained`, raises `ValueError` at the call, before any connection.
-  Without a handle the hearing writes the bytes it always wrote. The moment needs the
-  service release that carries WIRE-176: an older one ends the hearing
-  `invalid_request`.
+  the sustained-speech duration from it, `audio_end_ms` into the audio, in event
+  order with the other callbacks: after that item's `on_speech_sustained`.
+  `moments.now()` names a moment at the audio handed to the hearing so far and
+  returns its position on the hearing's timeline, in whole milliseconds rounded
+  down, or `None` while no hearing runs; an item whose `audio_start_ms` is above
+  that position is covered by its first partial. Only the newest moment's event is
+  delivered, also across a reconnect; an older moment's is dropped, and an event
+  when no moment was written raises `ServerEventError`. A handle or callback
+  without the other, or without `on_speech_sustained`, raises `ValueError` at the
+  call, before any connection. Without a handle the hearing writes the bytes it
+  always wrote. The moment needs the service release that carries WIRE-176: an
+  older one ends the hearing `invalid_request`.
 - `on_turn_ended`, if given, gets a `TurnEnd` for each finished item, empty or
   not, after that item's `on_utterance`: `heard_words` is false when the
   transcript was empty, a cough for one. Without it nothing of an empty turn
@@ -86,10 +87,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from pydantic import ValidationError
-
 from speech_client.hearing import (
-    OPENING_SECONDS,
+    HearingBounds,
+    HearingOpening,
     HearingSession,
     Reconnected,
 )
@@ -108,16 +108,34 @@ from speech_client.realtime_wire import (
     TranscriptDelta,
     TranscriptFailed,
 )
-from speech_client.relay import HOP_FRAME_BYTES, HopClose, RelayOutcome, relay
+from speech_client.relay import HopClose, RelayOutcome, relay
+from speech_client.wire import CallerTokens
 
 if TYPE_CHECKING:
     import asyncio
     from collections.abc import Awaitable, Callable
 
-    from speech_client.hearing import TokenSource
     from speech_client.realtime_wire import ServerEvent
     from speech_client.relay import BrowserSocket
     from speech_client.wire import Language, RefusalCode
+
+__all__ = [
+    "CallerTokens",
+    "HeardSound",
+    "HearingBounds",
+    "HearingCallbacks",
+    "HearingOpening",
+    "Partial",
+    "ServiceFailed",
+    "SpeechStart",
+    "SpeechStop",
+    "SustainedFrom",
+    "SustainedVoice",
+    "TurnEnd",
+    "Utterance",
+    "UtteranceOutcome",
+    "hear_utterances",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,9 +236,10 @@ class _Items:
 
 @dataclass(frozen=True, slots=True)
 class HearingCallbacks:
-    """What an app takes of a hearing: `on_utterance` and the optional rest."""
+    """What an app takes of a hearing: `on_utterance`, `ended` and the optional rest."""
 
     on_utterance: Callable[[Utterance], Awaitable[None]]
+    ended: asyncio.Event
     on_partial: Callable[[Partial], Awaitable[None]] | None = None
     on_speech_started: Callable[[SpeechStart], Awaitable[None]] | None = None
     on_speech_stopped: Callable[[SpeechStop], Awaitable[None]] | None = None
@@ -230,6 +249,7 @@ class HearingCallbacks:
     on_text: Callable[[str], None] | None = None
     on_speech_sustained: Callable[[SustainedVoice], Awaitable[None]] | None = None
     on_speech_sustained_from: Callable[[SustainedFrom], Awaitable[None]] | None = None
+    moments: SustainMoments | None = None
 
 
 @dataclass(slots=True)
@@ -237,7 +257,6 @@ class _Mapping:
     """Turns the service's events into what the app's callbacks take."""
 
     callbacks: HearingCallbacks
-    ended: asyncio.Event
     items: _Items = field(default_factory=_Items)
 
     async def on_event(self, event: ServerEvent | Reconnected) -> None:
@@ -305,44 +324,27 @@ class _Mapping:
                     traceparent=event.traceparent,
                 )
             )
-        if self.callbacks.on_turn_ended is not None and not self.ended.is_set():
+        if (
+            self.callbacks.on_turn_ended is not None
+            and not self.callbacks.ended.is_set()
+        ):
             await self.callbacks.on_turn_ended(
                 TurnEnd(heard_words=bool(event.transcript))
             )
 
 
-def _sustained_ask(
-    callbacks: HearingCallbacks, sustained_speech_ms: int | None
-) -> SustainedSpeech | None:
-    """The session's ask for sustained speech; only the callback asks."""
-    if callbacks.on_speech_sustained is None:
-        if sustained_speech_ms is not None:
-            message = "sustained_speech_ms needs on_speech_sustained"
-            raise ValueError(message)
-        return None
-    try:
-        return (
-            SustainedSpeech()
-            if sustained_speech_ms is None
-            else SustainedSpeech(duration_ms=sustained_speech_ms)
-        )
-    except ValidationError as refused:
-        message = "sustained_speech_ms is outside the wire's bound for a duration"
-        raise ValueError(message) from refused
-
-
 def _moment_callback(
-    callbacks: HearingCallbacks, moments: SustainMoments | None
+    callbacks: HearingCallbacks,
 ) -> Callable[[SustainedFrom], Awaitable[None]] | None:
     """The callback a moment's event goes to; refuse a handle or callback alone.
 
     A handle comes with its callback and the sustained speech it counts, or neither.
     """
     on_moment = callbacks.on_speech_sustained_from
-    if (moments is None) != (on_moment is None):
+    if (callbacks.moments is None) != (on_moment is None):
         message = "moments and on_speech_sustained_from go together"
         raise ValueError(message)
-    if moments is not None and callbacks.on_speech_sustained is None:
+    if callbacks.moments is not None and callbacks.on_speech_sustained is None:
         message = "moments need on_speech_sustained"
         raise ValueError(message)
     return on_moment
@@ -363,49 +365,38 @@ def _with_moments(
     return on_event_with_moments
 
 
-async def hear_utterances(  # noqa: PLR0913 - one keyword per call-site input
+async def hear_utterances(
     browser: BrowserSocket,
-    origin: str,
-    *,
-    token_source: TokenSource,
-    languages: tuple[Language, ...],
-    deadline_seconds: float,
-    held_limit_bytes: int,
-    ended: asyncio.Event,
+    service: HearingBounds,
+    opening: HearingOpening,
     callbacks: HearingCallbacks,
-    opening_seconds: float = OPENING_SECONDS,
+    *,
     traceparent: str | None = None,
-    sustained_speech_ms: int | None = None,
-    moments: SustainMoments | None = None,
 ) -> UtteranceOutcome:
-    """Hear `browser`'s audio at the service at `origin`; see the module."""
-    on_moment = _moment_callback(callbacks, moments)
-    sustained_speech = _sustained_ask(callbacks, sustained_speech_ms)
+    """Hear `browser`'s audio at `service`; see the module."""
+    on_moment = _moment_callback(callbacks)
     session = HearingSession(
-        origin,
-        token_source=token_source,
-        languages=languages,
-        deadline_seconds=deadline_seconds,
-        held_limit_bytes=held_limit_bytes,
-        opening_seconds=opening_seconds,
+        service,
+        opening,
         traceparent=traceparent,
         sound_detection=callbacks.on_sound is not None,
-        sustained_speech=sustained_speech,
+        sustained_speech=(
+            None if callbacks.on_speech_sustained is None else SustainedSpeech()
+        ),
     )
-    on_event = _Mapping(callbacks, ended).on_event
+    on_event = _Mapping(callbacks).on_event
     try:
-        with (moments or SustainMoments()).running(session.sustain_from_now):
+        with (callbacks.moments or SustainMoments()).running(session.sustain_from_now):
             return await relay(
                 browser,
                 session,
-                app_ended=ended,
+                app_ended=callbacks.ended,
                 on_event=(
                     on_event
                     if on_moment is None
                     else _with_moments(on_event, on_moment)
                 ),
                 on_text=callbacks.on_text,
-                frame_limit_bytes=HOP_FRAME_BYTES,
             )
     except _ServiceFailedError as failure:
         await browser.close(HopClose.SERVICE_FAILED)

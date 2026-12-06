@@ -32,7 +32,9 @@ from speech_client.realtime_wire import (
 from speech_client.relay import HOP_FRAME_BYTES
 from speech_client.utterances import (
     HeardSound,
+    HearingBounds,
     HearingCallbacks,
+    HearingOpening,
     Partial,
     SpeechStart,
     SpeechStop,
@@ -315,7 +317,6 @@ async def hear(  # noqa: PLR0913 - one keyword per thing a scenario varies
     sounds: bool = False,
     speech_marks: bool = False,
     sustained: bool = False,
-    sustained_speech_ms: int | None = None,
     moments: SustainMoments | None = None,
     reconnects: bool = True,
     languages: tuple[Language, ...] = (Language.DE,),
@@ -329,18 +330,16 @@ async def hear(  # noqa: PLR0913 - one keyword per thing a scenario varies
         return await asyncio.wait_for(
             hear_utterances(
                 browser or Browser(),
-                f"http://{LOOPBACK}:{port}",
-                token_source=token_source,
-                traceparent=traceparent,
-                sustained_speech_ms=sustained_speech_ms,
-                moments=moments,
-                languages=languages,
-                deadline_seconds=bounds.deadline_seconds,
-                held_limit_bytes=bounds.held_limit_bytes,
-                opening_seconds=bounds.opening_seconds,
-                ended=recorder.ended,
-                callbacks=HearingCallbacks(
+                HearingBounds(
+                    f"http://{LOOPBACK}:{port}",
+                    bounds.deadline_seconds,
+                    bounds.held_limit_bytes,
+                    bounds.opening_seconds,
+                ),
+                HearingOpening(token_source, languages),
+                HearingCallbacks(
                     on_utterance=recorder.on_utterance,
+                    ended=recorder.ended,
                     on_partial=recorder.on_partial if partials else None,
                     on_turn_ended=recorder.on_turn_ended,
                     on_speech_started=recorder.on_speech_started
@@ -356,9 +355,11 @@ async def hear(  # noqa: PLR0913 - one keyword per thing a scenario varies
                     on_speech_sustained_from=recorder.on_speech_sustained_from
                     if moments is not None
                     else None,
+                    moments=moments,
                     on_reconnected=recorder.on_reconnected if reconnects else None,
                     on_text=on_text,
                 ),
+                traceparent=traceparent,
             ),
             WAIT_SECONDS,
         )

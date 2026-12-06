@@ -170,7 +170,7 @@ def test_a_body_above_the_cap_is_over_the_cap(raw_listener: RawListener) -> None
 def test_an_origin_that_is_not_plain_http_without_a_path_raises_before_connecting(
     base_url: str,
 ) -> None:
-    with pytest.raises(ValueError, match=r"base_url"):
+    with pytest.raises(ValueError, match=r"origin must be"):
         _fetch(base_url)
 
 

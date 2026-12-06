@@ -17,7 +17,9 @@ from pydantic import ValidationError
 from packages.client.tests.support.elapsed_support import well_before
 from packages.client.tests.support.http_support import chunk, head
 from packages.client.tests.support.scripted_service_support import SAMPLE_RATE, wav_of
+from speech_client import hearing as hearing_module
 from speech_client import speak as speak_module
+from speech_client import utterances as utterances_module
 from speech_client import voice_preference as voice_preference_module
 from speech_client._transport import base_origin, body_pieces, exchange_stream
 from speech_client.speak import (
@@ -128,15 +130,15 @@ def test_a_defect_of_the_caller_raises(options: dict[str, float]) -> None:
 
 
 @pytest.mark.parametrize(
-    "base_url",
+    "origin",
     ["https://127.0.0.1:1", "http://127.0.0.1:1/v1", "127.0.0.1:1", "http://:1"],
 )
-def test_a_base_url_that_is_not_plain_http_without_a_path_raises(
-    base_url: str,
+def test_an_origin_that_is_not_plain_http_without_a_path_raises(
+    origin: str,
 ) -> None:
-    bounds = _bounds(base_url)
+    bounds = _bounds(origin)
 
-    with pytest.raises(ValueError, match=r"base_url"):
+    with pytest.raises(ValueError, match=r"origin must be"):
         _speak(bounds)
 
 
@@ -234,6 +236,28 @@ def test_a_server_that_drips_cannot_hold_the_call_past_the_deadline(
                 "speak_stream_with_preference",
             },
             id="voice-preference",
+        ),
+        pytest.param(
+            hearing_module,
+            {
+                "CallerTokens",
+                "HearingBounds",
+                "HearingOpening",
+                "HearingSession",
+                "TokenSource",
+            },
+            id="hearing",
+        ),
+        pytest.param(
+            utterances_module,
+            {
+                "CallerTokens",
+                "HearingBounds",
+                "HearingCallbacks",
+                "HearingOpening",
+                "hear_utterances",
+            },
+            id="utterances",
         ),
     ],
 )

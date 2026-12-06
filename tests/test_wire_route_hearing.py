@@ -51,7 +51,7 @@ from tests.support.identity_support import (
     altered,
     callers_of_two_apps,
     valid_headers,
-    valid_pair,
+    valid_tokens,
 )
 from tests.support.speak_support import (
     assert_call_refusal,
@@ -260,10 +260,10 @@ def test_a_refused_transcription_writes_a_line_with_its_reason(
 
 def test_a_person_outside_the_service_group_is_forbidden() -> None:
     """WIRE-15, WIRE-98: a person outside the service group is forbidden."""
-    pair = valid_pair()
+    tokens = valid_tokens()
     headers = token_headers(
-        workload_token=pair.workload,
-        person_token=altered(pair.person, groups=[MINTING.app_group]),
+        workload_token=tokens.workload_token,
+        person_token=altered(tokens.person_token, groups=[MINTING.app_group]),
     )
 
     response = post_recording(_client(), _valid(), headers)

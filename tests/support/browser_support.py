@@ -38,18 +38,23 @@ from webauth.web_auth import (
     WebAuthStores,
 )
 
-from speech_client.hearing import CallerTokens, HearingSession
+from speech_client.hearing import (
+    CallerTokens,
+    HearingBounds,
+    HearingOpening,
+    HearingSession,
+)
 from speech_client.realtime_wire import (
     ServerEvent,
     TranscriptCompleted,
     TranscriptDelta,
 )
-from speech_client.relay import HOP_FRAME_BYTES, relay
+from speech_client.relay import relay
 from speech_client.speak import SpeakingBounds, Speech, Spoken, speak
 from speech_client.wire import Language, ResponseFormat, VoiceId
 from speech_service.pcm import BYTES_PER_SAMPLE, wav_header
 from tests.support.fakes_support import SPEAK_SAMPLE_RATE, sine_pcm
-from tests.support.identity_support import valid_pair
+from tests.support.identity_support import valid_tokens
 from tests.support.page_coverage_support import PageCoverage
 
 if TYPE_CHECKING:
@@ -106,7 +111,7 @@ SPEAK_CAP_BYTES = 1024 * 1024
 class AppSide:
     """What the app's side of the one hop of a test saw."""
 
-    tokens: tuple[str, str]
+    tokens: CallerTokens
     frames: list[bytes | str] = field(default_factory=list)
     # The texts the messaging hop's `on_text` took from the page, in order.
     texts: list[str] = field(default_factory=list)
@@ -125,13 +130,12 @@ class AppSide:
 
     @classmethod
     def new(cls) -> AppSide:
-        """A side with a fresh token pair for its session."""
-        pair = valid_pair()
-        return cls(tokens=(pair.workload, pair.person))
+        """A side with fresh tokens for its session."""
+        return cls(tokens=valid_tokens())
 
     async def token_source(self) -> CallerTokens:
         """This side's tokens as the token source of its hearing session."""
-        return CallerTokens(*self.tokens)
+        return self.tokens
 
     def record_request(self, path: str) -> None:
         """Note that the app's route `path` was asked."""
@@ -270,7 +274,7 @@ def _install_sounds(
             speak,
             SpeakingBounds(service_url, SPEAK_SECONDS, SPEAK_CAP_BYTES),
             Speech(SPOKEN_TEXT, VoiceId.THORSTEN),
-            CallerTokens(*side.tokens),
+            side.tokens,
             response_format=ResponseFormat.WAV,
         )
         if not isinstance(outcome, Spoken):
@@ -379,7 +383,6 @@ def _install_messaging(
                 app_ended=side.app_ended,
                 on_event=forward_transcript,
                 on_text=side.texts.append,
-                frame_limit_bytes=HOP_FRAME_BYTES,
             )
         finally:
             writing.cancel()
@@ -404,11 +407,12 @@ def stand_in_app(service_url: str, side: AppSide, recordings: Path) -> FastAPI:
 
     def new_session() -> HearingSession:
         return HearingSession(
-            service_url,
-            token_source=side.token_source,
-            languages=(Language.EN,),
-            deadline_seconds=SESSION_SECONDS,
-            held_limit_bytes=HELD_LIMIT_BYTES,
+            HearingBounds(
+                service_url,
+                deadline_seconds=SESSION_SECONDS,
+                held_limit_bytes=HELD_LIMIT_BYTES,
+            ),
+            HearingOpening(side.token_source, (Language.EN,)),
         )
 
     @app.websocket(HOP_PATH)
@@ -419,7 +423,6 @@ def stand_in_app(service_url: str, side: AppSide, recordings: Path) -> FastAPI:
             new_session(),
             app_ended=side.app_ended,
             on_event=side.take,
-            frame_limit_bytes=HOP_FRAME_BYTES,
         )
 
     @app.websocket(REFUSING_HOP_PATH)

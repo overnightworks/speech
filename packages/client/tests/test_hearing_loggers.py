@@ -47,7 +47,9 @@ class Browser:
 
 
 async def hear():
-    from speech_client.utterances import HearingCallbacks, hear_utterances
+    from speech_client.utterances import (
+        HearingBounds, HearingCallbacks, HearingOpening, hear_utterances,
+    )
 
     async def tokens():
         return CallerTokens("w", "p")
@@ -69,10 +71,10 @@ async def hear():
     async with serve(service, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
         await asyncio.wait_for(hear_utterances(
-            Browser(), f"http://127.0.0.1:{port}",
-            token_source=tokens, languages=(Language.DE,),
-            deadline_seconds=5, held_limit_bytes=1 << 20, opening_seconds=5,
-            ended=ended, callbacks=HearingCallbacks(on_utterance),
+            Browser(),
+            HearingBounds(f"http://127.0.0.1:{port}", 5, 1 << 20, 5),
+            HearingOpening(tokens, (Language.DE,)),
+            HearingCallbacks(on_utterance, ended),
         ), 10)
 
 

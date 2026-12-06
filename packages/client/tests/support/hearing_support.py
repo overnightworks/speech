@@ -13,6 +13,8 @@ from websockets.asyncio.server import serve
 from speech_client.hearing import (
     OPENING_SECONDS,
     CallerTokens,
+    HearingBounds,
+    HearingOpening,
     HearingSession,
     TokenSource,
 )
@@ -81,12 +83,13 @@ def session_to(  # noqa: PLR0913 - one keyword per thing a scenario varies
     sustained_speech: SustainedSpeech | None = None,
 ) -> HearingSession:
     return HearingSession(
-        f"http://{LOOPBACK}:{port}",
-        token_source=token_source,
-        languages=(Language.DE,),
-        deadline_seconds=deadline_seconds,
-        held_limit_bytes=held_limit_bytes,
-        opening_seconds=opening_seconds,
+        HearingBounds(
+            f"http://{LOOPBACK}:{port}",
+            deadline_seconds,
+            held_limit_bytes,
+            opening_seconds,
+        ),
+        HearingOpening(token_source, (Language.DE,)),
         traceparent=traceparent,
         sustained_speech=sustained_speech,
     )

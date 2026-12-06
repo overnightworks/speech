@@ -11,6 +11,7 @@ import logging
 import sys
 import time
 import traceback
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, NoReturn, cast
 
 import pytest
@@ -44,8 +45,12 @@ from packages.client.tests.support.hearing_support import (
 from speech_client._failures import settled
 from speech_client.hearing import (
     OPENING_SECONDS,
+    CallerTokens,
     Closed,
+    HearingBounds,
+    HearingOpening,
     HearingSession,
+    TokenSource,
 )
 from speech_client.outcomes import (
     Busy,
@@ -61,7 +66,7 @@ from speech_client.wire import Language, RefusalCode, refusal
 
 if TYPE_CHECKING:
     import socket
-    from collections.abc import Awaitable, Callable, Iterator
+    from collections.abc import Iterator
 
     from websockets.asyncio.server import ServerConnection
 
@@ -703,8 +708,12 @@ def test_audio_sent_before_the_session_is_entered_raises_runtime_error() -> None
         session.send(b"a")
 
 
+def test_the_token_source_type_resolves_at_runtime() -> None:
+    assert TokenSource.__value__ == Callable[[], Awaitable[CallerTokens | None]]
+
+
 @pytest.mark.parametrize(
-    "base_url",
+    "origin",
     [
         "http://host/path",
         "http://127.0.0.1:1#fragment",
@@ -713,12 +722,11 @@ def test_audio_sent_before_the_session_is_entered_raises_runtime_error() -> None
         "http://127.0.0.1:1#",
     ],
 )
-def test_a_base_url_that_is_not_an_origin_raises_value_error(base_url: str) -> None:
-    with pytest.raises(ValueError, match="base_url"):
+def test_an_origin_with_a_path_query_or_fragment_raises_value_error(
+    origin: str,
+) -> None:
+    with pytest.raises(ValueError, match="origin must be"):
         HearingSession(
-            base_url,
-            token_source=fixed_tokens,
-            languages=(Language.DE,),
-            deadline_seconds=1,
-            held_limit_bytes=1,
+            HearingBounds(origin, deadline_seconds=1, held_limit_bytes=1),
+            HearingOpening(fixed_tokens, (Language.DE,)),
         )

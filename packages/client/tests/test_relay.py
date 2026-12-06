@@ -19,7 +19,13 @@ from packages.client.tests.support.elapsed_support import (
     well_before,
 )
 from packages.client.tests.support.hearing_support import fixed_tokens
-from speech_client.hearing import OPENING_SECONDS, Closed, HearingSession
+from speech_client.hearing import (
+    OPENING_SECONDS,
+    Closed,
+    HearingBounds,
+    HearingOpening,
+    HearingSession,
+)
 from speech_client.outcomes import (
     Busy,
     BusyWait,
@@ -37,6 +43,7 @@ from speech_client.realtime_wire import (
     TranscriptLanguage,
 )
 from speech_client.relay import (
+    HOP_FRAME_BYTES,
     AppEnded,
     BrowserLeft,
     HopClose,
@@ -54,7 +61,6 @@ if TYPE_CHECKING:
     from speech_client.realtime_wire import ServerEvent
     from speech_client.relay import RelayOutcome
 
-FRAME_LIMIT = 8
 # An opening bound a stalled service passes at once, far below the deadline.
 STALLED_OPENING_SECONDS = 0.3
 SECRET_WORDS = "heard-secret-words"  # noqa: S105 - a scenario value
@@ -165,7 +171,6 @@ async def _hop(
             app_ended=app_ended or asyncio.Event(),
             on_event=on_event,
             on_text=on_text,
-            frame_limit_bytes=FRAME_LIMIT,
         ),
         5,
     )
@@ -190,7 +195,7 @@ async def _hop(
             id="an-empty-text-frame",
         ),
         pytest.param(
-            [_binary(FRAME_LIMIT + 1)],
+            [_binary(HOP_FRAME_BYTES + 1)],
             RuleBroken(HopClose.FRAME_TOO_LARGE),
             HopClose.FRAME_TOO_LARGE,
             id="a-frame-one-byte-over-the-limit",
@@ -211,12 +216,12 @@ def test_the_browsers_frames_end_the_hop_with_their_named_outcome(
 
 
 def test_a_frame_exactly_the_limit_is_forwarded_unread_in_order() -> None:
-    browser = _Browser([_binary(FRAME_LIMIT), _binary(0), DISCONNECT])
+    browser = _Browser([_binary(HOP_FRAME_BYTES), _binary(0), DISCONNECT])
     session = _Session()
 
     asyncio.run(_hop(browser, session))
 
-    assert session.sent == [b"\0" * FRAME_LIMIT, b""]
+    assert session.sent == [b"\0" * HOP_FRAME_BYTES, b""]
 
 
 def test_with_on_text_each_text_reaches_it_between_the_frames_around_it() -> None:
@@ -240,9 +245,9 @@ def test_with_on_text_each_text_reaches_it_between_the_frames_around_it() -> Non
 @pytest.mark.parametrize(
     ("text", "outcome"),
     [
-        pytest.param("a" * FRAME_LIMIT, BrowserLeft(), id="exactly-the-limit"),
+        pytest.param("a" * HOP_FRAME_BYTES, BrowserLeft(), id="exactly-the-limit"),
         pytest.param(
-            "é" * (FRAME_LIMIT // 2) + "a",
+            "é" * (HOP_FRAME_BYTES // 2) + "a",
             RuleBroken(HopClose.FRAME_TOO_LARGE),
             id="one-utf8-byte-over-the-limit-but-under-it-in-characters",
         ),
@@ -387,7 +392,7 @@ def _app_ended(*, before_the_call: bool) -> asyncio.Event:
     [
         pytest.param(_binary(1), id="a-frame"),
         pytest.param(_text(), id="a-text-frame"),
-        pytest.param(_binary(FRAME_LIMIT + 1), id="a-frame-over-the-limit"),
+        pytest.param(_binary(HOP_FRAME_BYTES + 1), id="a-frame-over-the-limit"),
     ],
 )
 def test_a_frame_received_after_the_apps_end_is_not_handed_to_the_session(
@@ -518,18 +523,16 @@ def test_a_failure_of_the_token_source_is_raised_from_the_hop_as_it_was() -> Non
 
     async def scenario() -> None:
         session = HearingSession(
-            "http://127.0.0.1:1",
-            token_source=raises,
-            languages=(Language.EN,),
-            deadline_seconds=30,
-            held_limit_bytes=1,
+            HearingBounds(
+                "http://127.0.0.1:1", deadline_seconds=30, held_limit_bytes=1
+            ),
+            HearingOpening(raises, (Language.EN,)),
         )
         hop = relay(
             _Browser([]),
             session,
             app_ended=asyncio.Event(),
             on_event=_no_events,
-            frame_limit_bytes=FRAME_LIMIT,
         )
         with pytest.raises(OSError, match="source is down") as raised:
             await hop
@@ -610,19 +613,19 @@ def _stalled_hop(
     opening_seconds: float = OPENING_SECONDS,
 ) -> Awaitable[RelayOutcome]:
     session = HearingSession(
-        service_url,
-        token_source=fixed_tokens,
-        languages=(Language.EN,),
-        deadline_seconds=30,
-        held_limit_bytes=1,
-        opening_seconds=opening_seconds,
+        HearingBounds(
+            service_url,
+            deadline_seconds=30,
+            held_limit_bytes=1,
+            opening_seconds=opening_seconds,
+        ),
+        HearingOpening(fixed_tokens, (Language.EN,)),
     )
     return relay(
         browser or _Browser([]),
         session,
         app_ended=app_ended,
         on_event=_no_events,
-        frame_limit_bytes=FRAME_LIMIT,
     )
 
 

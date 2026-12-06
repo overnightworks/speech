@@ -35,7 +35,9 @@ from speech_client.realtime_wire import (
     parse_client_event,
 )
 from speech_client.utterances import (
+    HearingBounds,
     HearingCallbacks,
+    HearingOpening,
     SpeechStart,
     SpeechStop,
     SustainedFrom,
@@ -52,15 +54,14 @@ if TYPE_CHECKING:
 
 
 @pytest.mark.parametrize(
-    ("callback", "duration_ms", "ask"),
+    ("callback", "ask"),
     [
-        pytest.param(True, 2500, SustainedSpeech(duration_ms=2500), id="with-duration"),
-        pytest.param(True, None, SustainedSpeech(), id="default-duration"),
-        pytest.param(False, None, None, id="without-callback"),
+        pytest.param(True, SustainedSpeech(), id="default-duration"),
+        pytest.param(False, None, id="without-callback"),
     ],
 )
 def test_the_session_asks_for_sustained_speech_only_when_the_app_passes_the_callback(
-    *, callback: bool, duration_ms: int | None, ask: SustainedSpeech | None
+    *, callback: bool, ask: SustainedSpeech | None
 ) -> None:
     arrived: list[str | bytes] = []
 
@@ -71,16 +72,15 @@ def test_the_session_asks_for_sustained_speech_only_when_the_app_passes_the_call
         hear(
             functools.partial(service_saying, records),
             sustained=callback,
-            sustained_speech_ms=duration_ms,
         )
     )
 
     (first,) = arrived
     assert parse_client_event(first).session.audio.input.sustained_speech == ask
-    if not callback:
-        assert first == UNASKED_SESSION_UPDATE_DE
-    elif duration_ms is None:
+    if callback:
         assert b"duration_ms" not in first.encode()
+    else:
+        assert first == UNASKED_SESSION_UPDATE_DE
 
 
 def test_a_session_with_both_callbacks_asks_for_sounds_and_sustained_speech() -> None:
@@ -94,43 +94,13 @@ def test_a_session_with_both_callbacks_asks_for_sounds_and_sustained_speech() ->
             functools.partial(service_saying, records),
             sounds=True,
             sustained=True,
-            sustained_speech_ms=2500,
         )
     )
 
     (first,) = arrived
     asked = parse_client_event(first).session.audio.input
     assert asked.sound_detection == SoundDetection(type="audioset")
-    assert asked.sustained_speech == SustainedSpeech(duration_ms=2500)
-
-
-@pytest.mark.parametrize(
-    ("callback", "duration_ms"),
-    [
-        pytest.param(False, 2500, id="duration-without-callback"),
-        pytest.param(True, 0, id="duration-below-the-bound"),
-        pytest.param(True, 30001, id="duration-above-the-turn-cap"),
-    ],
-)
-def test_a_duration_the_ask_cannot_carry_raises_before_any_connection(
-    *, callback: bool, duration_ms: int
-) -> None:
-    connected: list[bool] = []
-
-    async def records(connection: ServerConnection) -> None:
-        connected.append(True)
-        await connection.wait_closed()
-
-    with pytest.raises(ValueError, match="sustained"):
-        asyncio.run(
-            hear(
-                functools.partial(service_saying, records),
-                sustained=callback,
-                sustained_speech_ms=duration_ms,
-            )
-        )
-
-    assert connected == []
+    assert asked.sustained_speech == SustainedSpeech()
 
 
 def test_sustained_speech_reaches_its_callback_between_the_items_start_and_stop() -> (
@@ -193,20 +163,17 @@ def test_a_moment_handle_or_callback_without_the_rest_raises_before_any_connecti
 ) -> None:
     callbacks = HearingCallbacks(
         on_utterance=_unused,
+        ended=asyncio.Event(),
         on_speech_sustained=_unused if sustained_callback else None,
         on_speech_sustained_from=_unused if from_callback else None,
+        moments=SustainMoments() if handle else None,
     )
 
     hearing = hear_utterances(
         Browser(),
-        "http://127.0.0.1:1",
-        token_source=_unused,
-        languages=(),
-        deadline_seconds=1,
-        held_limit_bytes=1,
-        ended=asyncio.Event(),
-        callbacks=callbacks,
-        moments=SustainMoments() if handle else None,
+        HearingBounds("http://127.0.0.1:1", deadline_seconds=1, held_limit_bytes=1),
+        HearingOpening(_unused, languages=()),
+        callbacks,
     )
     with pytest.raises(ValueError, match=r"moments|on_speech_sustained"):
         asyncio.run(hearing)
@@ -249,7 +216,6 @@ def test_the_event_of_the_moment_the_app_named_reaches_its_callback() -> None:
             browser,
             recorder,
             sustained=True,
-            sustained_speech_ms=200,
             moments=moments,
         )
     )
@@ -270,7 +236,6 @@ def test_an_event_of_a_moment_when_none_was_written_is_malformed() -> None:
             None,
             recorder,
             sustained=True,
-            sustained_speech_ms=200,
             moments=SustainMoments(),
         )
     )

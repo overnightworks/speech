@@ -19,7 +19,12 @@ import contextlib
 import json
 import sys
 
-from speech_client.hearing import CallerTokens, HearingSession
+from speech_client.hearing import (
+    CallerTokens,
+    HearingBounds,
+    HearingOpening,
+    HearingSession,
+)
 from speech_client.realtime_wire import (
     SoundDetected,
     TranscriptCompleted,
@@ -85,11 +90,12 @@ async def turn(specification: dict[str, object]) -> dict[str, object]:
         )
 
     async with HearingSession(
-        specification["base_url"],
-        token_source=tokens,
-        languages=tuple(map(Language, specification["languages"])),
-        deadline_seconds=specification["wait_seconds"],
-        held_limit_bytes=sum(map(len, frames)),
+        HearingBounds(
+            specification["base_url"],
+            specification["wait_seconds"],
+            sum(map(len, frames)),
+        ),
+        HearingOpening(tokens, tuple(map(Language, specification["languages"]))),
         sound_detection=specification["sound_detection"],
     ) as session:
         sender = asyncio.create_task(
