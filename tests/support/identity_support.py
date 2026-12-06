@@ -232,11 +232,9 @@ def valid_pair(
     return mint_pair(minting, clock)
 
 
-def valid_tokens(
-    clock: Callable[[], float] = time.time, minting: Minting = MINTING
-) -> CallerTokens:
+def valid_tokens() -> CallerTokens:
     """The tokens of a valid pair, as the client's calls take them."""
-    pair = valid_pair(clock, minting)
+    pair = valid_pair()
     return CallerTokens(pair.workload, pair.person)
 
 
