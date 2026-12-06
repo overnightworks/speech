@@ -38,7 +38,6 @@ from speech_client.wire import (
     REFUSAL_STATUS,
     SPEECH_PATH,
     VOICES,
-    CallerTokens,
     Language,
     RefusalCode,
     ResponseFormat,
@@ -56,7 +55,7 @@ from tests.support.fakes_support import (
     FakeSpeaking,
     GatedSpeaking,
 )
-from tests.support.identity_support import valid_headers, valid_pair
+from tests.support.identity_support import valid_headers, valid_tokens
 from tests.support.speak_support import FailingSpeaking
 from tests.support.tcp_server_support import TcpServer, serving_over_tcp
 from wav_audio import WAV_HEADER_BYTES
@@ -84,18 +83,13 @@ def _bounds(
     return SpeakingBounds(base_url, deadline_seconds, cap_bytes)
 
 
-def _tokens() -> CallerTokens:
-    pair = valid_pair()
-    return CallerTokens(pair.workload, pair.person)
-
-
 def _speak(
     service: SpeakingBounds,
     speech: Speech = SPEECH,
     *,
     response_format: ResponseFormat = ResponseFormat.WAV,
 ) -> SpeakOutcome:
-    return speak(service, speech, _tokens(), response_format=response_format)
+    return speak(service, speech, valid_tokens(), response_format=response_format)
 
 
 def _speak_stream(
@@ -104,7 +98,7 @@ def _speak_stream(
     *,
     stream_format: StreamFormat = StreamFormat.AUDIO,
 ) -> Iterator[MarkedStreamItem]:
-    return speak_stream(service, speech, _tokens(), stream_format=stream_format)
+    return speak_stream(service, speech, valid_tokens(), stream_format=stream_format)
 
 
 def _runtime(voice: FakeSpeaking | GatedSpeaking) -> Runtime:
@@ -333,7 +327,7 @@ def test_a_preference_names_the_first_voice_the_service_offers_before_the_audio(
                     Language.DE,
                     "Sprich ruhig",
                 ),
-                _tokens(),
+                valid_tokens(),
             )
         )
 
@@ -409,7 +403,7 @@ def test_a_streamed_preference_hands_over_the_first_audio_while_the_voice_render
             SpeechWithPreference(
                 "Hallo", (VoiceId.RYAN, VoiceId.THORSTEN), Language.DE
             ),
-            _tokens(),
+            valid_tokens(),
         )
 
     async def scenario() -> tuple[

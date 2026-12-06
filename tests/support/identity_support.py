@@ -21,7 +21,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from webauth.https_client import KeySetFetchError
 
 from proof_minting import ALGORITHM, Minting, TokenPair, mint_pair
-from speech_client.wire import speech_request_headers
+from speech_client.wire import CallerTokens, speech_request_headers
 from speech_service.callers import SpeechCallers
 from speech_service.config import (
     AppConfig,
@@ -230,6 +230,14 @@ def valid_pair(
 ) -> TokenPair:
     """A workload and a person token the scenario issuer vouches for at `clock()`."""
     return mint_pair(minting, clock)
+
+
+def valid_tokens(
+    clock: Callable[[], float] = time.time, minting: Minting = MINTING
+) -> CallerTokens:
+    """The tokens of a valid pair, as the client's calls take them."""
+    pair = valid_pair(clock, minting)
+    return CallerTokens(pair.workload, pair.person)
 
 
 def valid_headers(

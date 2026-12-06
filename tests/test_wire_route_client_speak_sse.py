@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 
 from shipped_catalogue import CATALOGUE
 from speech_client.speak import (
-    CallerTokens,
     Finished,
     SentenceMarks,
     SpeakingBounds,
@@ -27,7 +26,7 @@ from tests.support.fakes_support import (
     FakeMarkingSpeaking,
     FakeSpeaking,
 )
-from tests.support.identity_support import valid_pair
+from tests.support.identity_support import valid_tokens
 from tests.support.tcp_server_support import serving_over_tcp
 
 if TYPE_CHECKING:
@@ -61,11 +60,6 @@ def _bounds(base_url: str) -> SpeakingBounds:
     return SpeakingBounds(base_url, GATE_TIMEOUT_SECONDS, CAP_BYTES)
 
 
-def _tokens() -> CallerTokens:
-    pair = valid_pair()
-    return CallerTokens(pair.workload, pair.person)
-
-
 def _marked(voice: FakeSpeaking) -> list[MarkedStreamItem]:
     return _served(
         voice,
@@ -73,7 +67,7 @@ def _marked(voice: FakeSpeaking) -> list[MarkedStreamItem]:
             speak_stream(
                 _bounds(base_url),
                 SPEECH,
-                _tokens(),
+                valid_tokens(),
                 stream_format=StreamFormat.SSE,
             )
         ),
@@ -83,7 +77,7 @@ def _marked(voice: FakeSpeaking) -> list[MarkedStreamItem]:
 def _plain(voice: FakeSpeaking) -> list[SpeakStreamItem]:
     return _served(
         voice,
-        lambda base_url: list(speak_stream(_bounds(base_url), SPEECH, _tokens())),
+        lambda base_url: list(speak_stream(_bounds(base_url), SPEECH, valid_tokens())),
     )
 
 
@@ -101,7 +95,7 @@ def _marked_preference(
                     Language.DE,
                     "Sprich ruhig",
                 ),
-                _tokens(),
+                valid_tokens(),
                 stream_format=StreamFormat.SSE,
             )
         ),
@@ -181,7 +175,7 @@ def test_the_default_preference_stream_keeps_its_item_types() -> None:
             speak_stream_with_preference(
                 _bounds(base_url),
                 SpeechWithPreference("Hallo", (VoiceId.THORSTEN,)),
-                _tokens(),
+                valid_tokens(),
             )
         )
 
