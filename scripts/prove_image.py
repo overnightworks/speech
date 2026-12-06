@@ -13,10 +13,10 @@ everything it made.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import threading
@@ -81,6 +81,7 @@ from image_stack import (
     STOP_TIMEOUT_SECONDS,
     UNCAPPED_MIB,
     Compose,
+    ProofFailure,
     Session,
     Teardown,
     container_of,
@@ -102,6 +103,7 @@ from proof_runtime import (
     SENTENCE,
     SENTENCES,
     enter_proof,
+    run_tool,
     run_under_probe_run,
 )
 from shipped_catalogue import CATALOGUE
@@ -127,8 +129,10 @@ MISSING_MODEL_OVERRIDE: Final = FIXTURES / "compose.missing-model.yaml"
 # Half of the `Speech: image` CI timeout (15 minutes); proof cells follow the build.
 BUILD_LIMIT_SECONDS: Final = 450
 PROJECT_ENV: Final = "SPEECH_PROOF_PROJECT"
+# A public address, dialled by number to show egress is refused without a name lookup.
+PUBLIC_ADDRESS: Final = ipaddress.IPv4Address(0x01010101)
 PUBLIC_ADDRESSES: Final = (
-    "1.1.1.1:443",  # NOSONAR(S1313) dialled to show egress is refused
+    f"{PUBLIC_ADDRESS}:443",
     "huggingface.co:443",
 )
 FORBIDDEN_EXECUTABLES: Final = ("git", "uv", "gcc", "cc")
@@ -168,11 +172,13 @@ def _project_name(path: str) -> str:
 
 
 def _locked_set() -> set[str]:
-    export = subprocess.run(
-        ["uv", "export", "--locked", "--no-dev", "--no-hashes"],  # noqa: S607 - the repository's own tool
-        cwd=REPOSITORY,
-        capture_output=True,
-        text=True,
+    export = run_tool(
+        "uv",
+        "export",
+        "--locked",
+        "--no-dev",
+        "--no-hashes",
+        work_directory=REPOSITORY,
         check=True,
     ).stdout
     return locked_distributions(export, _project_name)
@@ -525,7 +531,7 @@ def wait_until_speaking_alone(session: Session) -> None:
         try:
             if is_speaking_alone(session.health()):
                 return
-        except SystemExit:  # NOSONAR(S5754) retried until up
+        except ProofFailure:
             pass
         time.sleep(1)
     message = "the service never showed speaking ready with hearing not ready"

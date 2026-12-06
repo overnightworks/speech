@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import json
 import os
-import subprocess
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,7 +24,7 @@ from image_judgement import (
 )
 from image_records import LiveOutcome, Reply, SoundOutcome
 from proof_minting import mint_pair
-from proof_runtime import SENTENCES
+from proof_runtime import SENTENCES, http_origin, run_tool
 from shipped_catalogue import first_language
 from speech_client.realtime_wire import SoundName
 from speech_client.utterances import HeardSound
@@ -48,12 +47,18 @@ from speech_service.pcm import LIVE_INPUT_RATE, wav_header
 from wav_audio import pcm_from_wav
 
 if TYPE_CHECKING:
+    import subprocess
     from collections.abc import Mapping
 
     from image_judgement import ProofCaller
     from proof_minting import Minting
     from speech_client.wire import VoiceId
     from speech_service.config import CallerConfig
+
+
+class ProofFailure(SystemExit):
+    """A proof step that failed; a wait for the service to come up may retry it."""
+
 
 REPOSITORY: Final = Path(__file__).resolve().parents[1]
 FIXTURES: Final = REPOSITORY / "tests" / "fixtures" / "image"
@@ -102,10 +107,9 @@ class Compose:
         return Compose(files, self.environment, self.project)
 
     def command(self, *arguments: str) -> list[str]:
-        """The full argv of one compose subcommand."""
+        """The docker arguments of one compose subcommand."""
         files = [argument for file in self.files for argument in ("-f", str(file))]
         return [
-            "docker",
             "compose",
             "--project-directory",
             str(REPOSITORY),
@@ -119,19 +123,17 @@ class Compose:
         self, *arguments: str, stdin: str | None = None, check: bool = True
     ) -> subprocess.CompletedProcess[str]:
         """Run one compose subcommand; with `check`, a failure ends the proof."""
-        completed = subprocess.run(  # noqa: S603 - docker with this repository's files and fixed arguments
-            self.command(*arguments),
-            input=stdin,
-            env={**os.environ, **self.environment, IMAGE_ENV: self.project},
-            capture_output=True,
-            text=True,
-            check=False,
+        completed = run_tool(
+            "docker",
+            *self.command(*arguments),
+            stdin=stdin,
+            environment={**os.environ, **self.environment, IMAGE_ENV: self.project},
         )
         if check and completed.returncode != 0:
             message = (
                 f"compose {arguments[0]} failed: {completed.stderr.strip()[-600:]}"
             )
-            raise SystemExit(message)
+            raise ProofFailure(message)
         return completed
 
     def up(self, *services: str, recreate: bool = False) -> None:
@@ -145,16 +147,10 @@ class Compose:
 
 def docker(*arguments: str, stdin: str | None = None) -> str:
     """Run one docker command; a failure ends the proof."""
-    completed = subprocess.run(  # noqa: S603 - docker with fixed arguments
-        ["docker", *arguments],  # noqa: S607 - docker is the host's own client
-        input=stdin,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    completed = run_tool("docker", *arguments, stdin=stdin)
     if completed.returncode != 0:
         message = f"docker {arguments[0]} failed: {completed.stderr.strip()[-600:]}"
-        raise SystemExit(message)
+        raise ProofFailure(message)
     return completed.stdout
 
 
@@ -201,7 +197,7 @@ def send(
     answer = json.loads(run_in(compose, caller, "caller.py", specification))
     if "error" in answer:
         message = f"no answer from {url}: {answer['error']}"
-        raise SystemExit(message)
+        raise ProofFailure(message)
     return Reply(answer["status"], base64.b64decode(answer["body"]), answer["headers"])
 
 
@@ -218,7 +214,7 @@ def recording_form(wav: bytes, language: str) -> RecordingForm:
     fields = TranscriptionRequest(model=MODEL).model_dump(mode="json")
     request = httpx2.Request(
         "POST",
-        "http://form.invalid",  # NOSONAR(S5332) never sent
+        "https://form.invalid",
         data={**fields, "language": language},
         files={"file": ("recording.wav", wav, "audio/wav")},
     )
@@ -290,7 +286,7 @@ class Session:
     def service_url(self) -> str:
         """The service as the caller container reaches it."""
         port = Settings.model_fields["port"].default
-        return f"http://{SERVICE}:{port}"  # NOSONAR(S5332) internal compose network
+        return http_origin(SERVICE, port)
 
     def pair(self, minting: Minting | None = None) -> CallerTokens:
         """Fresh tokens, remembered for the log check."""
@@ -485,12 +481,7 @@ def seconds_until_healthy(compose: Compose) -> float:
 
 def remove_image(project: str) -> subprocess.CompletedProcess[str]:
     """Remove the image a run built under `project`."""
-    return subprocess.run(  # noqa: S603 - docker with fixed arguments
-        ["docker", "image", "rm", "--force", project],  # noqa: S607 - docker is the host's own client
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    return run_tool("docker", "image", "rm", "--force", project)
 
 
 @dataclass(frozen=True)

@@ -35,9 +35,10 @@ class FakeDocker:
         self.commands: list[str] = []
 
     def __call__(
-        self, command: list[str], **_: object
+        self, tool: str, *arguments: str, **_: object
     ) -> subprocess.CompletedProcess[str]:
         """Answer one command with the code its name was given."""
+        command = [tool, *arguments]
         name = next(word for word in ("image", "down", "logs") if word in command)
         self.commands.append(name)
         code = 1 if name in self.failing else 0
@@ -83,7 +84,7 @@ def test_a_teardown_tries_both_removals_and_names_each_that_failed(
     left: list[str],
 ) -> None:
     fake = FakeDocker(failing)
-    monkeypatch.setattr(image_stack.subprocess, "run", fake)
+    monkeypatch.setattr(image_stack, "run_tool", fake)
 
     result = image_stack.teardown(
         image_stack.Compose((image_stack.PROOF_COMPOSE,), {}, "run"), failed=failed
@@ -201,11 +202,14 @@ def test_a_service_started_with_an_override_keeps_the_log_and_the_proofs_files(
 ) -> None:
     commands: list[list[str]] = []
 
-    def run(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+    def run(
+        tool: str, *arguments: str, **_: object
+    ) -> subprocess.CompletedProcess[str]:
+        command = [tool, *arguments]
         commands.append(command)
         return subprocess.CompletedProcess(command, 0, "the log", "")
 
-    monkeypatch.setattr(image_stack.subprocess, "run", run)
+    monkeypatch.setattr(image_stack, "run_tool", run)
     session = a_session(
         image_stack.Compose((image_stack.PROOF_COMPOSE,), {}, "run"), minting
     )
@@ -272,3 +276,12 @@ def test_a_service_runs_with_its_image_environment_under_the_compose_settings() 
         "IMAGE_SETTING": "c",
         "OTHER_SETTING": "d",
     }
+
+
+def test_a_docker_missing_from_the_path_ends_the_proof_naming_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+    with pytest.raises(SystemExit, match="docker is not on PATH"):
+        image_stack.image_environment("image-under-proof")
