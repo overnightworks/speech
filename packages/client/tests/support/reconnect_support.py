@@ -17,9 +17,9 @@ from packages.client.tests.support.scripted_hearing_support import (
     takes_audio,
 )
 from speech_client.hearing import (
+    CallerTokens,
     ReconnectBound,
     Reconnected,
-    SessionTokens,
 )
 from speech_client.realtime_wire import PcmFormat, ServerEvent, SessionInput
 from speech_client.wire import RefusalCode
@@ -49,14 +49,14 @@ class Tokens:
         self._reached = {call: asyncio.Event() for call in gated}
         self._released = {call: asyncio.Event() for call in gated}
 
-    async def __call__(self) -> SessionTokens:
+    async def __call__(self) -> CallerTokens:
         """The tokens of this call, numbered from 1."""
         self.calls += 1
         call = self.calls
         if call in self._reached:
             self._reached[call].set()
             await self._released[call].wait()
-        return SessionTokens(f"workload-{call}", f"person-{call}")
+        return CallerTokens(f"workload-{call}", f"person-{call}")
 
     async def reached(self, call: int) -> None:
         """Wait until the held call `call` has been made."""

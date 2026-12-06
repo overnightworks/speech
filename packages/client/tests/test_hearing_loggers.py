@@ -11,7 +11,7 @@ _LOGGER_PROBE = """
 import asyncio, logging, sys
 from websockets.asyncio.server import serve
 import speech_client.hearing, speech_client.relay
-from speech_client.hearing import SessionTokens
+from speech_client.hearing import CallerTokens
 from speech_client.realtime_wire import (
     DurationUsage, SessionCreated, TranscriptCompleted,
     TranscriptionSession, TranscriptLanguage,
@@ -50,7 +50,7 @@ async def hear():
     from speech_client.utterances import HearingCallbacks, hear_utterances
 
     async def tokens():
-        return SessionTokens("w", "p")
+        return CallerTokens("w", "p")
 
     async def service(connection):
         await connection.recv()

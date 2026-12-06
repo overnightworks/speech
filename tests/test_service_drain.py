@@ -25,9 +25,9 @@ from proof_identity import proof_identity
 from proof_minting import load_minting, mint_pair
 from speech_client.hearing import (
     NEEDED_HOLD_BYTES,
+    CallerTokens,
     ReconnectCause,
     Reconnected,
-    SessionTokens,
 )
 from speech_client.realtime_wire import (
     ErrorEvent,
@@ -95,7 +95,7 @@ class _Pair:
     hearing_hold_file: Path
     minting_path: Path
 
-    async def tokens(self) -> SessionTokens:
+    async def tokens(self) -> CallerTokens:
         """Freshly minted tokens, as a hearing session's token source."""
         return await mint_pair(load_minting(self.minting_path)).tokens()
 

@@ -50,7 +50,7 @@ if TYPE_CHECKING:
 
     from websockets.asyncio.server import ServerConnection
 
-    from speech_client.hearing import HearingOutcome, SessionTokens
+    from speech_client.hearing import CallerTokens, HearingOutcome
     from speech_client.realtime_wire import ServerEvent
     from speech_client.relay import RelayOutcome
 
@@ -513,7 +513,7 @@ def test_a_failure_of_the_apps_event_handling_is_raised_and_leaves_nothing_behin
 def test_a_failure_of_the_token_source_is_raised_from_the_hop_as_it_was() -> None:
     failure = OSError("the source is down")
 
-    async def raises() -> SessionTokens:
+    async def raises() -> CallerTokens:
         raise failure
 
     async def scenario() -> None:

@@ -71,7 +71,7 @@ if TYPE_CHECKING:
     from websockets.asyncio.server import ServerConnection
 
     from packages.client.tests.support.scripted_hearing_support import Script
-    from speech_client.hearing import HearingOutcome, HearingSession, SessionTokens
+    from speech_client.hearing import CallerTokens, HearingOutcome, HearingSession
 pytestmark = pytest.mark.usefixtures("quick_bound")
 
 BUSY_RETRY_AFTER_SECONDS = 30
@@ -394,7 +394,7 @@ def test_slow_unanswered_sessions_run_the_bound_out_not_the_deadline() -> None:
     async def scenario() -> HearingOutcome | None:
         jump = jumpable_clock()
 
-        async def slow_tokens() -> SessionTokens:
+        async def slow_tokens() -> CallerTokens:
             jump(slow_bound.within_seconds * 2 / 3)
             return await fixed_tokens()
 

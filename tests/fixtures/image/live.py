@@ -19,7 +19,7 @@ import contextlib
 import json
 import sys
 
-from speech_client.hearing import HearingSession, SessionTokens
+from speech_client.hearing import CallerTokens, HearingSession
 from speech_client.realtime_wire import (
     SoundDetected,
     TranscriptCompleted,
@@ -79,8 +79,8 @@ async def turn(specification: dict[str, object]) -> dict[str, object]:
     frames = [base64.b64decode(frame) for frame in specification["frames"]]
     partials: list[str] = []
 
-    async def tokens() -> SessionTokens:
-        return SessionTokens(
+    async def tokens() -> CallerTokens:
+        return CallerTokens(
             specification["workload_token"], specification["person_token"]
         )
 

@@ -14,7 +14,7 @@ from fastapi import FastAPI, WebSocket
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed
 
-from speech_client.hearing import HearingSession, SessionTokens
+from speech_client.hearing import CallerTokens, HearingSession
 from speech_client.outcomes import Busy
 from speech_client.realtime_wire import (
     SessionCreated,
@@ -71,8 +71,8 @@ def _tokens() -> tuple[str, str]:
 
 
 def _session(service_url: str, tokens: tuple[str, str]) -> HearingSession:
-    async def source() -> SessionTokens:
-        return SessionTokens(*tokens)
+    async def source() -> CallerTokens:
+        return CallerTokens(*tokens)
 
     return HearingSession(
         service_url,
