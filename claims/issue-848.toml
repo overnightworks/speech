@@ -1,7 +1,0 @@
-claim_id = "58e555c6bb44420cb7cb64c2eb4b4da1"
-agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
-role = "builder"
-base = "9827bfdd8db3c65e0a4171f42dd9fdfda49ceb8e"
-branch = "claude/issue-848-coverage-pin"
-scope = ["AGENTS.md", "pyproject.toml", "uv.lock"]
-opened_commit = "029a07e62865e0aec6940030b1f1bb65f7645f5b"
