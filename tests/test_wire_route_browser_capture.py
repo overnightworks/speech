@@ -11,13 +11,13 @@ import json
 import math
 import wave
 from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
 
-from speech_client.hearing import HearingSession
+from speech_client.hearing import HearingBounds, HearingOpening, HearingSession
 from speech_client.realtime_wire import (
     PcmFormat,
     SessionInput,
@@ -141,11 +141,12 @@ async def _service_taken(stage: Stage) -> AsyncIterator[None]:
     """Another session holds the service's one hearing."""
     other = AppSide.new()
     taking = HearingSession(
-        stage.service_url,
-        token_source=other.token_source,
-        languages=(Language.EN,),
-        deadline_seconds=WAIT_SECONDS,
-        held_limit_bytes=HOP_FRAME_BYTES,
+        HearingBounds(
+            stage.service_url,
+            deadline_seconds=WAIT_SECONDS,
+            held_limit_bytes=HOP_FRAME_BYTES,
+        ),
+        HearingOpening(other.token_source, (Language.EN,)),
     )
     async with taking:
         await asyncio.wait_for(anext(taking.events()), WAIT_SECONDS)
@@ -278,7 +279,7 @@ def test_on_a_hop_that_sends_none_the_page_receives_no_message_and_holds_no_toke
 
     assert streamed.side.events
     assert streamed.seen["messagesReceived"] == 0
-    assert not any(token in streamed.held for token in streamed.side.tokens)
+    assert not any(token in streamed.held for token in astuple(streamed.side.tokens))
 
 
 def test_the_apps_end_signal_reaches_ended_as_the_hops_normal_close(
@@ -687,4 +688,4 @@ def test_no_token_appears_in_any_value_the_page_holds_while_messages_flow(
     turn, _ = asyncio.run(_transcribed_turn(tmp_path))
 
     assert turn.seen["messages"]
-    assert not any(token in turn.held for token in turn.side.tokens)
+    assert not any(token in turn.held for token in astuple(turn.side.tokens))

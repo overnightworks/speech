@@ -9,7 +9,7 @@ admission (accepting the socket included), its switches, the token choice and
 when a hearing ends: it sets `app_ended` to end it.
 
 Frames from the browser are untrusted. A binary frame is forwarded unread; the
-session holds it up to its own byte limit. A frame over `frame_limit_bytes` (a
+session holds it up to its own byte limit. A frame over `HOP_FRAME_BYTES` (a
 text measured as UTF-8 bytes) ends the hop with its named close code, and so does
 a text frame when the app passes no `on_text`. With `on_text`, each text frame
 reaches it unread, in order with the audio frames; the relay interprets no text,
@@ -20,7 +20,7 @@ own detector decides what speech is.
 
 A browser sends 100 ms of audio a frame: `HOP_FRAME_SAMPLES` samples of the
 wire's `PcmFormat`, `HOP_FRAME_BYTES` bytes; the last frame of a hop may be
-shorter. An app may pass `HOP_FRAME_BYTES` as `frame_limit_bytes`.
+shorter.
 
 `relay` returns one `RelayOutcome`, a closed union a caller matches with
 `assert_never`: the session's own `HearingOutcome`, or a hop end (`BrowserLeft`,
@@ -155,18 +155,17 @@ def _close_for(outcome: RelayOutcome) -> HopClose | None:
 def _pass_on(
     message: Mapping[str, object],
     session: HearingSession,
-    frame_limit_bytes: int,
     on_text: Callable[[str], None] | None,
 ) -> RuleBroken | None:
     """Pass the browser's frame on, or return the rule it breaks."""
     frame = message.get("bytes")
     text = message.get("text")
     if isinstance(frame, bytes):
-        if len(frame) > frame_limit_bytes:
+        if len(frame) > HOP_FRAME_BYTES:
             return RuleBroken(HopClose.FRAME_TOO_LARGE)
         session.send(frame)
     elif on_text is not None and isinstance(text, str):
-        if len(text.encode()) > frame_limit_bytes:
+        if len(text.encode()) > HOP_FRAME_BYTES:
             return RuleBroken(HopClose.FRAME_TOO_LARGE)
         on_text(text)
     else:
@@ -177,7 +176,6 @@ def _pass_on(
 async def _forward(
     browser: BrowserSocket,
     session: HearingSession,
-    frame_limit_bytes: int,
     app_ended: asyncio.Event,
     on_text: Callable[[str], None] | None,
 ) -> RelayOutcome:
@@ -187,7 +185,7 @@ async def _forward(
             return BrowserLeft()
         if app_ended.is_set():
             return AppEnded()
-        broken = _pass_on(message, session, frame_limit_bytes, on_text)
+        broken = _pass_on(message, session, on_text)
         if broken is not None:
             return broken
 
@@ -215,21 +213,18 @@ async def _signalled(app_ended: asyncio.Event) -> RelayOutcome:
     return AppEnded()
 
 
-async def relay(  # noqa: PLR0913 - one keyword per thing the app passes
+async def relay(
     browser: BrowserSocket,
     session: HearingSession,
     *,
     app_ended: asyncio.Event,
     on_event: Callable[[ServerEvent | Reconnected], Awaitable[None]],
     on_text: Callable[[str], None] | None = None,
-    frame_limit_bytes: int,
 ) -> RelayOutcome:
     """Relay `browser` to `session` until the first end; see the module."""
     async with session:
         ends = [
-            asyncio.create_task(
-                _forward(browser, session, frame_limit_bytes, app_ended, on_text)
-            ),
+            asyncio.create_task(_forward(browser, session, app_ended, on_text)),
             asyncio.create_task(_deliver(session, on_event, app_ended)),
             asyncio.create_task(_signalled(app_ended)),
         ]

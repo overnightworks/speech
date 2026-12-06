@@ -24,7 +24,7 @@ from image_judgement import (
     seconds_to_healthy,
 )
 from image_records import LiveOutcome, Reply, SoundOutcome
-from proof_minting import TokenPair, mint_pair
+from proof_minting import mint_pair
 from proof_runtime import SENTENCES
 from shipped_catalogue import first_language
 from speech_client.realtime_wire import SoundName
@@ -35,6 +35,7 @@ from speech_client.wire import (
     MODEL,
     SPEECH_PATH,
     TRANSCRIPTIONS_PATH,
+    CallerTokens,
     Language,
     ResponseFormat,
     Speech,
@@ -291,12 +292,12 @@ class Session:
         port = Settings.model_fields["port"].default
         return f"http://{SERVICE}:{port}"  # NOSONAR(S5332) internal compose network
 
-    def pair(self, minting: Minting | None = None) -> TokenPair:
+    def pair(self, minting: Minting | None = None) -> CallerTokens:
         """Fresh tokens, remembered for the log check."""
         pair = mint_pair(
             minting or minting_for(self.config, self.speaker, self.signing)
         )
-        self.tokens += [pair.workload, pair.person]
+        self.tokens += [pair.workload_token, pair.person_token]
         return pair
 
     def speak(self, headers: Mapping[str, str], voice: VoiceId) -> Reply:
@@ -316,7 +317,7 @@ class Session:
         """The headers of a call the service admits."""
         pair = self.pair()
         return speech_request_headers(
-            workload_token=pair.workload, person_token=pair.person
+            workload_token=pair.workload_token, person_token=pair.person_token
         )
 
     def health(self) -> dict[str, dict[str, object]]:
@@ -343,7 +344,7 @@ class Session:
 
     def hear_live(
         self,
-        tokens: TokenPair | None,
+        tokens: CallerTokens | None,
         wav: bytes,
         languages: tuple[Language, ...] = (Language.DE,),
     ) -> LiveOutcome:
@@ -360,7 +361,7 @@ class Session:
         )
 
     def hear_sounds(
-        self, tokens: TokenPair, wav: bytes, *, asking: bool
+        self, tokens: CallerTokens, wav: bytes, *, asking: bool
     ) -> SoundOutcome:
         """The sounds a session hears in `wav`, with or without asking for them."""
         answer = self._live(
@@ -384,18 +385,18 @@ class Session:
 
     def _live(
         self,
-        tokens: TokenPair | None,
+        tokens: CallerTokens | None,
         wav: bytes,
         languages: tuple[Language, ...],
         *,
         sound_detection: bool = False,
         settle_seconds: float | None = None,
     ) -> dict[str, Any]:
-        offered = tokens or TokenPair(workload="", person="")
+        offered = tokens or CallerTokens("", "")
         specification = {
             "base_url": self.service_url,
-            "workload_token": offered.workload,
-            "person_token": offered.person,
+            "workload_token": offered.workload_token,
+            "person_token": offered.person_token,
             "languages": [language.value for language in languages],
             "frames": live_frames(wav),
             "pace_seconds": LIVE_PACE_SECONDS,

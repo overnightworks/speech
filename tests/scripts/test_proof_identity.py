@@ -63,8 +63,8 @@ def test_a_minted_pair_verifies_against_the_key_set_served_over_trusted_https(
     key = _fetch_key_set(identity, _trusting_only(identity))
     pair = mint_pair(minting)
 
-    workload = _verify(pair.workload, key, minting, REQUIRED_WORKLOAD)
-    person = _verify(pair.person, key, minting, REQUIRED_PERSON)
+    workload = _verify(pair.workload_token, key, minting, REQUIRED_WORKLOAD)
+    person = _verify(pair.person_token, key, minting, REQUIRED_PERSON)
 
     assert workload["sub"] != person["sub"]
     assert workload["azp"] == person["azp"] == workload["client_id"]
@@ -82,9 +82,9 @@ def test_a_pair_minted_later_is_valid_when_the_one_minted_before_has_expired(
     earlier = mint_pair(minting, clock=lambda: now - PAST_EXPIRY_SECONDS)
     later = mint_pair(minting, clock=lambda: now)
 
-    _verify(later.workload, key, minting, REQUIRED_WORKLOAD)
-    _verify(later.person, key, minting, REQUIRED_PERSON)
-    for expired in (earlier.workload, earlier.person):
+    _verify(later.workload_token, key, minting, REQUIRED_WORKLOAD)
+    _verify(later.person_token, key, minting, REQUIRED_PERSON)
+    for expired in (earlier.workload_token, earlier.person_token):
         with pytest.raises(jwt.ExpiredSignatureError):
             _verify(expired, key, minting, ["exp"])
 

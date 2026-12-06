@@ -259,7 +259,7 @@ def measured_on(
                     ResponseFormat.WAV,
                 ),
                 speech_request_headers(
-                    workload_token=pair.workload, person_token=pair.person
+                    workload_token=pair.workload_token, person_token=pair.person_token
                 ),
             )
             response = connection.getresponse()

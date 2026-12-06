@@ -12,7 +12,7 @@ import pytest
 from fastapi import FastAPI, WebSocket
 from websockets.asyncio.client import connect
 
-from speech_client.hearing import HearingSession
+from speech_client.hearing import HearingBounds, HearingOpening, HearingSession
 from speech_client.moments import SustainMoments
 from speech_client.realtime_wire import SessionCreated
 from speech_client.relay import HOP_FRAME_BYTES, AppEnded, HopClose
@@ -28,9 +28,11 @@ from speech_client.utterances import (
     hear_utterances,
 )
 from speech_client.wire import Language
+from speech_service.hearing_session import DEFAULT_SUSTAINED_SPEECH_MS
+from speech_service.voice_activity import WINDOW_SECONDS
 from tests.support.elapsed_support import well_before
 from tests.support.hear_support import FakeHearing, hear_runtime
-from tests.support.identity_support import valid_pair
+from tests.support.identity_support import valid_token_source
 from tests.support.live_support import INPUT_RATE, SPEECH_LEVEL
 from tests.support.tcp_server_support import close_code, serving_asgi, serving_over_tcp
 
@@ -43,10 +45,11 @@ if TYPE_CHECKING:
 
 WAIT_SECONDS = 10
 HELD_LIMIT_BYTES = 1024 * 1024
-# The moment's cases count under 200 ms, seven 32 ms windows, and send frames of a
-# size that is not a whole number of milliseconds of the browser's 24 kHz audio.
-SUSTAINED_MS = 200
-SEVEN_WINDOWS_MS = 224
+# The moment's cases count whole 32 ms windows that cover the service's default
+# duration, and send frames of a size that is not a whole number of milliseconds of
+# the browser's 24 kHz audio.
+WINDOW_MS = round(WINDOW_SECONDS * 1000)
+COUNTED_WINDOWS_MS = -(-DEFAULT_SUSTAINED_SPEECH_MS // WINDOW_MS) * WINDOW_MS
 ODD_FRAME_BYTES = 1002
 VOICE_FRAMES = 30
 
@@ -87,7 +90,6 @@ def _app_host(
     @host.websocket("/hear")
     async def hear(browser: WebSocket) -> None:
         await browser.accept()
-        pair = valid_pair()
 
         async def take(utterance: Utterance) -> None:
             hop.utterances.append(utterance)
@@ -110,22 +112,22 @@ def _app_host(
         hop.outcome.set_result(
             await hear_utterances(
                 browser,
-                service_url,
-                token_source=pair.tokens,
-                languages=tuple(Language),
-                deadline_seconds=WAIT_SECONDS,
-                held_limit_bytes=HELD_LIMIT_BYTES,
-                sustained_speech_ms=SUSTAINED_MS if moments else None,
-                moments=moments,
-                ended=hop.ended,
-                callbacks=HearingCallbacks(
+                HearingBounds(
+                    service_url,
+                    deadline_seconds=WAIT_SECONDS,
+                    held_limit_bytes=HELD_LIMIT_BYTES,
+                ),
+                HearingOpening(valid_token_source(), tuple(Language)),
+                HearingCallbacks(
                     on_utterance=take,
+                    ended=hop.ended,
                     on_partial=note,
                     on_speech_started=take_start,
                     on_speech_stopped=note,
                     on_turn_ended=take_turn_end,
                     on_speech_sustained=note if sustained else None,
                     on_speech_sustained_from=note if moments else None,
+                    moments=moments,
                 ),
             )
         )
@@ -142,13 +144,9 @@ async def _speak_then_fall_silent(browser: ClientConnection) -> None:
 
 async def _service_takes_a_session(service_url: str) -> bool:
     """Whether the service's one place is free: a new session is opened."""
-    pair = valid_pair()
     async with HearingSession(
-        service_url,
-        token_source=pair.tokens,
-        languages=(Language.EN,),
-        deadline_seconds=WAIT_SECONDS,
-        held_limit_bytes=1,
+        HearingBounds(service_url, deadline_seconds=WAIT_SECONDS, held_limit_bytes=1),
+        HearingOpening(valid_token_source(), (Language.EN,)),
     ) as session:
         first = await asyncio.wait_for(anext(session.events()), WAIT_SECONDS)
     return isinstance(first, SessionCreated)
@@ -380,5 +378,5 @@ def test_a_moment_gets_its_event_once_counted_from_the_position_now_returned(
     (voice,) = [call for call in calls if isinstance(call, SustainedVoice)]
     assert heard.item_id == voice.item_id
     # The first window that begins at or after the position starts within 32 ms of it.
-    assert SEVEN_WINDOWS_MS <= heard.audio_end_ms - position < SEVEN_WINDOWS_MS + 32
+    assert COUNTED_WINDOWS_MS <= heard.audio_end_ms - position < COUNTED_WINDOWS_MS + 32
     assert calls.index(voice) < calls.index(heard)

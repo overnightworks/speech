@@ -66,8 +66,10 @@ def test_tokens_minted_for_the_proof_caller_carry_its_identity(
     speaker = judged.proof_caller(config, app)
     pair = mint_pair(judged.minting_for(config, speaker, minting))
 
-    workload = jwt.decode(pair.workload, options={"verify_signature": False})
-    person = jwt.decode(pair.person, options={"verify_signature": False}, audience=None)
+    workload = jwt.decode(pair.workload_token, options={"verify_signature": False})
+    person = jwt.decode(
+        pair.person_token, options={"verify_signature": False}, audience=None
+    )
     assert workload["iss"] == config.identity.issuer
     assert workload["azp"] == config.apps[speaker.app].workload_client
     assert config.identity.workload_role in workload["realm_access"]["roles"]

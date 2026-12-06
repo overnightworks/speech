@@ -13,8 +13,8 @@ import httpx2
 
 import hearing_figures as figures
 from hearing_figures import LiveTurn
-from proof_minting import Minting, mint_pair
-from speech_client.hearing import HearingSession
+from proof_minting import Minting, mint_pair, minted_tokens
+from speech_client.hearing import HearingBounds, HearingOpening, HearingSession
 from speech_client.outcomes import Refused, refusal_outcome
 from speech_client.realtime_wire import (
     ErrorEvent,
@@ -59,7 +59,9 @@ class Service:
 def minted_headers(minting: Minting) -> dict[str, str]:
     """The two token headers, minted fresh, without a content type."""
     pair = mint_pair(minting)
-    return token_headers(workload_token=pair.workload, person_token=pair.person)
+    return token_headers(
+        workload_token=pair.workload_token, person_token=pair.person_token
+    )
 
 
 def refusal_code(response: httpx2.Response) -> RefusalCode | None:
@@ -139,13 +141,13 @@ async def hear_live(
     """
     question_seconds = figures.seconds_of(pcm)
     frames = figures.frames_with_closing_silence(pcm)
-    pair = mint_pair(service.minting)
     async with HearingSession(
-        service.base_url,
-        token_source=pair.tokens,
-        languages=languages,
-        deadline_seconds=question_seconds + LIVE_WAIT_SECONDS,
-        held_limit_bytes=sum(map(len, frames)),
+        HearingBounds(
+            service.base_url,
+            deadline_seconds=question_seconds + LIVE_WAIT_SECONDS,
+            held_limit_bytes=sum(map(len, frames)),
+        ),
+        HearingOpening(minted_tokens(service.minting), languages),
     ) as session:
         started = time.monotonic()
         sender = asyncio.create_task(_send_paced(session, frames))
@@ -165,13 +167,13 @@ async def hear_live(
 
 async def hear_upgrade(service: Service) -> HearingOutcome | None:
     """The outcome that ends a live upgrade, or `None` if the service accepted it."""
-    pair = mint_pair(service.minting)
     async with HearingSession(
-        service.base_url,
-        token_source=pair.tokens,
-        languages=(Language.DE,),
-        deadline_seconds=LIVE_WAIT_SECONDS,
-        held_limit_bytes=0,
+        HearingBounds(
+            service.base_url,
+            deadline_seconds=LIVE_WAIT_SECONDS,
+            held_limit_bytes=0,
+        ),
+        HearingOpening(minted_tokens(service.minting), (Language.DE,)),
     ) as session:
         async for _ in session.events():
             return None

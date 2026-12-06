@@ -44,8 +44,10 @@ to the wire.
 `speech_client.health` fetches `GET /health` (WIRE-122) within a deadline and a
 cap and answers with a typed outcome; the outcomes the calls share live in
 `speech_client.outcomes`. `speech_client.hearing` runs the live hearing
-session: audio in, typed events out, one closed outcome when it ends, within a total
-deadline and an opening bound; a service that does not open the session in time ends
+session, which takes the service with its total deadline, held-audio limit and opening
+bound as `HearingBounds` and the hearing's token source and languages as
+`HearingOpening`: audio in, typed events out, one closed outcome when it ends, within a
+total deadline and an opening bound; a service that does not open the session in time ends
 it with `Unreachable`. It takes its tokens from a token source (an async callable
 returning `CallerTokens`, or `None`), which it awaits before every opening, so each
 opening is an upgrade (WIRE-140) with current tokens: `None` ends the hearing with
@@ -76,7 +78,8 @@ session's events `events()` yields `Reconnected` (a client-side record, no wire 
 its cause (`DRAIN` or `CUT`) and the span of audio, on that timeline, that may have gone
 unheard, from the end of the last turn the old session delivered to the new session's
 first position. The new session's items start afresh.
-A `SustainMoments` handle passed to `hear_utterances` names a moment (WIRE-176) at
+A `SustainMoments` handle passed to `hear_utterances` as `moments` of its
+`HearingCallbacks` names a moment (WIRE-176) at
 `now()`, which returns the position of the audio handed to the hearing so far on that
 timeline, whole milliseconds rounded down, and `None` while no hearing runs; the library
 delivers only the event of the newest moment (WIRE-177, WIRE-178), also across a

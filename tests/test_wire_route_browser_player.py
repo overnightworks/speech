@@ -6,6 +6,7 @@ The flows run in Chromium on the stand-in app's page; see the shared stage.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import astuple
 from typing import TYPE_CHECKING
 
 import pytest
@@ -554,7 +555,7 @@ def test_the_page_holds_none_of_the_tokens_the_apps_server_spoke_with(
                 " document.cookie].join('\\n')"
             )
             cookies = await stage.page.context.cookies()
-            return held + repr(cookies), stage.side.tokens
+            return held + repr(cookies), astuple(stage.side.tokens)
 
     held, tokens = asyncio.run(scenario())
 

@@ -55,12 +55,12 @@ system resolver, not by the deadline.
 from __future__ import annotations
 
 from contextlib import closing
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, overload
 
 from speech_client._speech_stream import (
     Finished,
     MarkedStreamItem,
-    SpeakingBounds,
     SpeakOutcome,
     SpeakStreamItem,
     Spoken,
@@ -90,6 +90,16 @@ from speech_client.wire import (
 
 if TYPE_CHECKING:
     from collections.abc import Generator
+
+
+@dataclass(frozen=True, slots=True)
+class SpeakingBounds:
+    """The service and what bounds a call: where it listens, how long, how much."""
+
+    origin: str
+    deadline_seconds: float
+    cap_bytes: int
+
 
 __all__ = [
     "Busy",

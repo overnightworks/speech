@@ -3,6 +3,10 @@
 `HearingSession` is an async context manager. It starts opening the connection
 on entry, takes every input from its call site, and never logs, and keeps its
 socket's logger above debug; no outcome and no repr carries a token or heard text.
+It takes the service with its bounds as `HearingBounds` (`origin`,
+`deadline_seconds`, `held_limit_bytes`, `opening_seconds`) and what one hearing
+opens with as `HearingOpening` (`token_source`, `languages`); a `CallerTokens` is the
+tokens a source returns.
 
 - The tokens come from a `TokenSource`, an async callable with no arguments that
   returns `CallerTokens` or `None`. The session awaits it before every opening,
@@ -106,6 +110,7 @@ import asyncio
 import contextlib
 import logging
 from collections import deque
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final, Self
 
@@ -170,10 +175,35 @@ from speech_client.wire import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable
+    from collections.abc import AsyncIterator
     from types import TracebackType
 
     from speech_client.realtime_wire import ServerEvent, SustainedSpeech
+
+__all__ = [
+    "NEEDED_HOLD_BYTES",
+    "OPENING_SECONDS",
+    "RECONNECT_BOUND",
+    "Busy",
+    "CallerTokens",
+    "Closed",
+    "Cut",
+    "HearingBounds",
+    "HearingOpening",
+    "HearingOutcome",
+    "HearingSession",
+    "Malformed",
+    "NoToken",
+    "OverCap",
+    "PastDeadline",
+    "ReconnectCause",
+    "ReconnectFailed",
+    "Reconnected",
+    "Refused",
+    "TokenSource",
+    "Unreachable",
+    "accept_first_event",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,6 +254,25 @@ RECONNECT_BOUND: Final = ReconnectBound(
 NEEDED_HOLD_BYTES: Final = int(
     max(OPENING_SECONDS, RECONNECT_BOUND.within_seconds) * INPUT_BYTES_PER_SECOND
 )
+
+
+@dataclass(frozen=True, slots=True)
+class HearingBounds:
+    """The service and what bounds a hearing: where it listens, how long, how much."""
+
+    origin: str
+    deadline_seconds: float
+    held_limit_bytes: int
+    opening_seconds: float = OPENING_SECONDS
+
+
+@dataclass(frozen=True, slots=True)
+class HearingOpening:
+    """What one hearing opens with: where its tokens come from and what it hears."""
+
+    token_source: TokenSource
+    languages: tuple[Language, ...]
+
 
 # The socket logs request headers and frame texts at debug; only an app that raises this
 # logger on purpose sees them.
@@ -308,37 +357,35 @@ def _is_failed_attempt(outcome: HearingOutcome) -> bool:
 class HearingSession:
     """A live hearing session; see the module for its calls and outcomes."""
 
-    def __init__(  # noqa: PLR0913 - one keyword per call-site input
+    def __init__(
         self,
-        base_url: str,
+        service: HearingBounds,
+        opening: HearingOpening,
         *,
-        token_source: TokenSource,
-        languages: tuple[Language, ...],
-        deadline_seconds: float,
-        held_limit_bytes: int,
-        opening_seconds: float = OPENING_SECONDS,
         traceparent: str | None = None,
         sound_detection: bool = False,
         sustained_speech: SustainedSpeech | None = None,
     ) -> None:
         """Take every input; nothing is opened before `__aenter__`."""
-        base_origin(base_url)
-        if opening_seconds <= 0:
+        base_origin(service.origin)
+        if service.opening_seconds <= 0:
             message = "opening_seconds must be above 0"
             raise ValueError(message)
-        self._url = realtime_url(base_url)
+        self._url = realtime_url(service.origin)
         self._traceparent_headers = given_traceparent_headers(traceparent)
-        self._token_source = token_source
+        self._token_source = opening.token_source
         self._update = session_update(
-            languages,
+            opening.languages,
             sound_detection=sound_detection,
             sustained_speech=sustained_speech,
         )
-        self._deadline_seconds = deadline_seconds
-        self._opening_seconds = opening_seconds
-        self._held_limit_bytes = held_limit_bytes
+        self._deadline_seconds = service.deadline_seconds
+        self._opening_seconds = service.opening_seconds
+        self._held_limit_bytes = service.held_limit_bytes
         self._reconnecting = Reconnecting(
-            RECONNECT_BOUND, opening_seconds, is_failed_attempt=_is_failed_attempt
+            RECONNECT_BOUND,
+            service.opening_seconds,
+            is_failed_attempt=_is_failed_attempt,
         )
         self._held: deque[bytes] = deque()
         self._held_bytes = 0
