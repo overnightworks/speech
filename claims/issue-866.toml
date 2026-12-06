@@ -1,0 +1,8 @@
+claim_id = "4ff1df65670a4dd598e77361c94a8624"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "2dc6298943702842c868e91a649828fd50b7d411"
+branch = "claude/issue-866-release-0-29-0"
+scope = ["packages/browser/package.json", "packages/client/pyproject.toml", "providers/provider-contract/pyproject.toml", "providers/qwen/uv.lock", "pyproject.toml", "uv.lock"]
+opened_commit = "3810d1ec0b3e129ee03e4555b4e10930f56b9c1e"
+whole_reason = "One version bump touches every manifest and both locks together, and a partial bump fails the release check."
