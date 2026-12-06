@@ -27,22 +27,51 @@ if TYPE_CHECKING:
 
 
 class FakeDocker:
-    """The process boundary: every command ends with the code its name is given."""
+    """A docker on PATH that logs each command and fails the ones it is told to."""
 
-    def __init__(self, failing: set[str]) -> None:
+    def __init__(self, directory: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Put the executable first on PATH; its log lies beside it."""
+        self.monkeypatch = monkeypatch
+        self.log = directory / "docker.log"
+        self.log.touch()
+        executable = directory / "docker"
+        executable.write_text(
+            "#!/bin/sh\n"
+            'echo "$@" >> "$FAKE_DOCKER_LOG"\n'
+            'for word in "$@"; do\n'
+            '  case "$word" in image|down|logs) name=$word; break;; esac\n'
+            "done\n"
+            'echo "$name broke" >&2\n'
+            'case " $FAKE_DOCKER_FAILING " in *" ${name:-none} "*) exit 1;; esac\n',
+            encoding="utf-8",
+        )
+        executable.chmod(0o755)
+        monkeypatch.setenv("PATH", f"{directory}{os.pathsep}{os.environ['PATH']}")
+        monkeypatch.setenv("FAKE_DOCKER_LOG", str(self.log))
+        self.fail(set())
+
+    def fail(self, failing: set[str]) -> None:
         """Fail the commands named in `failing`."""
-        self.failing = failing
-        self.commands: list[str] = []
+        self.monkeypatch.setenv("FAKE_DOCKER_FAILING", " ".join(sorted(failing)))
 
-    def __call__(
-        self, tool: str, *arguments: str, **_: object
-    ) -> subprocess.CompletedProcess[str]:
-        """Answer one command with the code its name was given."""
-        command = [tool, *arguments]
-        name = next(word for word in ("image", "down", "logs") if word in command)
-        self.commands.append(name)
-        code = 1 if name in self.failing else 0
-        return subprocess.CompletedProcess(command, code, "", f"{name} broke")
+    @property
+    def lines(self) -> list[list[str]]:
+        """The words of each command run so far."""
+        return [line.split() for line in self.log.read_text().splitlines()]
+
+    @property
+    def commands(self) -> list[str]:
+        """The name of each command run so far."""
+        return [
+            next(word for word in ("image", "down", "logs") if word in line)
+            for line in self.lines
+        ]
+
+
+@pytest.fixture
+def fake_docker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeDocker:
+    """A fake docker on PATH."""
+    return FakeDocker(tmp_path, monkeypatch)
 
 
 @pytest.mark.parametrize(
@@ -76,21 +105,20 @@ class FakeDocker:
     ],
 )
 def test_a_teardown_tries_both_removals_and_names_each_that_failed(
-    monkeypatch: pytest.MonkeyPatch,
+    fake_docker: FakeDocker,
     failing: set[str],
     *,
     failed: bool,
     commands: list[str],
     left: list[str],
 ) -> None:
-    fake = FakeDocker(failing)
-    monkeypatch.setattr(image_stack, "run_tool", fake)
+    fake_docker.fail(failing)
 
     result = image_stack.teardown(
         image_stack.Compose((image_stack.PROOF_COMPOSE,), {}, "run"), failed=failed
     )
 
-    assert fake.commands == commands
+    assert fake_docker.commands == commands
     assert [line.split(" failed")[0] for line in result.left] == left
     assert (result.tail is not None) == failed
     if failed:
@@ -198,18 +226,8 @@ def test_a_session_over_another_stack_or_app_changes_only_that_part(
 
 
 def test_a_service_started_with_an_override_keeps_the_log_and_the_proofs_files(
-    monkeypatch: pytest.MonkeyPatch, minting: Minting
+    fake_docker: FakeDocker, minting: Minting
 ) -> None:
-    commands: list[list[str]] = []
-
-    def run(
-        tool: str, *arguments: str, **_: object
-    ) -> subprocess.CompletedProcess[str]:
-        command = [tool, *arguments]
-        commands.append(command)
-        return subprocess.CompletedProcess(command, 0, "the log", "")
-
-    monkeypatch.setattr(image_stack, "run_tool", run)
     session = a_session(
         image_stack.Compose((image_stack.PROOF_COMPOSE,), {}, "run"), minting
     )
@@ -218,9 +236,9 @@ def test_a_service_started_with_an_override_keeps_the_log_and_the_proofs_files(
     stack = image_stack.start_with(session, override)
 
     assert stack.files == (*session.compose.files, override)
-    assert session.logs == ["the log"]
-    assert "--force-recreate" in commands[-1]
-    assert commands[-1][-1] == image_stack.SERVICE
+    assert len(session.logs) == 1
+    assert "--force-recreate" in fake_docker.lines[-1]
+    assert fake_docker.lines[-1][-1] == image_stack.SERVICE
 
 
 @pytest.fixture
@@ -261,7 +279,9 @@ def test_a_docker_command_that_fails_ends_the_proof_naming_it(
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
 
-    with pytest.raises(SystemExit, match="docker image failed: no daemon"):
+    with pytest.raises(
+        image_stack.ProofFailure, match="docker image failed: no daemon"
+    ):
         image_stack.image_environment("image-under-proof")
 
 
@@ -276,6 +296,31 @@ def test_a_service_runs_with_its_image_environment_under_the_compose_settings() 
         "IMAGE_SETTING": "c",
         "OTHER_SETTING": "d",
     }
+
+
+def test_a_compose_command_that_fails_ends_the_proof_naming_it(
+    fake_docker: FakeDocker,
+) -> None:
+    fake_docker.fail({"logs"})
+    compose = image_stack.Compose((image_stack.PROOF_COMPOSE,), {}, "run")
+
+    with pytest.raises(
+        image_stack.ProofFailure, match="compose logs failed: logs broke"
+    ):
+        compose.run("logs")
+
+
+def test_a_request_with_no_answer_ends_the_proof_naming_its_url(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = tmp_path / "docker"
+    fake.write_text('#!/bin/sh\necho \'{"error": "refused"}\'\n', encoding="utf-8")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    compose = image_stack.Compose((image_stack.PROOF_COMPOSE,), {}, "run")
+
+    with pytest.raises(image_stack.ProofFailure, match=r"no answer from .*: refused"):
+        image_stack.send(compose, "caller", "http://service.invalid", {}, None)
 
 
 def test_a_docker_missing_from_the_path_ends_the_proof_naming_it(

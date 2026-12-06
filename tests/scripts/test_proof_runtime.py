@@ -721,3 +721,39 @@ def test_prove_binds_the_service_to_the_loopback_port_it_picked(
 
     assert environment["SPEECH_HOST"] == "127.0.0.1"
     assert environment["SPEECH_PORT"] == str(port)
+
+
+def test_a_tool_runs_with_its_input_environment_and_work_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tool = tmp_path / "echoing-tool"
+    tool.write_text(
+        '#!/bin/sh\ncat\necho "|$PROOF_TOOL_SETTING|$(pwd)|$1"\n', encoding="utf-8"
+    )
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    work = tmp_path / "work"
+    work.mkdir()
+
+    completed = RUNTIME.run_tool(
+        "echoing-tool",
+        "argument",
+        stdin="given",
+        environment={**os.environ, "PROOF_TOOL_SETTING": "set"},
+        work_directory=work,
+    )
+
+    assert completed.stdout == f"given|set|{work.resolve()}|argument\n"
+
+
+def test_a_tool_that_fails_raises_when_it_is_told_to_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tool = tmp_path / "failing-tool"
+    tool.write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+
+    assert RUNTIME.run_tool("failing-tool").returncode != 0
+    with pytest.raises(subprocess.CalledProcessError):
+        RUNTIME.run_tool("failing-tool", check=True)
