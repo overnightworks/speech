@@ -523,31 +523,31 @@ def test_the_request_names_the_instructions_it_was_given(
     )
 
 
-@pytest.mark.parametrize("voice", _VOICES_OF_SEVERAL_LANGUAGES)
-def test_a_voice_of_several_languages_without_a_language_fails_before_the_network(
-    voice: VoiceId, raw_listener: RawListener
-) -> None:
-    with (
-        raw_listener(_WAV_HEAD + chunk(_WAV_BODY) + chunk(b"")) as (
-            base_url,
-            requests,
-        ),
-        pytest.raises(ValidationError) as refused,
-    ):
-        _speak(_bounds(base_url), Speech("Hallo", voice))
-
-    assert [error["loc"] for error in refused.value.errors()] == [("language",)]
-    assert requests == []
-
-
 _VOICES_WITHOUT_INSTRUCTIONS = [v for v in VoiceId if not VOICES[v].takes_instructions]
 
 
-@pytest.mark.parametrize("voice", _VOICES_WITHOUT_INSTRUCTIONS)
-def test_instructions_for_a_voice_that_takes_none_fail_before_the_network(
-    voice: VoiceId, raw_listener: RawListener
+@pytest.mark.parametrize(
+    ("speech", "field"),
+    [
+        *(
+            pytest.param(
+                Speech("Hallo", voice), "language", id=f"no-language-for-{voice}"
+            )
+            for voice in _VOICES_OF_SEVERAL_LANGUAGES
+        ),
+        *(
+            pytest.param(
+                Speech("Hallo", voice, VOICES[voice].languages[0], "Speak angrily"),
+                "instructions",
+                id=f"instructions-to-{voice}",
+            )
+            for voice in _VOICES_WITHOUT_INSTRUCTIONS
+        ),
+    ],
+)
+def test_a_request_the_voice_refuses_fails_before_the_network(
+    speech: Speech, field: str, raw_listener: RawListener
 ) -> None:
-    speech = Speech("Hallo", voice, VOICES[voice].languages[0], "Speak angrily")
     with (
         raw_listener(_WAV_HEAD + chunk(_WAV_BODY) + chunk(b"")) as (
             base_url,
@@ -557,7 +557,7 @@ def test_instructions_for_a_voice_that_takes_none_fail_before_the_network(
     ):
         _speak(_bounds(base_url), speech)
 
-    assert [error["loc"] for error in refused.value.errors()] == [("instructions",)]
+    assert [error["loc"] for error in refused.value.errors()] == [(field,)]
     assert requests == []
 
 
