@@ -1,0 +1,8 @@
+claim_id = "1ea0143e262542a29f4be04e7d286b2b"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "ab334e04185200b6a32613314294259488a47c82"
+branch = "claude/issue-844-caller-tokens"
+scope = ["docs/wire.md", "packages/client/src/speech_client/hearing.py", "packages/client/src/speech_client/wire.py", "packages/client/tests/support/hearing_support.py", "packages/client/tests/support/reconnect_support.py", "packages/client/tests/test_hearing_loggers.py", "packages/client/tests/test_hearing_opening.py", "packages/client/tests/test_hearing_reconnect.py", "packages/client/tests/test_hearing_token_source.py", "packages/client/tests/test_relay.py", "packages/client/tests/test_utterances.py", "scripts/proof_minting.py", "tests/fixtures/image/live.py", "tests/support/browser_support.py", "tests/test_service_drain.py", "tests/test_wire_route_client_hearing.py", "tests/test_wire_route_client_relay.py"]
+opened_commit = "f31f967d6068db55353def6c9493ecb0bd92d7f4"
+whole_reason = "One public type is renamed and moved: every module, script, fixture and test that names it changes in the same commit, or the client does not import."
