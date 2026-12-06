@@ -118,6 +118,7 @@ __all__ = [
     "SpeakingBounds",
     "Speech",
     "Spoken",
+    "StreamFailure",
     "Unreachable",
     "Word",
     "speak",

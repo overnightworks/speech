@@ -220,6 +220,7 @@ def test_a_server_that_drips_cannot_hold_the_call_past_the_deadline(
                 "Malformed",
                 "Unreachable",
                 "SpeakOutcome",
+                "StreamFailure",
                 "speak",
                 "CallerTokens",
                 "SpeakingBounds",
