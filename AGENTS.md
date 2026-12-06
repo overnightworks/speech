@@ -24,7 +24,7 @@ Run each in its project's own directory (the root, or `providers/qwen`).
 - An advisory no relock reaches is allowlisted in `quality/config.toml` with its owning item and the model-library cap that holds it.
 - `sonar-project.properties` carries only the keys the quality gate allows.
 - Coverage floors are `fail_under` keys, the browser flow floor the exit of `page-coverage-report.js`.
-- A local `pytest --cov` fails on one layer's share of the floor: run `coverage run -m pytest <named tests>`.
+- A local run measures coverage with `coverage run -m pytest <named tests>`; the root has no pytest-cov, so `pytest --cov` is not available there.
 - Coverage reports are `coverage-<job>.xml` with paths relative to the repository root, as `[tool.coverage.run]` in the root `pyproject.toml` sets, and the browser package's `coverage-<job>.lcov`, with paths from the repository root too.
 - The GPU providers are live code: do not delete them as unused.
 
