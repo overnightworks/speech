@@ -37,6 +37,9 @@ from speech_client.wire import (
     refusal,
 )
 
+MAX_TURN_SECONDS: Final = 30
+MAX_SUSTAINED_SPEECH_MS: Final = MAX_TURN_SECONDS * 1000
+
 # The Realtime transcription session, as OpenAI types it, narrowed to what this
 # service applies. A field it does not apply is refused, never ignored.
 
@@ -137,10 +140,13 @@ class SustainedSpeech(_SessionPart):
     """The ask for an event once a person's voice has lasted `duration_ms`.
 
     An ask without a duration takes the service's default; the echo carries the
-    duration that applies.
+    duration that applies. A duration lasts at most one turn, which the turn cap
+    ends.
     """
 
-    duration_ms: int | None = Field(None, ge=1, exclude_if=absent)
+    duration_ms: int | None = Field(
+        None, ge=1, le=MAX_SUSTAINED_SPEECH_MS, exclude_if=absent
+    )
 
     @field_validator("duration_ms")
     @classmethod

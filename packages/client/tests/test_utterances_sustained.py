@@ -109,6 +109,7 @@ def test_a_session_with_both_callbacks_asks_for_sounds_and_sustained_speech() ->
     [
         pytest.param(False, 2500, id="duration-without-callback"),
         pytest.param(True, 0, id="duration-below-the-bound"),
+        pytest.param(True, 30001, id="duration-above-the-turn-cap"),
     ],
 )
 def test_a_duration_the_ask_cannot_carry_raises_before_any_connection(

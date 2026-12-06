@@ -51,7 +51,6 @@ from speech_client.wire import DRAIN_CLOSE_CODE, Language, RefusalCode
 from speech_service.failures import failure_fields, payload_free_chain
 from speech_service.hearing_session import (
     DEFAULT_SUSTAINED_SPEECH_MS,
-    MAX_TURN_SECONDS,
     POLL_WAIT_SECONDS,
     HearingSession,
     SchedulerEvent,
@@ -79,8 +78,6 @@ __all__ = ["POLL_WAIT_SECONDS", "LiveSession", "poll_forever"]
 
 _PCM_BYTES_PER_SECOND: Final = HEARING_SAMPLE_RATE * BYTES_PER_SAMPLE
 _MAX_ENDED_TURNS: Final = 2
-_MAX_SUSTAINED_SPEECH_MS: Final = round(MAX_TURN_SECONDS * 1000)
-_SUSTAINED_DURATION_PARAM: Final = "session.audio.input.sustained_speech.duration_ms"
 _MOMENT_EVENT_TYPE: Final = get_args(SustainFrom.model_fields["type"].annotation)[0]
 
 
@@ -318,13 +315,6 @@ class LiveSession:
         sustained = session.audio.input.sustained_speech
         if sustained is not None:
             duration_ms = sustained.duration_ms or DEFAULT_SUSTAINED_SPEECH_MS
-            if duration_ms > _MAX_SUSTAINED_SPEECH_MS:
-                await self._end_locked(
-                    RefusalCode.INVALID_REQUEST,
-                    _SUSTAINED_DURATION_PARAM,
-                    event.event_id,
-                )
-                return
             self._scheduler.sustain_after(duration_ms)
             session = session.with_sustained_duration(duration_ms)
         await self._emit(SessionUpdated(session=session))
