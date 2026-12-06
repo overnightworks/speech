@@ -33,7 +33,7 @@ from speech_client.testing import (
 from speech_client.wire import (
     HEALTH_PATH,
     SPEECH_PATH,
-    VOICES,
+    Health,
     Language,
     RefusalCode,
     VoiceId,
@@ -139,16 +139,20 @@ def test_the_fake_listens_on_the_loopback_address_only() -> None:
 
 def test_records_and_queued_answers_carry_over_between_entries() -> None:
     fake = FakeSpeechService()
-    fake.answer_health(health_offering((VoiceId.RYAN,)), health_offering(VOICES))
+    fake.answer_health(
+        health_offering((VoiceId.RYAN,)), health_offering((VoiceId.KERSTIN,))
+    )
 
     with fake:
         first = _ask(fake.origin, "GET", HEALTH_PATH, None)
     with fake:
         second = _ask(fake.origin, "GET", HEALTH_PATH, None)
 
-    assert (first[0], second[0]) == (HTTPStatus.OK, HTTPStatus.OK)
-    assert first[1] != second[1]
-    assert len(fake.health_requests) == 2  # noqa: PLR2004 - one read per entry
+    assert [Health.model_validate_json(body) for _, body in (first, second)] == [
+        health_offering((VoiceId.RYAN,)),
+        health_offering((VoiceId.KERSTIN,)),
+    ]
+    assert len(fake.health_requests) == len((first, second))
 
 
 def _raw_answer(origin: str, sent: bytes) -> bytes:
