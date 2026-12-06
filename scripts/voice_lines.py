@@ -313,6 +313,18 @@ class SessionTurns:
     failure: str | None
 
 
+class SessionFailedError(Exception):
+    """One concurrent session's turn failed; the other sessions go on."""
+
+
+async def session_final(live_turn: Callable[[], Awaitable[LiveTurn]]) -> float:
+    """The next turn's final; a turn that exits the command fails only its session."""
+    try:
+        return final_after_speech_stopped(await live_turn())
+    except SystemExit as failed:
+        raise SessionFailedError(str(failed.code)) from failed
+
+
 async def session_turns(
     live_turn: Callable[[], Awaitable[LiveTurn]], warmups: int, runs: int
 ) -> SessionTurns:
@@ -321,9 +333,9 @@ async def session_turns(
     failure = None
     try:
         for _ in range(warmups + runs):
-            finals += [final_after_speech_stopped(await live_turn())]
-    except SystemExit as failed:
-        failure = str(failed.code)
+            finals += [await session_final(live_turn)]
+    except SessionFailedError as failed:
+        failure = str(failed)
     return SessionTurns(finals[:warmups], finals[warmups:], failure)
 
 

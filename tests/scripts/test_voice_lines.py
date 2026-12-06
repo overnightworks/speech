@@ -554,9 +554,10 @@ def test_the_command_runs_concurrent_sessions_and_exits_by_their_line(
 ) -> None:
     fake = FakeService(Speaker([]))
     ports = replace(fake.ports(), live=lambda *_: scripted_turns(*[2.0] * 6)())
+    parsed = concurrent_arguments()
 
     with pytest.raises(SystemExit) as raised:
-        LINES.prove(concurrent_arguments(), ports)
+        LINES.prove(parsed, ports)
 
     assert raised.value.code == 0
     assert len(json.loads(capsys.readouterr().out)["sessions"]) == SESSIONS
