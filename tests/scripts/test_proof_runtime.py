@@ -377,18 +377,19 @@ def test_an_entry_outside_probe_run_exits_with_the_status_of_its_reexec(
 
 
 @pytest.fixture
-def fake_probe_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def fake_probe_run(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    install_tool: Callable[..., Path],
+) -> Path:
     """A `probe-run` first on PATH that records its command line and exits 5."""
     bin_directory = tmp_path / "bin"
     bin_directory.mkdir()
     record = tmp_path / "probe-run-argv"
-    fake = bin_directory / RUNTIME.PROBE_RUN
-    fake.write_text(
-        f'#!/bin/sh\nprintf "%s\\n" "$@" > "{record}"\nexit {FAKE_PROBE_RUN_STATUS}\n',
-        encoding="utf-8",
+    script = (
+        f'#!/bin/sh\nprintf "%s\\n" "$@" > "{record}"\nexit {FAKE_PROBE_RUN_STATUS}\n'
     )
-    fake.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{bin_directory}{os.pathsep}{os.environ['PATH']}")
+    install_tool(RUNTIME.PROBE_RUN, script, bin_directory)
     monkeypatch.delenv(RUNTIME.UNDER_PROBE_RUN_ENV, raising=False)
     return record
 
