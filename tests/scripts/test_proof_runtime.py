@@ -125,7 +125,11 @@ def test_a_run_outside_probe_run_hands_over_to_the_fleet_form() -> None:
     other = Path("/scripts/other_proof.py")
 
     status = RUNTIME.run_under_probe_run(
-        ["--help"], other, run, which=lambda _: "/bin/probe-run", environment={"X": "1"}
+        ["--help"],
+        run,
+        which=lambda _: "/bin/probe-run",
+        environment={"X": "1"},
+        script=other,
     )
 
     assert status == 0
@@ -139,7 +143,10 @@ def test_a_missing_probe_run_fails_the_run_naming_it() -> None:
 
     with pytest.raises(SystemExit) as failure:
         RUNTIME.run_under_probe_run(
-            [], Path("/scripts/other_proof.py"), run, which=lambda _: None
+            [],
+            run,
+            which=lambda _: None,
+            script=Path("/scripts/other_proof.py"),
         )
 
     assert RUNTIME.PROBE_RUN in str(failure.value)
@@ -151,9 +158,9 @@ def test_a_failed_proof_under_probe_run_keeps_its_own_exit_status() -> None:
     assert (
         RUNTIME.run_under_probe_run(
             [],
-            Path("/scripts/other_proof.py"),
             run_returning(status),
             which=lambda _: "/bin/probe-run",
+            script=Path("/scripts/other_proof.py"),
         )
         == status
     )

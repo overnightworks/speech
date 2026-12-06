@@ -125,10 +125,11 @@ def fleet_command(arguments: list[str], script: Path) -> list[str]:
 
 def run_under_probe_run(
     arguments: list[str],
-    script: Path,
     run: Callable[..., subprocess.CompletedProcess[bytes]] = subprocess.run,
     which: Callable[[str], str | None] = shutil.which,
     environment: Mapping[str, str] | None = None,
+    *,
+    script: Path,
 ) -> int:
     """Run the proof under `probe-run`; without it the proof does not start."""
     if which(PROBE_RUN) is None:
