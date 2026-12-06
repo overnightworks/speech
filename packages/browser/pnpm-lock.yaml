@@ -167,8 +167,8 @@ importers:
   .:
     devDependencies:
       '@types/audioworklet':
-        specifier: ^0.0.102
-        version: 0.0.102
+        specifier: ^0.0.103
+        version: 0.0.103
       '@vitest/coverage-v8':
         specifier: ^5.1.2
         version: 5.1.2(vitest@5.1.2)
@@ -324,8 +324,8 @@ packages:
     resolution: {integrity: sha512-tlqY9xq5ukxTUZBmoOp+m61cqwQD5pHJtFY3Mn8CA8ps6yghLH/Hw8UPdqg4OLmFW3IFlcXnQNmo/dh8HzXYIQ==}
     engines: {node: '>=18'}
 
-  '@types/audioworklet@0.0.102':
-    resolution: {integrity: sha512-zJ9/SIB6YReEcpXNItrKqT2OxoEO10QBvm8vq7RCl+lQMyl2U0915AB6kcoDbbqzLzlNuQHFNZPe0bthwsFq2A==}
+  '@types/audioworklet@0.0.103':
+    resolution: {integrity: sha512-Ax7LztF+ilfBRRIrStmIvkUuUqT/iQplsgLqQyKNDNwbTyfDx3mHxGWAbqjcR/FI8z3uSQA3V1tWTrkt8oQ0Jw==}
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
@@ -987,7 +987,7 @@ snapshots:
 
   '@sindresorhus/merge-streams@4.0.0': {}
 
-  '@types/audioworklet@0.0.102': {}
+  '@types/audioworklet@0.0.103': {}
 
   '@types/chai@5.2.3':
     dependencies:
