@@ -653,15 +653,15 @@ wheels = [
 
 [[package]]
 name = "nvidia-cudnn-cu12"
-version = "9.27.0.42"
+version = "9.29.0.40"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "nvidia-cublas-cu12" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e4/4b/26e6309b205085e9aa8074887e81fa3603da24c51fd75e0dcaaaff0b9e0f/nvidia_cudnn_cu12-9.27.0.42-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:5bc22243563107ea06aa60f9116ad800063d5f4617cc75bc6670d5db78d9f336", size = 772694764, upload-time = "2026-09-29T23:39:53.164Z" },
-    { url = "https://files.pythonhosted.org/packages/65/e4/c5a205d48ff00ed8b27882bb45d338d8138e976c76385f328a326bbfaeda/nvidia_cudnn_cu12-9.27.0.42-py3-none-manylinux_2_27_x86_64.whl", hash = "sha256:0a4aa3a7d2264256506c6857fc41fc0c499982f78d70195b1cfcc9055c1957cd", size = 766178381, upload-time = "2026-09-29T23:42:52.357Z" },
-    { url = "https://files.pythonhosted.org/packages/aa/38/f856579877f7c1c5066e61182e7de7bc27bf35a78c8d1b0fa592e6985bc4/nvidia_cudnn_cu12-9.27.0.42-py3-none-win_amd64.whl", hash = "sha256:06e9b0026f3bad97d2b58666330fabec04fe1672f776661ecb0ce0029c27f142", size = 743068852, upload-time = "2026-09-29T23:45:50.385Z" },
+    { url = "https://files.pythonhosted.org/packages/4a/ee/30a74437d55f43c358a8df8b34017c724f339b229d611cfb2747d9be5d48/nvidia_cudnn_cu12-9.29.0.40-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:39ebddf6846e0a7db26fc22ce19388dfd668985ebe1f416c385f6fa1bbdf1bc7", size = 732086818, upload-time = "2026-12-04T18:51:09.547Z" },
+    { url = "https://files.pythonhosted.org/packages/b0/d4/61e0dbc4673928440c8be78293ae2eb8c485889d29e71b09cc3041934c59/nvidia_cudnn_cu12-9.29.0.40-py3-none-manylinux_2_27_x86_64.whl", hash = "sha256:d9b9184290e7f9997bcd7ccaef4e992f7f736e0717755bbd6002afac611e97aa", size = 722408951, upload-time = "2026-12-04T18:55:32.85Z" },
+    { url = "https://files.pythonhosted.org/packages/3e/fe/ed733d2337cdde5af83f6520778c90d5fe6bd5e5cbca16e368e8392ae5f8/nvidia_cudnn_cu12-9.29.0.40-py3-none-win_amd64.whl", hash = "sha256:69e3b98a4307d9981cdb9503e252a9c7d1d760ded838b5728db98b714ba97088", size = 698319054, upload-time = "2026-12-02T21:33:17.186Z" },
 ]
 
 [[package]]
@@ -810,7 +810,7 @@ requires-dist = [
     { name = "huggingface-hub", specifier = "==2.5.0" },
     { name = "numpy", specifier = "==2.5.5" },
     { name = "nvidia-cublas-cu12", marker = "extra == 'gpu'", specifier = "==12.9.3.13" },
-    { name = "nvidia-cudnn-cu12", marker = "extra == 'gpu'", specifier = "==9.27.0.42" },
+    { name = "nvidia-cudnn-cu12", marker = "extra == 'gpu'", specifier = "==9.29.0.40" },
     { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?rev=v1.15.0" },
     { name = "overnightworks-speech-client", editable = "packages/client" },
     { name = "overnightworks-speech-provider-contract", editable = "providers/provider-contract" },
