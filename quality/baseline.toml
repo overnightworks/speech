@@ -4,8 +4,6 @@
 
 [job_minutes]
 
-[spec_citations]
-
 [test_twins]
 "packages/client/tests/support/elapsed_support.py" = { helpers = 1 }
 "packages/client/tests/support/hearing_support.py" = { helpers = 1 }
@@ -36,8 +34,6 @@
 "tests/test_wire_route.py" = { helpers = 4 }
 "tests/test_wire_route_browser_player.py" = { helpers = 1 }
 "tests/test_wire_route_browser_player_played_seconds.py" = { helpers = 1 }
-"tests/test_wire_route_client_hearing.py" = { helpers = 1 }
-"tests/test_wire_route_client_relay.py" = { helpers = 1 }
 "tests/test_wire_route_client_speak.py" = { helpers = 1 }
 "tests/test_wire_route_early_leave.py" = { helpers = 1 }
 "tests/test_wire_route_hearing.py" = { helpers = 2 }
