@@ -29,6 +29,7 @@ from proof_runtime import SENTENCES, http_origin, run_tool
 from shipped_catalogue import first_language
 from speech_client.realtime_wire import SoundName
 from speech_client.utterances import HeardSound
+from speech_client.wav_head import wav_header
 from speech_client.wire import (
     CONTENT_TYPE_HEADER,
     HEALTH_PATH,
@@ -44,7 +45,7 @@ from speech_client.wire import (
     speech_request_headers,
 )
 from speech_service.config import Settings
-from speech_service.pcm import LIVE_INPUT_RATE, wav_header
+from speech_service.pcm import LIVE_INPUT_RATE
 from wav_audio import pcm_from_wav
 
 if TYPE_CHECKING:

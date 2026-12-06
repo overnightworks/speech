@@ -14,6 +14,7 @@ import jwt
 import pytest
 
 from shipped_catalogue import CATALOGUE, PIPER_VOICES, first_language
+from speech_client.wav_head import wav_header
 from speech_client.wire import (
     AUTHORIZATION_HEADER,
     CONTENT_TYPE_HEADER,
@@ -24,7 +25,6 @@ from speech_client.wire import (
     SpeechRequest,
     VoiceId,
 )
-from speech_service.pcm import wav_header
 from speech_service.service import Runtime, RuntimeDependencies
 from tests.support.fakes_support import SPEAK_SAMPLE_RATE, FakeSpeaking
 from tests.support.identity_support import callers_trusting

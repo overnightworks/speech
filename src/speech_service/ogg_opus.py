@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Final
 import av
 import numpy as np
 
-from speech_client.wire import SentenceMarks
-from speech_service.pcm import AI_MARK, AV_LAYOUT, AV_SAMPLE_FORMAT
+from speech_client.wire import AI_MARK, SentenceMarks
+from speech_service.pcm import AV_LAYOUT, AV_SAMPLE_FORMAT
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator

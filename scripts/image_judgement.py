@@ -25,6 +25,7 @@ from speech_client.outcomes import (
 )
 from speech_client.realtime_wire import SoundName
 from speech_client.wire import (
+    AI_MARK,
     REFUSAL_STATUS,
     Health,
     Language,
@@ -36,7 +37,6 @@ from speech_client.wire import (
 )
 from speech_service.config import app_group
 from speech_service.hearing_models import HearingModel, voiced_floor
-from speech_service.pcm import AI_MARK
 from wav_audio import pcm_from_wav, riff_chunks
 
 if TYPE_CHECKING:
