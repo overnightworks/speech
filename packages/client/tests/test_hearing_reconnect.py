@@ -25,6 +25,7 @@ from packages.client.tests.support.hearing_support import (
     fixed_tokens,
     holding_scenario,
     serving,
+    serving_in_loop,
     session_to,
 )
 from packages.client.tests.support.reconnect_support import (
@@ -39,7 +40,6 @@ from packages.client.tests.support.reconnect_support import (
     jumpable_clock,
     outcome_of,
     says,
-    serving_in_loop,
     skip_ahead,
     visits_and_outcome,
 )

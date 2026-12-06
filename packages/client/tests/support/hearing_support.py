@@ -29,7 +29,7 @@ from speech_client.testing import Close, FakeSpeechService, SessionAnswer
 from speech_client.wire import DRAIN_CLOSE_CODE, Language
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Iterator
+    from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 
     from websockets.asyncio.server import ServerConnection
 
@@ -119,11 +119,35 @@ def holding_scenario(
     )
 
 
+def origin_on(port: int) -> str:
+    """The origin of the service a test serves inline on the loopback `port`."""
+    return f"http://{LOOPBACK}:{port}"
+
+
+@contextlib.asynccontextmanager
+async def serving_in_loop(
+    *handlers: Callable[[ServerConnection], Awaitable[None]],
+) -> AsyncIterator[tuple[str, list[ServerConnection]]]:
+    """Serve connection n with handler n (the last serves the rest) in the test's loop.
+
+    For the cases that move the loop's clock from inside a handler, which a fake on
+    a thread of its own cannot meet. Yield the origin and the connections so far.
+    """
+    arrivals: list[ServerConnection] = []
+
+    async def dispatch(connection: ServerConnection) -> None:
+        arrivals.append(connection)
+        await handlers[min(len(arrivals), len(handlers)) - 1](connection)
+
+    async with serve(dispatch, LOOPBACK, 0, close_timeout=0.2) as server:
+        yield origin_on(server.sockets[0].getsockname()[1]), arrivals
+
+
 def session_on_port(
     port: int, scenario: SessionScenario = SessionScenario()
 ) -> HearingSession:
     """A session to the service a test serves inline on `port`."""
-    return session_to(f"http://{LOOPBACK}:{port}", scenario)
+    return session_to(origin_on(port), scenario)
 
 
 def session_to(

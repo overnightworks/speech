@@ -4,14 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import contextlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from websockets.asyncio.server import serve
-
 from packages.client.tests.support.hearing_support import (
-    LOOPBACK,
     SessionScenario,
     serving,
     session_to,
@@ -39,9 +35,7 @@ from speech_client.testing import (
 from speech_client.wire import DRAIN_CLOSE_CODE, RefusalCode, refusal
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable
-
-    from websockets.asyncio.server import ServerConnection
+    from collections.abc import Callable
 
     from speech_client.hearing import HearingOutcome, HearingSession
     from speech_client.testing import BareAnswer, ServedSession
@@ -126,26 +120,6 @@ def visits_and_outcome(
             return len(fake.upgrades), outcome
 
     return asyncio.run(run())
-
-
-@contextlib.asynccontextmanager
-async def serving_in_loop(
-    *handlers: Callable[[ServerConnection], Awaitable[None]],
-) -> AsyncIterator[tuple[str, list[ServerConnection]]]:
-    """Serve connection n with handler n (the last serves the rest) in the test's loop.
-
-    For the cases that move the loop's clock from inside a handler, which a fake on
-    a thread of its own cannot meet. Yield the origin and the connections so far.
-    """
-    arrivals: list[ServerConnection] = []
-
-    async def dispatch(connection: ServerConnection) -> None:
-        arrivals.append(connection)
-        await handlers[min(len(arrivals), len(handlers)) - 1](connection)
-
-    async with serve(dispatch, LOOPBACK, 0, close_timeout=0.2) as server:
-        port = server.sockets[0].getsockname()[1]
-        yield f"http://{LOOPBACK}:{port}", arrivals
 
 
 def skip_ahead(seconds: float) -> None:

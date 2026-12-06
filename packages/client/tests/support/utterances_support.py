@@ -8,12 +8,12 @@ import functools
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from websockets.asyncio.server import serve
-
 from packages.client.tests.support.hearing_support import (
     LOOPBACK,
     fixed_tokens,
+    origin_on,
     serving,
+    serving_in_loop,
     silent_peer,
 )
 from speech_client.realtime_wire import (
@@ -258,8 +258,8 @@ async def drops_the_connection(connection: ServerConnection) -> None:
 async def service_saying(
     handler: Callable[[ServerConnection], Awaitable[None]],
 ) -> AsyncIterator[str]:
-    async with serve(handler, LOOPBACK, 0) as server:
-        yield f"http://{LOOPBACK}:{server.sockets[0].getsockname()[1]}"
+    async with serving_in_loop(handler) as (origin, _):
+        yield origin
 
 
 @contextlib.asynccontextmanager
@@ -274,7 +274,7 @@ async def service_answering(
 @contextlib.asynccontextmanager
 async def service_not_answering() -> AsyncIterator[str]:
     async with await asyncio.start_server(silent_peer, LOOPBACK, 0) as server:
-        yield f"http://{LOOPBACK}:{server.sockets[0].getsockname()[1]}"
+        yield origin_on(server.sockets[0].getsockname()[1])
 
 
 @dataclass(frozen=True)
