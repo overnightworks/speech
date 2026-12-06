@@ -23,6 +23,7 @@ Lifecycle and failures:
 - The stop cancels the connections still running, aborts the open ones without
   waiting for a peer, closes the server and joins the thread, each step within
   five seconds: a stuck loop raises `TimeoutError` at the exit.
+- A fake can be entered again after its exit; each entry serves a new origin.
 - A client that leaves mid-request or mid-answer is no defect. Any other error
   on the fake's thread stays on its connection's task and reaches the exit.
 
@@ -300,6 +301,7 @@ class FakeSpeechService:
         self._health_requests: list[HealthAsked] = []
         self._speech_requests: list[SpeechAsked] = []
         self._tasks: set[asyncio.Task[None]] = set()
+        self._failures: list[Exception] = []
 
     def answer_health(self, first: Health, *rest: Health) -> None:
         """Answer the health reads still to come with these, in order."""
@@ -357,14 +359,26 @@ class FakeSpeechService:
         tasks = list(self._tasks)
         for task in tasks:
             task.cancel()
-        outcomes = await asyncio.gather(*tasks, return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
         await self._server.wait_closed()
-        return [outcome for outcome in outcomes if isinstance(outcome, Exception)]
+        failures, self._failures = self._failures, []
+        return failures
 
     def _accept(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
-        self._tasks.add(asyncio.create_task(self._serve(reader, writer)))
+        task = asyncio.create_task(self._serve(reader, writer))
+        self._tasks.add(task)
+        task.add_done_callback(self._finished)
+
+    def _finished(self, task: asyncio.Task[None]) -> None:
+        """Forget a finished connection and keep its failure in arrival order."""
+        self._tasks.discard(task)
+        if task.cancelled():
+            return
+        failure = task.exception()
+        if isinstance(failure, Exception):
+            self._failures.append(failure)
 
     async def _serve(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter

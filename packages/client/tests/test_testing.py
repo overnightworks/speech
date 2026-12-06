@@ -111,3 +111,13 @@ def test_the_fake_listens_on_the_loopback_address_only() -> None:
         with pytest.raises(ConnectionRefusedError):
             socket.create_connection((OTHER_LOOPBACK_ADDRESS, port))
 
+
+def test_a_fake_serves_again_when_entered_a_second_time() -> None:
+    fake = FakeSpeechService()
+
+    with fake:
+        _ask(fake.origin, "GET", HEALTH_PATH, None)
+    with fake:
+        answered = _ask(fake.origin, "GET", HEALTH_PATH, None)
+
+    assert answered[0] == HTTPStatus.OK
