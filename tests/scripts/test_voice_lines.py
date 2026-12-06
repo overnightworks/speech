@@ -19,7 +19,7 @@ from speech_client.wire import Language
 from tests.support.script_support import script_module
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Awaitable, Callable, Iterator
     from pathlib import Path
 
     from speech_client.wire import VoiceId
@@ -71,6 +71,7 @@ def arguments(**changes: object) -> SimpleNamespace:
         "two_halves": False,
         "warmups": 1,
         "route": "file",
+        "sessions": 1,
     }
     return SimpleNamespace(**{**given, **changes})
 
@@ -376,7 +377,9 @@ class FakeService:
 
 @pytest.fixture(autouse=True)
 def no_load_at_start(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(LINES.LOAD_AT_START_SETTING, raising=False)
+    for variable in (LINES.LOAD_AT_START_SETTING, LINES.MAX_SESSIONS_SETTING):
+        monkeypatch.setenv(variable, "")
+        monkeypatch.delenv(variable)
 
 
 def test_the_command_refuses_without_a_device(
@@ -471,3 +474,121 @@ def test_a_count_or_length_that_cannot_be_measured_is_refused_before_a_service_s
 
     assert raised.value.code != 0
     assert "must be positive" in capsys.readouterr().err
+
+
+SESSIONS = 2
+
+
+def concurrent_arguments(**changes: object) -> SimpleNamespace:
+    given = {"route": "live", "sessions": SESSIONS, "warmups": 1, "runs": 2}
+    return arguments(**{**given, **changes})
+
+
+def scripted_turns(*finals_per_turn: float | str) -> Callable[[], Awaitable[LiveTurn]]:
+    """Live turns that end after the given seconds.
+
+    A string is a failed session, an integer an exit request.
+    """
+    values = iter(finals_per_turn)
+
+    async def turn() -> LiveTurn:
+        value = next(values)
+        if isinstance(value, float):
+            return live_turn(1.0, 1.0 + value)
+        raise SystemExit(value)
+
+    return turn
+
+
+def test_concurrent_sessions_report_each_sessions_warm_finals_and_hold_the_line() -> (
+    None
+):
+    result = LINES.measure_sessions(
+        concurrent_arguments(final_max=3.0), scripted_turns(*[2.0] * 6)
+    )
+
+    assert (
+        result["sessions"] == [{"warmups": [2.0], "live_final_seconds": [2.0, 2.0]}] * 2
+    )
+    assert result["met"] is True
+
+
+def test_a_turn_that_asks_to_exit_ends_the_command_and_fails_no_session() -> None:
+    arguments = concurrent_arguments()
+    turn = scripted_turns(2.0, 0)
+
+    with pytest.raises(SystemExit) as raised:
+        LINES.measure_sessions(arguments, turn)
+
+    assert raised.value.code == 0
+
+
+def test_a_session_refused_busy_misses_the_line_and_is_named() -> None:
+    result = LINES.measure_sessions(
+        concurrent_arguments(), scripted_turns(2.0, "busy", 2.0, 2.0, 2.0)
+    )
+
+    line = result["lines"]["every_turn_final"]
+    assert line["met"] is False
+    assert any("busy" in failure for failure in line["failures"])
+    assert result["met"] is False
+
+
+@pytest.mark.parametrize(
+    ("last_final", "kept"), [(2.4, True), (3.5, False)], ids=["steady", "backlog"]
+)
+def test_finals_that_grow_from_the_first_warm_turn_to_the_last_are_a_backlog(
+    last_final: float, *, kept: bool
+) -> None:
+    result = LINES.measure_sessions(
+        concurrent_arguments(sessions=1),
+        scripted_turns(2.0, 2.0, last_final),
+    )
+
+    assert result["lines"]["no_backlog"]["met"] is kept
+
+
+def test_the_final_limit_judges_each_sessions_slowest_warm_final() -> None:
+    result = LINES.measure_sessions(
+        concurrent_arguments(final_max=2.5),
+        scripted_turns(9.0, 2.0, 2.0, 9.0, 2.0, 3.0),
+    )
+
+    assert result["lines"]["live_final_seconds"]["met"] is False
+
+
+def test_the_service_starts_with_the_session_bound_only_above_one_session() -> None:
+    assert LINES.start_settings(PIPER_VOICES[0], 4) == {LINES.MAX_SESSIONS_SETTING: "4"}
+    assert LINES.start_settings(PIPER_VOICES[0]) == {}
+
+
+def test_the_command_runs_concurrent_sessions_and_exits_by_their_line(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake = FakeService(Speaker([]))
+    ports = replace(fake.ports(), live=lambda *_: scripted_turns(*[2.0] * 6)())
+    parsed = concurrent_arguments()
+
+    with pytest.raises(SystemExit) as raised:
+        LINES.prove(parsed, ports)
+
+    assert raised.value.code == 0
+    assert len(json.loads(capsys.readouterr().out)["sessions"]) == SESSIONS
+
+
+@pytest.mark.parametrize(
+    "unusable",
+    [
+        ("--sessions", "0"),
+        ("--sessions", "2"),
+        ("--sessions", "2", "--route", "live", "--two-halves"),
+    ],
+    ids=["no sessions", "sessions without live", "sessions with two halves"],
+)
+def test_sessions_that_cannot_be_measured_are_refused_before_a_service_starts(
+    unusable: tuple[str, ...],
+) -> None:
+    with pytest.raises(SystemExit) as raised:
+        LINES.parse_arguments([*DEVICE_ARGUMENTS, *unusable])
+
+    assert raised.value.code != 0
