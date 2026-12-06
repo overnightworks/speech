@@ -181,13 +181,25 @@ def test_a_wait_returns_the_first_health_that_shows_speaking_ready() -> None:
     assert health.speaking.ready
 
 
-def test_a_reporting_fetch_reports_each_health_it_reads() -> None:
+@pytest.mark.parametrize(
+    ("answer", "reported"),
+    [
+        pytest.param(
+            health_of(),
+            ["health speaking_ready=True card_memory_mb=0"],
+            id="reports each health it reads",
+        ),
+        pytest.param(Unreachable(), [], id="reports nothing for an unreachable answer"),
+    ],
+)
+def test_a_reporting_fetch_reports_only_the_health_it_reads(
+    answer: object, reported: list[str]
+) -> None:
     lines: list[str] = []
-    fetch = RUNTIME.reporting_health(lines.append, lambda *_: health_of())
+    fetch = RUNTIME.reporting_health(lines.append, lambda *_: answer)
 
-    fetch("http://127.0.0.1:1")
-
-    assert lines == ["health speaking_ready=True card_memory_mb=0"]
+    assert fetch("http://127.0.0.1:1") is answer
+    assert lines == reported
 
 
 def a_server_whose_log_holds(text: str) -> Callable[..., Mock]:
