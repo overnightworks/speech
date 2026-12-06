@@ -98,6 +98,7 @@ def test_a_session_update_names_the_language_it_applies() -> None:
         ({"sustained_speech": {"duration_ms": True}}, _SUSTAINED_DURATION),
         ({"sustained_speech": {"duration_ms": 0}}, _SUSTAINED_DURATION),
         ({"sustained_speech": {"duration_ms": -1}}, _SUSTAINED_DURATION),
+        ({"sustained_speech": {"duration_ms": 30001}}, _SUSTAINED_DURATION),
         (
             {"sustained_speech": {"duration_ms": 400, "pause_ms": 100}},
             "audio.input.sustained_speech.pause_ms",
@@ -125,6 +126,7 @@ def test_a_session_update_names_the_language_it_applies() -> None:
         "bool-duration",
         "zero-duration",
         "negative-duration",
+        "duration-above-the-turn-cap",
         "unknown-sustained-speech-key",
     ],
 )
