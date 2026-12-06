@@ -16,12 +16,13 @@ from urllib.parse import urlsplit
 import pytest
 
 from speech_client.testing import FakeSpeechService, OffWireRequestError
-from speech_client.wire import SPEECH_PATH
+from speech_client.wire import HEALTH_PATH, SPEECH_PATH
 
 if TYPE_CHECKING:
     from collections.abc import Collection
 
 PLANTED_HEADER_VALUE = "a-value-the-fake-must-not-repeat"
+OTHER_LOOPBACK_ADDRESS = "127.0.0.2"
 
 
 def _ask(origin: str, method: str, path: str, body: bytes | None) -> tuple[int, bytes]:
@@ -89,3 +90,24 @@ def test_an_off_wire_request_whose_client_has_left_still_fails_the_exit(
 
     (defect,) = failed.value.exceptions
     assert isinstance(defect, OffWireRequestError)
+
+
+def test_the_exit_stops_the_fake_while_a_client_holds_an_unfinished_request() -> None:
+    fake = FakeSpeechService()
+
+    with fake:
+        address = urlsplit(fake.origin)
+        silent = socket.create_connection((address.hostname, address.port))
+        silent.sendall(b"GET /health HTTP/1.1\r\n")
+        _ask(fake.origin, "GET", HEALTH_PATH, None)
+
+    silent.close()
+
+
+def test_the_fake_listens_on_the_loopback_address_only() -> None:
+    with FakeSpeechService() as fake:
+        port = urlsplit(fake.origin).port
+
+        with pytest.raises(ConnectionRefusedError):
+            socket.create_connection((OTHER_LOOPBACK_ADDRESS, port))
+
