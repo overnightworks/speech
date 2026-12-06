@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
+from speech_client.realtime_wire import MAX_TURN_SECONDS as WIRE_MAX_TURN_SECONDS
 from speech_service.pcm import BYTES_PER_SAMPLE, HEARING_SAMPLE_RATE
 from speech_service.voice_activity import (
     PRE_ROLL_SECONDS,
@@ -31,7 +32,7 @@ if TYPE_CHECKING:
 PARTIAL_PERIOD_SECONDS: Final = 0.4
 MIN_AUDIO_SECONDS: Final = 0.4
 POLL_WAIT_SECONDS: Final = 0.3
-MAX_TURN_SECONDS: Final = 30.0
+MAX_TURN_SECONDS: Final = float(WIRE_MAX_TURN_SECONDS)
 DEFAULT_SUSTAINED_SPEECH_MS: Final = 400
 SUSTAINED_PAUSE_SECONDS: Final = 0.15
 _SAMPLES_PER_MILLISECOND: Final = HEARING_SAMPLE_RATE // 1000
