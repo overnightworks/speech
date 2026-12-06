@@ -126,29 +126,29 @@ def _with_value(path: tuple[str, ...], value: object) -> dict[str, object]:
     return body
 
 
+_BOOLEAN_PATHS = [
+    ("speaking", "ready"),
+    ("speaking", "voices", "v", "ready"),
+    ("speaking", "voices", "v", "takes_instructions"),
+    ("hearing", "ready"),
+]
+_INTEGER_PATHS = [("speaking", "voices", "v", "sample_rate"), ("card_memory_mb",)]
+
+
 @pytest.mark.parametrize(
-    "path",
+    ("path", "value"),
     [
-        ("speaking", "ready"),
-        ("speaking", "voices", "v", "ready"),
-        ("speaking", "voices", "v", "takes_instructions"),
-        ("hearing", "ready"),
+        pytest.param(path, value, id=f"boolean-{'.'.join(path)}-{value!r}")
+        for path in _BOOLEAN_PATHS
+        for value in ["true", 1, None]
+    ]
+    + [
+        pytest.param(path, value, id=f"integer-{'.'.join(path)}-{value!r}")
+        for path in _INTEGER_PATHS
+        for value in ["7", 7.5]
     ],
 )
-@pytest.mark.parametrize("value", ["true", 1, None])
-def test_a_health_readiness_that_is_not_a_boolean_is_refused(
-    path: tuple[str, ...], value: object
-) -> None:
-    body = _with_value(path, value)
-    with pytest.raises(ValidationError):
-        Health.model_validate(body)
-
-
-@pytest.mark.parametrize(
-    "path", [("speaking", "voices", "v", "sample_rate"), ("card_memory_mb",)]
-)
-@pytest.mark.parametrize("value", ["7", 7.5])
-def test_a_health_integer_that_is_not_an_integer_is_refused(
+def test_a_health_field_of_the_wrong_scalar_type_is_refused(
     path: tuple[str, ...], value: object
 ) -> None:
     body = _with_value(path, value)
