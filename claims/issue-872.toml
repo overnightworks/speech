@@ -1,0 +1,7 @@
+claim_id = "63906a19477c427a88bc3623020ad7cb"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "8eb79bd190c0e24540ef38537b90ad6bbe6397dd"
+branch = "claude/issue-872-dead-turn-start"
+scope = ["src/speech_service/hearing_session.py", "tests/test_hearing_session.py"]
+opened_commit = "4566a28b99fef6353d77a7c8d845da4a82f1f3fb"
