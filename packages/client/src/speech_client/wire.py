@@ -47,6 +47,7 @@ API_VERSION: Final = 1
 MODEL: Final = "speech"
 RETRY_AFTER_HEADER: Final = "Retry-After"
 CONTENT_TYPE_HEADER: Final = "Content-Type"
+JSON_MEDIA_TYPE: Final = "application/json"
 WORKLOAD_TOKEN_HEADER: Final = "Speech-Workload-Token"  # noqa: S105 - a header name and no secret
 AUTHORIZATION_HEADER: Final = "Authorization"
 AUTHENTICATE_HEADER: Final = "WWW-Authenticate"
@@ -344,6 +345,18 @@ def audio_event(event_type: AudioEventType, **fields: object) -> bytes:
     return f"{_DATA_PREFIX}{body}{EVENT_END}".encode("ascii")
 
 
+def audio_delta_event(audio: bytes) -> bytes:
+    """The `delta` event that carries `audio`, base64 encoded for `_AudioDelta`."""
+    return audio_event(
+        AudioEventType.DELTA, audio=base64.b64encode(audio).decode("ascii")
+    )
+
+
+def marks_event(marks: SentenceMarks) -> bytes:
+    """The `marks` event that carries `marks`."""
+    return audio_event(AudioEventType.MARKS, **marks.model_dump(mode="json"))
+
+
 def _decoded_audio(value: object) -> object:
     return base64.b64decode(value, validate=True) if isinstance(value, str) else value
 
@@ -497,7 +510,7 @@ def token_headers(*, workload_token: str, person_token: str) -> dict[str, str]:
 def speech_request_headers(*, workload_token: str, person_token: str) -> dict[str, str]:
     """The headers a caller posts with the body: the content type and both tokens."""
     return {
-        CONTENT_TYPE_HEADER: "application/json",
+        CONTENT_TYPE_HEADER: JSON_MEDIA_TYPE,
         **token_headers(workload_token=workload_token, person_token=person_token),
     }
 

@@ -21,8 +21,8 @@ Lifecycle and failures:
 - The exit stops the fake first, then raises every defect it took as one
   `ExceptionGroup`; a test body's own error is chained as its context.
 - The stop cancels the connections still running, aborts the open ones without
-  waiting for a peer, closes the server and joins the thread within
-  `_STOP_SECONDS`: a stuck loop raises `TimeoutError` at the exit.
+  waiting for a peer, closes the server and joins the thread, each step within
+  five seconds: a stuck loop raises `TimeoutError` at the exit.
 - A client that leaves mid-request or mid-answer is no defect. Any other error
   on the fake's thread stays on its connection's task and reaches the exit.
 
@@ -40,7 +40,6 @@ parts verbatim under `audio/ogg`: the fake builds no Ogg, so a test that asks fo
 from __future__ import annotations
 
 import asyncio
-import base64
 import contextlib
 import threading
 from collections import deque
@@ -56,6 +55,7 @@ from speech_client.wav_head import wav_header
 from speech_client.wire import (
     CONTENT_TYPE_HEADER,
     HEALTH_PATH,
+    JSON_MEDIA_TYPE,
     RETRY_AFTER_HEADER,
     SPEECH_PATH,
     VOICES,
@@ -70,17 +70,20 @@ from speech_client.wire import (
     StreamFormat,
     VoiceHealth,
     VoiceId,
+    audio_delta_event,
     audio_event,
+    marks_event,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable, Mapping
 
+    from pydantic_core import ErrorDetails
+
 SAMPLE_RATE: Final = 22_050
 _LOOPBACK: Final = "127.0.0.1"
 _STOP_SECONDS: Final = 5.0
 _HEARING_MODEL: Final = "whisper"
-_JSON: Final = "application/json"
 _FOUR_SAMPLES: Final = b"\x01\x00" * 4
 _LAST_CHUNK: Final = b"0\r\n\r\n"
 
@@ -127,7 +130,6 @@ class RefusalAnswer:
     retry_after_seconds: int | None = None
 
 
-type SpeechAnswer = AudioAnswer | RefusalAnswer
 type _Sender = Callable[[asyncio.StreamWriter], Awaitable[None]]
 
 
@@ -187,14 +189,19 @@ async def _read_request(reader: asyncio.StreamReader) -> _Request:
     return _Request(method, path, MappingProxyType(headers), body)
 
 
+def _fault(problem: ErrorDetails) -> str:
+    """The field at fault and its error type; an undeclared key stays unnamed."""
+    location = problem["loc"]
+    if problem["type"] == "extra_forbidden":
+        location = location[:-1]
+    return f"{'.'.join(map(str, location))} {problem['type']}"
+
+
 def _speech_request(body: bytes) -> SpeechRequest:
     try:
         return SpeechRequest.model_validate_json(body)
     except ValidationError as error:
-        fields = "; ".join(
-            f"{'.'.join(map(str, problem['loc']))} {problem['type']}"
-            for problem in error.errors()
-        )
+        fields = "; ".join(map(_fault, error.errors()))
         message = f"POST {SPEECH_PATH} body: {fields}"
         raise OffWireRequestError(message) from None
 
@@ -225,7 +232,7 @@ async def _send_health(health: Health, writer: asyncio.StreamWriter) -> None:
         writer,
         HTTPStatus.OK,
         health.model_dump_json().encode(),
-        (CONTENT_TYPE_HEADER, _JSON),
+        (CONTENT_TYPE_HEADER, JSON_MEDIA_TYPE),
     )
 
 
@@ -239,7 +246,7 @@ async def _send_refusal(answer: RefusalAnswer, writer: asyncio.StreamWriter) -> 
         writer,
         answer.refusal.status,
         answer.refusal.model_dump_json().encode(),
-        (CONTENT_TYPE_HEADER, _JSON),
+        (CONTENT_TYPE_HEADER, JSON_MEDIA_TYPE),
         *retry_after,
     )
 
@@ -248,13 +255,8 @@ def _pieces(answer: AudioAnswer, speech: SpeechRequest) -> tuple[bytes, ...]:
     if speech.stream_format is StreamFormat.AUDIO:
         return answer.parts
     events = (
-        *(
-            audio_event(
-                AudioEventType.DELTA, audio=base64.b64encode(part).decode("ascii")
-            )
-            for part in answer.parts
-        ),
-        audio_event(AudioEventType.MARKS, **answer.marks.model_dump(mode="json")),
+        *(audio_delta_event(part) for part in answer.parts),
+        marks_event(answer.marks),
     )
     return events if answer.cut else (*events, audio_event(AudioEventType.DONE))
 
@@ -291,7 +293,9 @@ class FakeSpeechService:
         """Offer every voice of the catalogue as ready and answer a WAV."""
         self._lock = threading.Lock()
         self._health_answers = deque([health_offering(VOICES)])
-        self._speech_answers: deque[SpeechAnswer] = deque([AudioAnswer()])
+        self._speech_answers: deque[AudioAnswer | RefusalAnswer] = deque(
+            [AudioAnswer()]
+        )
         self._health_requests: list[HealthAsked] = []
         self._speech_requests: list[SpeechAsked] = []
         self._tasks: set[asyncio.Task[None]] = set()
@@ -301,7 +305,9 @@ class FakeSpeechService:
         with self._lock:
             self._health_answers = deque([first, *rest])
 
-    def answer_speech(self, first: SpeechAnswer, *rest: SpeechAnswer) -> None:
+    def answer_speech(
+        self, first: AudioAnswer | RefusalAnswer, *rest: AudioAnswer | RefusalAnswer
+    ) -> None:
         """Answer the speaks still to come with these, in order."""
         with self._lock:
             self._speech_answers = deque([first, *rest])
@@ -368,7 +374,8 @@ class FakeSpeechService:
                 try:
                     send = self._accepted(request)
                 except OffWireRequestError:
-                    await _send_whole(writer, HTTPStatus.BAD_REQUEST, b"")
+                    with contextlib.suppress(ConnectionError):
+                        await _send_whole(writer, HTTPStatus.BAD_REQUEST, b"")
                     raise
                 await send(writer)
         finally:

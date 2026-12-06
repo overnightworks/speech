@@ -1,4 +1,8 @@
-"""The speaking call with an ordered voice preference, against the fake service."""
+"""The speaking call with an ordered voice preference, against the fake service.
+
+The health that breaks the wire is a raw listener's case: the real service never
+sends such an answer.
+"""
 
 from __future__ import annotations
 

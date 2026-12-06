@@ -6,6 +6,7 @@ The fake's answers are proven where they are used, through the speaking calls
 
 from __future__ import annotations
 
+import asyncio
 import socket
 from http import HTTPStatus
 from http.client import HTTPConnection
@@ -47,6 +48,13 @@ def _ask(origin: str, method: str, path: str, body: bytes | None) -> tuple[int, 
             {"model", "input", "voice", "response_format"},
             id="speech-body-that-is-no-request",
         ),
+        pytest.param(
+            "POST",
+            SPEECH_PATH,
+            b'{"%s": 1}' % PLANTED_HEADER_VALUE.encode(),
+            {"extra_forbidden"},
+            id="speech-body-with-an-undeclared-key",
+        ),
     ],
 )
 def test_a_request_the_wire_does_not_allow_is_answered_400_and_fails_the_exit(
@@ -65,3 +73,19 @@ def test_a_request_the_wire_does_not_allow_is_answered_400_and_fails_the_exit(
     address = urlsplit(fake.origin)
     with pytest.raises(ConnectionRefusedError):
         socket.create_connection((address.hostname, address.port))
+
+
+def test_an_off_wire_request_whose_client_has_left_still_fails_the_exit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def peer_gone(_writer: asyncio.StreamWriter) -> None:
+        raise ConnectionResetError
+
+    monkeypatch.setattr(asyncio.StreamWriter, "drain", peer_gone)
+    fake = FakeSpeechService()
+
+    with pytest.raises(ExceptionGroup) as failed, fake:
+        _ask(fake.origin, "GET", "/nowhere", None)
+
+    (defect,) = failed.value.exceptions
+    assert isinstance(defect, OffWireRequestError)

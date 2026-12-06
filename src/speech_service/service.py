@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import logging
 import threading
 from dataclasses import dataclass
@@ -19,7 +18,9 @@ from speech_client.wire import (
     SpeakingHealth,
     StreamFormat,
     VoiceId,
+    audio_delta_event,
     audio_event,
+    marks_event,
 )
 from speech_service.card import card_memory_mb
 from speech_service.catalogue import offered_voices
@@ -341,12 +342,10 @@ def _events(
             words += len(chunk.words or ())
             sounds += len(chunk.sounds or ())
             step.add(marks_words=words, marks_sounds=sounds)
-            yield audio_event(AudioEventType.MARKS, **chunk.model_dump(mode="json"))
+            yield marks_event(chunk)
         else:
             step.first_output()
-            yield audio_event(
-                AudioEventType.DELTA, audio=base64.b64encode(chunk).decode("ascii")
-            )
+            yield audio_delta_event(chunk)
     yield audio_event(AudioEventType.DONE)
 
 
