@@ -1,4 +1,8 @@
-"""The marked speaking stream against a raw listener the real service never matches."""
+"""The marked speaking stream, against the fake and against a raw listener.
+
+The audio, its marks and its cut are the fake's cases: answers the wire allows.
+Every other case is a raw listener's: an answer the real service never sends.
+"""
 
 from __future__ import annotations
 
@@ -10,7 +14,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from packages.client.tests.support.http_support import chunk, head
-from packages.client.tests.support.scripted_service_support import SAMPLE_RATE, wav_of
 from speech_client import speak as speak_module
 from speech_client.speak import (
     CallerTokens,
@@ -25,6 +28,8 @@ from speech_client.speak import (
     Word,
     speak_stream,
 )
+from speech_client.testing import SAMPLE_RATE, AudioAnswer, FakeSpeechService
+from speech_client.wav_head import wav_header
 from speech_client.wire import AudioEventType, StreamFormat, VoiceId, audio_event
 
 if TYPE_CHECKING:
@@ -53,7 +58,7 @@ class Scenario:
     @property
     def wav(self) -> bytes:
         """The WAV the answer carries."""
-        return wav_of(self.pcm)
+        return wav_header(SAMPLE_RATE) + self.pcm
 
     @property
     def done(self) -> bytes:
@@ -64,13 +69,12 @@ class Scenario:
         self,
         *events: bytes,
         media_type: str = "text/event-stream",
-        ended: bool = True,
     ) -> bytes:
         """A chunked 200 whose chunks are `events`."""
         opening = head(
             "200 OK", f"Content-Type: {media_type}", "Transfer-Encoding: chunked"
         )
-        return opening + b"".join(map(chunk, events)) + (b"0\r\n\r\n" if ended else b"")
+        return opening + b"".join(map(chunk, events)) + chunk(b"")
 
     def delta(self, audio: bytes) -> bytes:
         """An audio event of `audio`."""
@@ -108,25 +112,31 @@ def scenario() -> Scenario:
 
 
 def test_the_items_are_the_audio_and_the_marks_in_arrival_order_then_finished(
-    scenario: Scenario, raw_listener: RawListener
+    scenario: Scenario,
 ) -> None:
     wav = scenario.wav
-    answer = scenario.answer(
-        scenario.delta(wav[:20]),
-        scenario.delta(wav[20:]),
-        scenario.marks(scenario.word),
-        scenario.done,
-    )
+    marks = SentenceMarks(words=(scenario.word,))
 
-    with raw_listener(answer) as (base_url, _):
-        items = scenario.stream(base_url)
+    with FakeSpeechService() as fake:
+        fake.answer_speech(AudioAnswer((wav[:20], wav[20:]), marks=marks))
+        items = scenario.stream(fake.origin)
 
     assert items == [
         wav[:20],
         wav[20:],
-        SentenceMarks(words=(scenario.word,)),
+        marks,
         Finished(len(scenario.pcm) // 2 / SAMPLE_RATE),
     ]
+
+
+def test_an_sse_stream_cut_after_audio_ends_cut(scenario: Scenario) -> None:
+    marks = SentenceMarks(words=(scenario.word,))
+
+    with FakeSpeechService() as fake:
+        fake.answer_speech(AudioAnswer((scenario.wav,), marks=marks, cut=True))
+        items = scenario.stream(fake.origin)
+
+    assert items == [scenario.wav, marks, Cut()]
 
 
 def test_a_marks_item_without_words_or_sounds_holds_none(
@@ -217,11 +227,6 @@ def test_the_request_asks_for_sse_and_the_default_request_does_not_name_it(
             lambda s: s.answer(s.delta(s.wav), s.marks(s.word)), Cut(), id="no-done"
         ),
         pytest.param(
-            lambda s: s.answer(s.delta(s.wav), s.marks(s.word), ended=False),
-            Cut(),
-            id="no-terminator",
-        ),
-        pytest.param(
             lambda s: s.answer(s.done), Malformed(), id="done-before-any-audio"
         ),
         pytest.param(
@@ -299,7 +304,7 @@ def test_the_request_asks_for_sse_and_the_default_request_does_not_name_it(
         ),
         pytest.param(
             lambda s: s.answer(
-                s.delta(s.wav), b'data: {"type": "speech.audio.done"}\n', ended=True
+                s.delta(s.wav), b'data: {"type": "speech.audio.done"}\n'
             ),
             Malformed(),
             id="ends-inside-an-event",
