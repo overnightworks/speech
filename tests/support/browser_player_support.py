@@ -183,15 +183,24 @@ class Recording:
         return path
 
 
-# The recording of the cell running now; the suite's failure hook takes it.
+# The recordings of the stages the cell running now opened; the suite's failure hook
+# takes them.
 _running: list[Recording] = []
 
 
-def take_recording() -> Recording | None:
-    """The recording of the cell that ran, which no later cell then finds."""
+def keep_for_report(recording: Recording) -> None:
+    """Keep the recording of the stage the cell running now opened."""
+    _running.append(recording)
+
+
+def take_recordings() -> list[Recording]:
+    """The recordings of the stages the cell that ran opened, in order.
+
+    No later cell finds them.
+    """
     taken = _running[:]
     _running.clear()
-    return taken[0] if taken else None
+    return taken
 
 
 def _on_snapshot(condition: str) -> str:
@@ -309,19 +318,28 @@ class SteppedStage(Stage):
             seconds * self.stepping.sample_rate / self.stepping.quantum_frames
         )
 
-    async def render(self, quanta: int) -> dict[str, int]:
+    async def render(
+        self, quanta: int, within_seconds: float = WAIT_SECONDS
+    ) -> dict[str, int]:
         """Render `quanta` render quanta and leave the page's timers where they were.
 
         Returns the frames the context has rendered so far. The page is as late as a
         loaded one: its timers run with the next step. It ends its step once the ear's
         reports have arrived, whatever they say, so a repeated or missing report shows
         as a marker and never stalls the step; a page that does not answer in
-        `WAIT_SECONDS` fails it.
+        `within_seconds` fails it, naming the step.
         """
-        return await asyncio.wait_for(
-            self.page.evaluate("quanta => window.playerPage.step(quanta)", quanta),
-            WAIT_SECONDS,
-        )
+        try:
+            return await asyncio.wait_for(
+                self.page.evaluate("quanta => window.playerPage.step(quanta)", quanta),
+                within_seconds,
+            )
+        except TimeoutError as overrun:
+            message = (
+                f"the page did not end a step of {quanta} render quanta within "
+                f"{within_seconds} s; its state is in the cell's failure record"
+            )
+            raise TimeoutError(message) from overrun
 
     async def step(self, quanta: int) -> int:
         """Render `quanta` render quanta, then run the page's timers over their time.
@@ -468,6 +486,11 @@ def audible_after_edge(seen: dict[str, object], name: str) -> float:
     """The seconds the output was audible after the edge of the first switch `name`."""
     [at, *_] = action_times(seen, name)
     return audible_seconds(seen, at + EDGE_SECONDS, math.inf)
+
+
+def audible_after_fade(seen: dict[str, object]) -> float:
+    """The seconds the output was audible after the player's last fade to silence."""
+    return audible_seconds(seen, last_ramp_end(seen, 0), math.inf)
 
 
 def peaks_wholly_between(
@@ -706,7 +729,7 @@ async def _staged[StageT: Stage](
             recording = Recording(
                 Path(directory) if directory else tmp_path.parent / "browser-failures"
             )
-            _running[:] = [recording]
+            keep_for_report(recording)
             stage = stage_type(side, page, base_url, recording)
             try:
                 yield stage

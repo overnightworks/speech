@@ -376,7 +376,9 @@ def test_a_hop_url_the_websocket_refuses_throws_and_closes_the_packages_context(
 ) -> None:
     async def scenario() -> dict[str, object]:
         async with capture_stage(tmp_path) as stage:
-            await stage.open(source="tone", hop="ftp://hop.invalid/hear")
+            await stage.open(
+                source="tone", hop="ftp://hop.invalid/hear", startThrows="1"
+            )
             await stage.switch()
             await stage.until("seen.contextStatesAfterThrow !== null")
             return await stage.seen()

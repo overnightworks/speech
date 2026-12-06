@@ -2,13 +2,14 @@
 // The query names the scenario: `source` (device, wav, tone, two-tones, none), `hop` (the relay
 // route), `worklet` (file, blob, held), `start` (click, load) and the message knobs: `messages`
 // (set: pass `onMessage`), `stopAt` (call stop() at that message) and `throwFirst` (set: the first
-// call throws) and `sendWhileConnecting` (set: send a text right after `startCapture` returns).
+// call throws), `startThrows` (set: `startCapture` throws, which the page records) and
+// `sendWhileConnecting` (set: send a text right after `startCapture` returns).
 // `window.capturePage` holds what the page saw, for the test to read, and `window.sendFromPage`
 // sends a message of the app's own through the capture.
 // `context` makes the package's context misbehave: `throws` (the constructor throws), `suspended` (it
 // starts suspended, runs once `resume()` is called) or `rejects` (it starts suspended, `resume()` rejects).
 // `worklet=ear` serves a module that registers another processor than the package's.
-// `window.dispatchStateChange()` fires `statechange` on the first context, and `seen.startThrew` says `startCapture` itself threw (only the `hop` cell expects it),
+// `window.dispatchStateChange()` fires `statechange` on the first context, and `seen.startThrew` says `startCapture` itself threw (only with the `startThrows` knob),
 // then `seen.contextStatesAfterThrow` lists the contexts' states once they closed.
 import { startCapture } from "/dist/index.js";
 
@@ -177,7 +178,7 @@ async function switchOn() {
       ...(query.has("messages") ? { onMessage } : {}),
     });
   } catch (error) {
-    if (!query.has("hop")) throw error;
+    if (!query.has("startThrows")) throw error;
     seen.startThrew = true;
     await Promise.all(contexts.map(closes));
     seen.contextStatesAfterThrow = contexts.map((context) => context.state);
