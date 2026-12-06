@@ -217,7 +217,11 @@ def _declare_dependencies(
         ),
         pytest.param(
             ["Overnightworks_Logline>=0.4,<0.5"],
-            [LOGLINE_SOURCE],
+            [
+                LOGLINE_SOURCE.replace(
+                    "overnightworks-logline", "Overnightworks_Logline"
+                )
+            ],
             (LOGLINE_PIN,),
             id="the dependency and its source match by normalised name",
         ),
