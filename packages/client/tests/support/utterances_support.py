@@ -9,27 +9,23 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from websockets.asyncio.server import serve
-from websockets.datastructures import Headers
-from websockets.http11 import Response
 
 from packages.client.tests.support.hearing_support import (
-    CREATED_EVENT,
     LOOPBACK,
     fixed_tokens,
+    serving,
     silent_peer,
 )
 from speech_client.realtime_wire import (
-    DurationUsage,
     SoundDetected,
     SoundName,
     SpeechStarted,
     SpeechStopped,
     SpeechSustained,
-    TranscriptCompleted,
     TranscriptDelta,
-    TranscriptLanguage,
 )
 from speech_client.relay import HOP_FRAME_BYTES
+from speech_client.testing import Close, Say, SessionAnswer
 from speech_client.utterances import (
     HeardSound,
     HearingBounds,
@@ -44,20 +40,20 @@ from speech_client.utterances import (
     Utterance,
     hear_utterances,
 )
-from speech_client.wire import REFUSAL_STATUS, Language, RefusalCode, refusal
+from speech_client.wire import Language
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 
     from websockets.asyncio.server import ServerConnection
-    from websockets.http11 import Request
 
     from speech_client.hearing import Reconnected, TokenSource
     from speech_client.moments import SustainMoments
     from speech_client.realtime_wire import ServerEvent
+    from speech_client.testing import BareAnswer, RefusalAnswer
     from speech_client.utterances import UtteranceOutcome
 
-type Peer = Callable[[], contextlib.AbstractAsyncContextManager[int]]
+type Peer = Callable[[], contextlib.AbstractAsyncContextManager[str]]
 
 WAIT_SECONDS = 10
 UNASKED_SESSION_UPDATE_DE = (
@@ -99,21 +95,6 @@ def sustained(item_id: str, at_ms: int) -> SpeechSustained:
 
 def sound_detected(name: SoundName, start_ms: int, end_ms: int) -> SoundDetected:
     return SoundDetected(sound=name, audio_start_ms=start_ms, audio_end_ms=end_ms)
-
-
-def completed(
-    item_id: str,
-    text: str,
-    language: Language = Language.DE,
-    traceparent: str | None = None,
-) -> TranscriptCompleted:
-    return TranscriptCompleted(
-        item_id=item_id,
-        transcript=text,
-        usage=DurationUsage(seconds=1),
-        languages=(TranscriptLanguage(code=language),),
-        traceparent=traceparent,
-    )
 
 
 @dataclass(frozen=True)
@@ -264,20 +245,6 @@ class Bounds:
     opening_seconds: float = 5
 
 
-def handler_saying(
-    *events: ServerEvent, stays_open: bool = False
-) -> Callable[[ServerConnection], Awaitable[None]]:
-    async def handler(connection: ServerConnection) -> None:
-        await connection.recv()
-        await connection.send(CREATED_EVENT)
-        for event in events:
-            await connection.send(event.model_dump_json())
-        if stays_open:
-            await connection.wait_closed()
-
-    return handler
-
-
 async def speaks_nonsense(connection: ServerConnection) -> None:
     await connection.send("not json")
     await connection.wait_closed()
@@ -290,29 +257,24 @@ async def drops_the_connection(connection: ServerConnection) -> None:
 @contextlib.asynccontextmanager
 async def service_saying(
     handler: Callable[[ServerConnection], Awaitable[None]],
-) -> AsyncIterator[int]:
+) -> AsyncIterator[str]:
     async with serve(handler, LOOPBACK, 0) as server:
-        yield server.sockets[0].getsockname()[1]
+        yield f"http://{LOOPBACK}:{server.sockets[0].getsockname()[1]}"
 
 
 @contextlib.asynccontextmanager
-async def service_refusing(
-    code: RefusalCode, *headers: tuple[str, str]
-) -> AsyncIterator[int]:
-    status = REFUSAL_STATUS[code]
-    body = refusal(code).model_dump_json().encode()
-
-    def refuse(_: ServerConnection, __: Request) -> Response:
-        return Response(status.value, status.phrase, Headers(headers), body)
-
-    async with serve(handler_saying(), LOOPBACK, 0, process_request=refuse) as server:
-        yield server.sockets[0].getsockname()[1]
+async def service_answering(
+    *answers: SessionAnswer | RefusalAnswer | BareAnswer,
+) -> AsyncIterator[str]:
+    """The fake, answering the upgrades with `answers`, as a service to hear."""
+    with serving(*answers) as fake:
+        yield fake.origin
 
 
 @contextlib.asynccontextmanager
-async def service_not_answering() -> AsyncIterator[int]:
+async def service_not_answering() -> AsyncIterator[str]:
     async with await asyncio.start_server(silent_peer, LOOPBACK, 0) as server:
-        yield server.sockets[0].getsockname()[1]
+        yield f"http://{LOOPBACK}:{server.sockets[0].getsockname()[1]}"
 
 
 @dataclass(frozen=True)
@@ -340,12 +302,12 @@ async def hear(
     scenario: UtteranceScenario = UtteranceScenario(),
 ) -> UtteranceOutcome:
     recorder = recorder or Recorder()
-    async with peer() as port:
+    async with peer() as origin:
         return await asyncio.wait_for(
             hear_utterances(
                 browser or Browser(),
                 HearingBounds(
-                    f"http://{LOOPBACK}:{port}",
+                    origin,
                     scenario.bounds.deadline_seconds,
                     scenario.bounds.held_limit_bytes,
                     scenario.bounds.opening_seconds,
@@ -382,6 +344,6 @@ async def hear(
 
 
 def hearing(*events: ServerEvent, stays_open: bool = False) -> Peer:
-    return functools.partial(
-        service_saying, handler_saying(*events, stays_open=stays_open)
-    )
+    """A service that opens, says `events`, then closes unless it `stays_open`."""
+    answer = SessionAnswer(Say(*events), *(() if stays_open else (Close(),)))
+    return functools.partial(service_answering, answer)

@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from packages.client.tests.support.hearing_support import CREATED_EVENT
-from packages.client.tests.support.scripted_hearing_support import sustained_from
 from packages.client.tests.support.utterances_support import (
     UNASKED_SESSION_UPDATE_DE,
     Browser,
@@ -18,7 +17,6 @@ from packages.client.tests.support.utterances_support import (
     UtteranceDetails,
     UtteranceScenario,
     binary_message,
-    completed,
     hear,
     hearing,
     service_saying,
@@ -36,6 +34,7 @@ from speech_client.realtime_wire import (
     SustainedSpeech,
     parse_client_event,
 )
+from speech_client.testing import transcript_completed
 from speech_client.utterances import (
     HearingBounds,
     HearingCallbacks,
@@ -115,7 +114,7 @@ def test_sustained_speech_reaches_its_callback_between_the_items_start_and_stop(
                 started("a", 100),
                 sustained("a", 2600),
                 stopped("a", 4000),
-                completed("a", "ha"),
+                transcript_completed("ha", item_id="a"),
             ),
             None,
             recorder,
@@ -208,7 +207,11 @@ def test_the_event_of_the_moment_the_app_named_reaches_its_callback() -> None:
         async for frame in connection:
             if "sustain_from" in str(frame):
                 from_ms = parse_client_event(str(frame)).from_ms
-                await connection.send(sustained_from("a", from_ms, from_ms + 224))
+                await connection.send(
+                    SpeechSustainedFrom(
+                        item_id="a", from_ms=from_ms, audio_end_ms=from_ms + 224
+                    ).model_dump_json()
+                )
 
     asyncio.run(
         hear(

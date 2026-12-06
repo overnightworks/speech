@@ -11,17 +11,13 @@ own owners (`wav_head`, `wire`, `realtime_wire`), so the fake follows the wire
 where it moves. The module imports no test framework, keeps no module-level
 state and listens only on 127.0.0.1.
 
-A session is a `SessionAnswer`: the fake takes the client's `session.update`,
-says `session.created` unless told not to, then plays its steps (`Open`, `Say`,
-`TakeAudio`, `Close`, `Drop`), and the ones `ServedSession.play` adds later. A
-refused upgrade (`RefusalAnswer`, `BareAnswer`) is only an `UpgradeAsked`.
-`wait_until` is the one bounded wait on what a session has seen.
-
-The front of the origin is the fake's own HTTP. It relays an upgrade to an
-internal `websockets` server on the same loop and passes the bytes both ways, so
-the WebSocket framing is `websockets`'. That server's logger is this module's
-`speech_client.testing.socket`, set above `CRITICAL`; no global logger is
-touched.
+A `SessionAnswer` takes the client's `session.update`, says `session.created`
+unless told not to, then plays its steps and those `ServedSession.play` adds; a
+refused upgrade is only an `UpgradeAsked`. `wait_until` is the one bounded wait.
+The front of the origin relays an upgrade to an internal `websockets` server on
+the same loop and passes the bytes both ways. That server's logger is the
+module's own `speech_client.testing.socket`, set above `CRITICAL`; no global
+logger is touched.
 
 Lifecycle and failures:
 
@@ -29,16 +25,14 @@ Lifecycle and failures:
   are snapshots.
 - A request the wire does not allow (an unknown method or path, a speech body
   that is no `SpeechRequest`, a `Content-Length` that is no whole number, a head
-  over 64 KiB) is answered `400` with an empty body. A frame that is no client
+  over 64 KiB) is answered `400` with an empty body; a frame that is no client
   event closes its session with 1008. The exit raises each as an
-  `OffWireRequestError`, naming the method and path or the fields at fault,
-  never a header value or body text.
+  `OffWireRequestError`, never naming a header value or body text.
 - The exit stops the fake first, then raises every defect it took as one
   `ExceptionGroup`; a test body's own error is chained as its context.
-- The stop cancels the connections and the session steps still running, aborts
-  the open connections without waiting for a peer, closes the servers and joins
-  the thread, each step within five seconds: a stuck loop raises `TimeoutError`
-  at the exit.
+- The stop cancels the connections and steps still running, aborts the open
+  connections without waiting for a peer, closes the servers and joins the
+  thread, each step within five seconds: a stuck loop raises `TimeoutError`.
 - A fake can be entered again after its exit; each entry serves a new origin,
   while the records and the queued answers carry over from one entry to the next.
 - A client that leaves mid-request, mid-answer or mid-session is no defect. Any
@@ -126,8 +120,7 @@ WAIT_POLL_SECONDS: Final = 0.01
 _LOOPBACK: Final = "127.0.0.1"
 _STOP_SECONDS: Final = 5.0
 _CLOSE_SECONDS: Final = 0.2
-_HEAD_LIMIT: Final = 64 * 1024
-_PIPE_BYTES: Final = 64 * 1024
+_BUFFER_BYTES: Final = 64 * 1024
 _SOCKET_LOGGER: Final = logging.getLogger(f"{__name__}.socket")
 _SOCKET_LOGGER.setLevel(logging.CRITICAL + 1)
 _HEARING_MODEL: Final = "whisper"
@@ -325,7 +318,7 @@ async def _read_request(reader: asyncio.StreamReader) -> _Request:
     try:
         head = await reader.readuntil(b"\r\n\r\n")
     except asyncio.LimitOverrunError:
-        message = f"a request head over {_HEAD_LIMIT} bytes"
+        message = f"a request head over {_BUFFER_BYTES} bytes"
         raise OffWireRequestError(message) from None
     text = head.decode("latin-1")
     request_line, *header_lines = text.removesuffix("\r\n\r\n").split("\r\n")
@@ -442,11 +435,17 @@ def _take[Answer](answers: deque[Answer]) -> Answer:
     return answers.popleft() if len(answers) > 1 else answers[0]
 
 
+async def _let_accepts_settle() -> None:
+    """Let a connection accepted a moment ago attach; a closed server leaks it."""
+    for _ in range(2):
+        await asyncio.sleep(0)
+
+
 async def _pipe(source: asyncio.StreamReader, sink: asyncio.StreamWriter) -> None:
     """Pass the bytes of `source` to `sink`, then close `sink`."""
     try:
         with contextlib.suppress(ConnectionError):
-            while data := await source.read(_PIPE_BYTES):
+            while data := await source.read(_BUFFER_BYTES):
                 sink.write(data)
                 await sink.drain()
     finally:
@@ -490,9 +489,14 @@ class _Conversation(ServedSession):
     """A served session and what the fake's loop does for it."""
 
     def __init__(
-        self, asked: UpgradeAsked, answer: SessionAnswer, lock: threading.Lock
+        self,
+        asked: UpgradeAsked,
+        answer: SessionAnswer,
+        lock: threading.Lock,
+        report: Callable[[Exception], None],
     ) -> None:
         super().__init__(asked, lock)
+        self._report = report
         self._changed = asyncio.Condition()
         self._chunks = 0
         self._moments = 0
@@ -508,7 +512,6 @@ class _Conversation(ServedSession):
         finally:
             with self._lock:
                 self._closed = True
-            await self._announce()
 
     async def perform_steps(self, connection: ServerConnection) -> None:
         """Take `session.update`, then play the steps as they come."""
@@ -523,20 +526,17 @@ class _Conversation(ServedSession):
         try:
             event = parse_client_event(frame)
         except ClientEventError as error:
-            await connection.close(CloseCode.POLICY_VIOLATION)
             message = (
                 f"{REALTIME_PATH} frame is no client event, at fault: {error.param}"
             )
-            raise OffWireRequestError(message) from None
-        if isinstance(event, AudioAppend):
-            self._chunks += 1
-        elif isinstance(event, SustainFrom):
-            self._moments += 1
-        await self._announce()
-
-    async def _announce(self) -> None:
-        async with self._changed:
-            self._changed.notify_all()
+            # Reported first: the exit may cancel this task during the close.
+            self._report(OffWireRequestError(message))
+            await connection.close(CloseCode.POLICY_VIOLATION)
+        else:
+            self._chunks += isinstance(event, AudioAppend)
+            self._moments += isinstance(event, SustainFrom)
+            async with self._changed:
+                self._changed.notify_all()
 
     async def _wait_for(self, holds: Callable[[], bool]) -> None:
         async with self._changed:
@@ -558,7 +558,7 @@ class _Conversation(ServedSession):
                 )
             case Close(code=code, reason=reason):
                 await connection.close(code, reason)
-            case Drop():
+            case _:  # Drop: the last of the steps, so no other case follows
                 connection.transport.abort()
 
 
@@ -666,16 +666,18 @@ class FakeSpeechService:
             logger=_SOCKET_LOGGER,
         )
         self._server = await asyncio.start_server(
-            self._accept, _LOOPBACK, 0, limit=_HEAD_LIMIT
+            self._accept, _LOOPBACK, 0, limit=_BUFFER_BYTES
         )
 
     async def _stop(self) -> list[Exception]:
+        await _let_accepts_settle()
         self._server.close()
         self._server.abort_clients()
         tasks = list(self._tasks)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        await _let_accepts_settle()
         self._sockets.close()
         await self._sockets.wait_closed()
         await self._server.wait_closed()
@@ -743,7 +745,9 @@ class FakeSpeechService:
             self._upgrades.append(asked)
             answer = _take(self._upgrade_answers)
             if isinstance(answer, SessionAnswer):
-                conversation = _Conversation(asked, answer, self._lock)
+                conversation = _Conversation(
+                    asked, answer, self._lock, self._failures.append
+                )
                 self._sessions.append(conversation)
                 return partial(self._relay, conversation, request.head, reader)
         if isinstance(answer, RefusalAnswer):

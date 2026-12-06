@@ -15,12 +15,12 @@ from packages.client.tests.support.utterances_support import (
     Recorder,
     UtteranceDetails,
     UtteranceScenario,
-    completed,
     hear,
     hearing,
     service_saying,
     utterance_of,
 )
+from speech_client.testing import transcript_completed
 from speech_client.wire import TRACEPARENT_HEADER
 
 if TYPE_CHECKING:
@@ -76,8 +76,8 @@ def test_an_utterance_carries_the_item_and_the_trace_of_its_transcript() -> None
     asyncio.run(
         hear(
             hearing(
-                completed("a", "one", traceparent=traceparent),
-                completed("b", "two"),
+                transcript_completed("one", item_id="a", traceparent=traceparent),
+                transcript_completed("two", item_id="b"),
             ),
             None,
             recorder,
