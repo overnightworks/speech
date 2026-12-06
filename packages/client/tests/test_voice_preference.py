@@ -291,15 +291,11 @@ def test_a_deadline_passed_after_the_voice_is_chosen_ends_before_the_audio(
 def test_a_bound_at_or_below_zero_raises_even_when_no_voice_is_offered(
     deadline_seconds: float, cap_bytes: int
 ) -> None:
-    with (
-        scripted_service({}) as (base_url, _),
-        pytest.raises(ValueError, match=r"above 0"),
-    ):
-        speak_stream_with_preference(
-            SpeakingBounds(base_url, deadline_seconds, cap_bytes),
-            _speech([VoiceId.THORSTEN]),
-            TOKENS,
-        )
+    speech = _speech([VoiceId.THORSTEN])
+    with scripted_service({}) as (base_url, _):
+        bounds = SpeakingBounds(base_url, deadline_seconds, cap_bytes)
+        with pytest.raises(ValueError, match=r"above 0"):
+            speak_stream_with_preference(bounds, speech, TOKENS)
 
 
 def test_an_audio_over_the_cap_ends_the_stream_as_over_cap() -> None:
@@ -310,12 +306,11 @@ def test_an_audio_over_the_cap_ends_the_stream_as_over_cap() -> None:
 
 
 def test_an_empty_preference_raises_at_the_call_not_at_its_first_item() -> None:
+    bounds = SpeakingBounds("http://127.0.0.1:1", DEADLINE_SECONDS, CAP_BYTES)
+    speech = _speech([])
+
     with pytest.raises(ValueError, match=r"preference"):
-        speak_stream_with_preference(
-            SpeakingBounds("http://127.0.0.1:1", DEADLINE_SECONDS, CAP_BYTES),
-            _speech([]),
-            TOKENS,
-        )
+        speak_stream_with_preference(bounds, speech, TOKENS)
 
 
 def test_a_defect_of_the_request_raises_before_the_network() -> None:

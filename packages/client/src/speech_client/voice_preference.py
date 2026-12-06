@@ -36,7 +36,7 @@ preference, an input the request refuses for any voice of the preference
 from __future__ import annotations
 
 from contextlib import closing
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from time import monotonic
 from typing import TYPE_CHECKING, Final, Literal, overload
 
@@ -259,7 +259,7 @@ def _choose(
             return PastDeadline()
         voice_speech = _spoken_by(voice, speech)
         chunks = speech_chunks(
-            replace(service, deadline_seconds=seconds_left),
+            SpeakingBounds(service.origin, seconds_left, service.cap_bytes),
             voice_speech,
             headers,
             _AUDIO_FORMAT,

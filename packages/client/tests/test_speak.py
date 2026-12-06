@@ -121,8 +121,10 @@ def test_a_port_nothing_listens_on_is_unreachable(refused_url: str) -> None:
     ],
 )
 def test_a_defect_of_the_caller_raises(options: dict[str, float]) -> None:
+    bounds = _bounds("http://127.0.0.1:1", **options)
+
     with pytest.raises(ValueError, match=r"."):
-        _speak(_bounds("http://127.0.0.1:1", **options))
+        _speak(bounds)
 
 
 @pytest.mark.parametrize(
@@ -132,8 +134,10 @@ def test_a_defect_of_the_caller_raises(options: dict[str, float]) -> None:
 def test_a_base_url_that_is_not_plain_http_without_a_path_raises(
     base_url: str,
 ) -> None:
+    bounds = _bounds(base_url)
+
     with pytest.raises(ValueError, match=r"base_url"):
-        _speak(_bounds(base_url))
+        _speak(bounds)
 
 
 # What the raw listener answers.
@@ -548,14 +552,13 @@ _VOICES_WITHOUT_INSTRUCTIONS = [v for v in VoiceId if not VOICES[v].takes_instru
 def test_a_request_the_voice_refuses_fails_before_the_network(
     speech: Speech, field: str, raw_listener: RawListener
 ) -> None:
-    with (
-        raw_listener(_WAV_HEAD + chunk(_WAV_BODY) + chunk(b"")) as (
-            base_url,
-            requests,
-        ),
-        pytest.raises(ValidationError) as refused,
+    with raw_listener(_WAV_HEAD + chunk(_WAV_BODY) + chunk(b"")) as (
+        base_url,
+        requests,
     ):
-        _speak(_bounds(base_url), speech)
+        bounds = _bounds(base_url)
+        with pytest.raises(ValidationError) as refused:
+            _speak(bounds, speech)
 
     assert [error["loc"] for error in refused.value.errors()] == [(field,)]
     assert requests == []
