@@ -1,8 +1,0 @@
-claim_id = "4fb0778e344845a6a448d20904f93246"
-agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
-role = "builder"
-base = "2dc6298943702842c868e91a649828fd50b7d411"
-branch = "claude/issue-867-proof-markers"
-scope = ["scripts/image_judgement.py", "scripts/image_stack.py", "scripts/proof_runtime.py", "scripts/prove_image.py", "tests/scripts/conftest.py", "tests/scripts/test_image_judgement.py", "tests/scripts/test_image_stack.py", "tests/scripts/test_proof_runtime.py", "tests/scripts/test_prove_image.py"]
-opened_commit = "8740615d8587a58afec02ff0e6f37aa031422943"
-whole_reason = "The eight markers sit in three proof scripts that share one runtime; their tool and address owners change together."
