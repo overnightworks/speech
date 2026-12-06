@@ -34,7 +34,7 @@ a stream that ends without `done` ends `Cut`. Their items are unchanged without 
 ordered preference of voices instead of one voice: it reads health, speaks with the
 first voice that `speaking.voices` offers as `ready` in the requested language, sends
 `instructions` only to a voice that `takes_instructions` (WIRE-142) and says in its
-outcome which voice spoke and whether the instructions were left out. Its
+`VoiceChosen` item which voice spoke. Its
 `speak_stream_with_preference` streams the audio as `speak_stream` does, after a
 `VoiceChosen` item. A speak answered `unavailable`
 before its first chunk (the service switched voices mid-call) reads health again and
