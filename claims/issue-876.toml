@@ -1,7 +1,0 @@
-claim_id = "8d3aa9c74f86495d8da08ed5086951d6"
-agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
-role = "builder"
-base = "15c8ad56b5a2945e76f1f9ddbb60d2cf35b0b18c"
-branch = "claude/issue-876-egress-resolved"
-scope = ["scripts/prove_image.py", "tests/scripts/test_prove_image.py"]
-opened_commit = "655fafe0b8566f182fb97891323c0ea83cfa6186"
