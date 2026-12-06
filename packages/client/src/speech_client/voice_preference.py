@@ -1,11 +1,11 @@
 """The speaking call with an ordered voice preference.
 
-`speak_stream_with_preference` takes the voices an app would speak with, best
-first, and speaks with the first one that health (WIRE-125) offers as ready in
-the requested language, so an app keeps speaking when the service offers fewer
-voices, for example after a switch from the GPU image to the small one. It
-streams the WAV as `speak_stream` does (`speech_client.speak`) and yields, in
-this order:
+`speak_stream_with_preference` takes a `SpeechWithPreference`, the text with the
+voices an app would speak it with, best first, and speaks with the first one that
+health (WIRE-125) offers as ready in the requested language, so an app keeps
+speaking when the service offers fewer voices, for example after a switch from
+the GPU image to the small one. It streams the WAV as `speak_stream` does
+(`speech_client.speak`) and yields, in this order:
 
 - `VoiceChosen`: the voice that speaks and whether the `instructions` were left
   out. They go only to a voice that takes them (WIRE-142); for any other voice
@@ -25,8 +25,8 @@ A voice that answers `unavailable` to its speak before any chunk, for example
 because the runtime switched mid-call, hands over to the next voice of the
 preference: the stream reads health again and speaks with the first later voice
 offered. Once a chunk came, a failure ends the stream as that failure and no
-other voice is tried. The `deadline_seconds` bound the health reads and the
-speaks together and start with the first item asked for.
+other voice is tried. The `deadline_seconds` of the `SpeakingBounds` bound the
+health reads and the speaks together and start with the first item asked for.
 
 A defect of the caller raises at the call and is no outcome: an empty
 preference, an input the request refuses for any voice of the preference
@@ -36,11 +36,17 @@ preference, an input the request refuses for any voice of the preference
 from __future__ import annotations
 
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from time import monotonic
 from typing import TYPE_CHECKING, Final, Literal, overload
 
-from speech_client._speech_stream import Finished, speech_chunks, with_length
+from speech_client._speech_stream import (
+    Finished,
+    SpeakingBounds,
+    request_headers,
+    speech_chunks,
+    with_length,
+)
 from speech_client._transport import checked_origin
 from speech_client.health import UnexpectedStatus, fetch_health
 from speech_client.outcomes import (
@@ -54,11 +60,13 @@ from speech_client.outcomes import (
 )
 from speech_client.wire import (
     VOICES,
+    CallerTokens,
     Health,
     Language,
     RefusalCode,
     ResponseFormat,
     SentenceMarks,
+    Speech,
     StreamFormat,
     VoiceId,
     refusal,
@@ -73,6 +81,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "Busy",
+    "CallerTokens",
     "Cut",
     "Finished",
     "Malformed",
@@ -81,6 +90,8 @@ __all__ = [
     "PastDeadline",
     "PreferenceStreamItem",
     "Refused",
+    "SpeakingBounds",
+    "SpeechWithPreference",
     "Unreachable",
     "VoiceChosen",
     "speak_stream_with_preference",
@@ -89,6 +100,19 @@ __all__ = [
 _HEALTH_BODY_LIMIT: Final = 64 * 1024
 # The stream is one WAV: `with_length` reads the length its header carries.
 _AUDIO_FORMAT: Final = ResponseFormat.WAV
+
+
+@dataclass(frozen=True, slots=True)
+class SpeechWithPreference:
+    """One text and the voices it would be spoken with, best first.
+
+    `language` and `instructions` are as for `Speech`.
+    """
+
+    text: str
+    preference: Sequence[VoiceId]
+    language: Language | None = None
+    instructions: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,10 +125,6 @@ class VoiceChosen:
 
 type PreferenceStreamItem = VoiceChosen | bytes | Finished | StreamFailure
 type MarkedPreferenceStreamItem = PreferenceStreamItem | SentenceMarks
-
-
-def _instructions_for(voice: VoiceId, instructions: str | None) -> str | None:
-    return instructions if VOICES[voice].takes_instructions else None
 
 
 def _unhealthy(health: HealthOutcome) -> StreamFailure:
@@ -129,13 +149,13 @@ def _speaks(languages: Collection[Language], language: Language | None) -> bool:
 
 
 def _next_voice(
-    base_url: str,
+    service: SpeakingBounds,
     remaining: Sequence[VoiceId],
     language: Language | None,
     seconds_left: float,
 ) -> VoiceId | StreamFailure:
     health = fetch_health(
-        base_url, deadline_seconds=seconds_left, cap_bytes=_HEALTH_BODY_LIMIT
+        service.origin, deadline_seconds=seconds_left, cap_bytes=_HEALTH_BODY_LIMIT
     )
     if not isinstance(health, Health):
         return _unhealthy(health)
@@ -165,33 +185,32 @@ def _first_offered(
     )
 
 
-def _checked_speakers(  # noqa: PLR0913 - each wire option is its own argument
-    base_url: str,
-    text: str,
-    preference: Sequence[VoiceId],
-    *,
-    language: Language | None,
-    instructions: str | None,
-    deadline_seconds: float,
-    cap_bytes: int,
-    stream_format: StreamFormat,
+def _spoken_by(voice: VoiceId, speech: SpeechWithPreference) -> Speech:
+    """What `voice` is asked to speak: the instructions only if it takes them."""
+    return Speech(
+        speech.text,
+        voice,
+        speech.language,
+        speech.instructions if VOICES[voice].takes_instructions else None,
+    )
+
+
+def _checked_speakers(
+    service: SpeakingBounds, speech: SpeechWithPreference, stream_format: StreamFormat
 ) -> tuple[VoiceId, ...]:
-    """Check every bound and request, then keep the voices that speak `language`."""
-    if not preference:
+    """Check every bound and request, then keep the voices that speak the language."""
+    if not speech.preference:
         message = "preference must name at least one voice"
         raise ValueError(message)
-    checked_origin(base_url, deadline_seconds, cap_bytes)
+    checked_origin(service.origin, service.deadline_seconds, service.cap_bytes)
     speakers = tuple(
-        voice for voice in preference if _speaks(VOICES[voice].languages, language)
+        voice
+        for voice in speech.preference
+        if _speaks(VOICES[voice].languages, speech.language)
     )
     for voice in speakers:
         speech_request_body(
-            text,
-            voice,
-            _AUDIO_FORMAT,
-            language,
-            _instructions_for(voice, instructions),
-            stream_format=stream_format,
+            _spoken_by(voice, speech), _AUDIO_FORMAT, stream_format=stream_format
         )
     return speakers
 
@@ -218,57 +237,45 @@ class _Speaking:
             yield from self.chunks
 
 
-def _choose(  # noqa: PLR0913 - each wire option is its own argument
-    base_url: str,
-    text: str,
+def _choose(
+    service: SpeakingBounds,
+    speech: SpeechWithPreference,
     speakers: Sequence[VoiceId],
-    *,
-    language: Language | None,
-    instructions: str | None,
-    workload_token: str,
-    person_token: str,
-    deadline_seconds: float,
-    cap_bytes: int,
+    headers: dict[str, str],
     stream_format: StreamFormat,
 ) -> _Speaking | StreamFailure:
     """The first voice that does not answer `unavailable` before any audio."""
     remaining = speakers
     began = monotonic()
     while True:
-        seconds_left = _seconds_left(deadline_seconds, began)
+        seconds_left = _seconds_left(service.deadline_seconds, began)
         if seconds_left <= 0:
             return PastDeadline()
-        voice = _next_voice(base_url, remaining, language, seconds_left)
+        voice = _next_voice(service, remaining, speech.language, seconds_left)
         if not isinstance(voice, VoiceId):
             return voice
-        seconds_left = _seconds_left(deadline_seconds, began)
+        seconds_left = _seconds_left(service.deadline_seconds, began)
         if seconds_left <= 0:
             return PastDeadline()
-        voice_instructions = _instructions_for(voice, instructions)
+        voice_speech = _spoken_by(voice, speech)
         chunks = speech_chunks(
-            base_url,
-            text,
-            voice,
-            language=language,
-            instructions=voice_instructions,
-            response_format=_AUDIO_FORMAT,
-            workload_token=workload_token,
-            person_token=person_token,
-            deadline_seconds=seconds_left,
-            cap_bytes=cap_bytes,
-            stream_format=stream_format,
+            replace(service, deadline_seconds=seconds_left),
+            voice_speech,
+            headers,
+            _AUDIO_FORMAT,
+            stream_format,
         )
         first = next(chunks)
         if isinstance(first, bytes | SentenceMarks):
             return _Speaking(
                 VoiceChosen(
                     voice,
-                    instructions_left_out=instructions is not None
-                    and voice_instructions is None,
+                    instructions_left_out=speech.instructions is not None
+                    and voice_speech.instructions is None,
                 ),
                 first,
                 chunks,
-                lambda: _seconds_left(deadline_seconds, began),
+                lambda: _seconds_left(service.deadline_seconds, began),
             )
         chunks.close()
         if not _is_unavailable(first):
@@ -276,32 +283,15 @@ def _choose(  # noqa: PLR0913 - each wire option is its own argument
         remaining = remaining[remaining.index(voice) + 1 :]
 
 
-def _stream(  # noqa: PLR0913 - each wire option is its own argument
-    base_url: str,
-    text: str,
+def _stream(
+    service: SpeakingBounds,
+    speech: SpeechWithPreference,
     speakers: Sequence[VoiceId],
-    *,
-    language: Language | None,
-    instructions: str | None,
-    workload_token: str,
-    person_token: str,
-    deadline_seconds: float,
-    cap_bytes: int,
+    headers: dict[str, str],
     stream_format: StreamFormat,
 ) -> Generator[MarkedPreferenceStreamItem]:
     """The one stream: the voice, its chunks and the end a WAV carries."""
-    speaking = _choose(
-        base_url,
-        text,
-        speakers,
-        language=language,
-        instructions=instructions,
-        workload_token=workload_token,
-        person_token=person_token,
-        deadline_seconds=deadline_seconds,
-        cap_bytes=cap_bytes,
-        stream_format=stream_format,
-    )
+    speaking = _choose(service, speech, speakers, headers, stream_format)
     if not isinstance(speaking, _Speaking):
         yield speaking
     else:
@@ -310,80 +300,47 @@ def _stream(  # noqa: PLR0913 - each wire option is its own argument
             yield from with_length(speaking.resumed())
 
 
-# Every input comes from the call site; only `language`, `instructions` and
-# `stream_format` default.
 @overload
 def speak_stream_with_preference(
-    base_url: str,
-    text: str,
-    preference: Sequence[VoiceId],
+    service: SpeakingBounds,
+    speech: SpeechWithPreference,
+    tokens: CallerTokens,
     *,
-    language: Language | None = None,
-    instructions: str | None = None,
     stream_format: Literal[StreamFormat.AUDIO] = StreamFormat.AUDIO,
-    workload_token: str,
-    person_token: str,
-    deadline_seconds: float,
-    cap_bytes: int,
 ) -> Generator[PreferenceStreamItem]: ...
 
 
 @overload
 def speak_stream_with_preference(
-    base_url: str,
-    text: str,
-    preference: Sequence[VoiceId],
+    service: SpeakingBounds,
+    speech: SpeechWithPreference,
+    tokens: CallerTokens,
     *,
-    language: Language | None = None,
-    instructions: str | None = None,
     stream_format: Literal[StreamFormat.SSE],
-    workload_token: str,
-    person_token: str,
-    deadline_seconds: float,
-    cap_bytes: int,
 ) -> Generator[MarkedPreferenceStreamItem]: ...
 
 
-def speak_stream_with_preference(  # noqa: PLR0913 - each wire option is its own argument
-    base_url: str,
-    text: str,
-    preference: Sequence[VoiceId],
+def speak_stream_with_preference(
+    service: SpeakingBounds,
+    speech: SpeechWithPreference,
+    tokens: CallerTokens,
     *,
-    language: Language | None = None,
-    instructions: str | None = None,
     stream_format: StreamFormat = StreamFormat.AUDIO,
-    workload_token: str,
-    person_token: str,
-    deadline_seconds: float,
-    cap_bytes: int,
 ) -> Generator[MarkedPreferenceStreamItem]:
-    """Speak `text` with the first voice of `preference` the service offers.
+    """Speak `speech` with the first voice of its preference the service offers.
 
-    `language` narrows the voices to those that speak it and is required when a
-    voice of the preference speaks several; a voice that does not speak it is
-    skipped. `instructions` name the tone, for a voice that takes them.
+    `speech.language` narrows the voices to those that speak it and is required
+    when a voice of the preference speaks several; a voice that does not speak it
+    is skipped. `speech.instructions` name the tone, for a voice that takes them.
     `stream_format` `sse` adds each sentence's `SentenceMarks` to the items.
-    `deadline_seconds` bounds the whole stream, `cap_bytes` the audio. See the
-    module for the items and for what raises, which happens at the call.
+    `service.deadline_seconds` bounds the whole stream, `service.cap_bytes` the
+    audio. See the module for the items and for what raises, which happens at the
+    call.
     """
     return _stream(
-        base_url,
-        text,
-        _checked_speakers(
-            base_url,
-            text,
-            preference,
-            language=language,
-            instructions=instructions,
-            deadline_seconds=deadline_seconds,
-            cap_bytes=cap_bytes,
-            stream_format=stream_format,
-        ),
-        language=language,
-        instructions=instructions,
-        workload_token=workload_token,
-        person_token=person_token,
-        deadline_seconds=deadline_seconds,
-        cap_bytes=cap_bytes,
-        stream_format=stream_format,
+        service,
+        speech,
+        _checked_speakers(service, speech, stream_format),
+        request_headers(tokens, None),
+        stream_format,
     )

@@ -26,6 +26,7 @@ from speech_client.speak import (
     Malformed,
     PastDeadline,
     Refused,
+    SpeakingBounds,
     Spoken,
     Unreachable,
     speak,
@@ -36,9 +37,11 @@ from speech_client.wire import (
     SPEECH_PATH,
     TRACEPARENT_HEADER,
     VOICES,
+    CallerTokens,
     Language,
     RefusalCode,
     ResponseFormat,
+    Speech,
     VoiceId,
     refusal,
     speech_request_body,
@@ -73,34 +76,37 @@ RELEASED_SPEAK_WAV = (
 )
 
 
-def _speak(  # noqa: PLR0913 - one keyword per call-site option
+SPEECH = Speech("Hallo", VOICE)
+TOKENS = CallerTokens(WORKLOAD_TOKEN, PERSON_TOKEN)
+
+
+def _bounds(
     base_url: str,
     *,
-    voice: VoiceId = VOICE,
-    language: Language | None = None,
-    instructions: str | None = None,
-    response_format: ResponseFormat = ResponseFormat.WAV,
     deadline_seconds: float = GENEROUS_DEADLINE_SECONDS,
     cap_bytes: int = CAP_BYTES,
+) -> SpeakingBounds:
+    return SpeakingBounds(base_url, deadline_seconds, cap_bytes)
+
+
+def _speak(
+    service: SpeakingBounds,
+    speech: Speech = SPEECH,
+    *,
+    response_format: ResponseFormat = ResponseFormat.WAV,
     traceparent: str | None = None,
 ) -> SpeakOutcome:
     return speak(
-        base_url,
-        "Hallo",
-        voice,
-        language=language,
-        instructions=instructions,
+        service,
+        speech,
+        TOKENS,
         response_format=response_format,
         traceparent=traceparent,
-        workload_token=WORKLOAD_TOKEN,
-        person_token=PERSON_TOKEN,
-        deadline_seconds=deadline_seconds,
-        cap_bytes=cap_bytes,
     )
 
 
 def test_a_port_nothing_listens_on_is_unreachable(refused_url: str) -> None:
-    assert _speak(refused_url) == Unreachable()
+    assert _speak(_bounds(refused_url)) == Unreachable()
 
 
 @pytest.mark.parametrize(
@@ -114,7 +120,7 @@ def test_a_port_nothing_listens_on_is_unreachable(refused_url: str) -> None:
 )
 def test_a_defect_of_the_caller_raises(options: dict[str, float]) -> None:
     with pytest.raises(ValueError, match=r"."):
-        _speak("http://127.0.0.1:1", **options)
+        _speak(_bounds("http://127.0.0.1:1", **options))
 
 
 @pytest.mark.parametrize(
@@ -125,7 +131,7 @@ def test_a_base_url_that_is_not_plain_http_without_a_path_raises(
     base_url: str,
 ) -> None:
     with pytest.raises(ValueError, match=r"base_url"):
-        _speak(base_url)
+        _speak(_bounds(base_url))
 
 
 # What the raw listener answers.
@@ -182,7 +188,7 @@ def test_a_server_that_drips_cannot_hold_the_call_past_the_deadline(
     """The deadline bounds the whole call, not each read."""
     with raw_listener(_sends_then_drips(raw, drip)) as (base_url, _):
         began = time.monotonic()
-        outcome = _speak(base_url, deadline_seconds=DEADLINE_SECONDS)
+        outcome = _speak(_bounds(base_url, deadline_seconds=DEADLINE_SECONDS))
 
     assert outcome == PastDeadline()
     assert time.monotonic() - began < well_before(HOLD_SECONDS)
@@ -213,7 +219,7 @@ def test_a_deadline_that_has_passed_before_the_connect_is_past_the_deadline(
     raw_listener: RawListener,
 ) -> None:
     with raw_listener(_closes) as (base_url, _):
-        outcome = _speak(base_url, deadline_seconds=1e-9)
+        outcome = _speak(_bounds(base_url, deadline_seconds=1e-9))
 
     assert outcome == PastDeadline()
 
@@ -243,7 +249,7 @@ def test_an_answer_that_ends_before_it_is_whole_is_cut(
 ) -> None:
     """WIRE-90: a missing end is a failed request."""
     with raw_listener(answer) as (base_url, _):
-        outcome = _speak(base_url)
+        outcome = _speak(_bounds(base_url))
 
     assert outcome == Cut()
 
@@ -329,7 +335,7 @@ def test_an_answer_that_breaks_the_wire_is_malformed(
 ) -> None:
     """WIRE-88: only a chunked audio/wav 200 and the wire's refusals are answers."""
     with raw_listener(raw) as (base_url, _):
-        outcome = _speak(base_url)
+        outcome = _speak(_bounds(base_url))
 
     assert outcome == Malformed()
 
@@ -355,7 +361,7 @@ def test_a_refusal_of_the_wire_tells_its_status_code_and_field(
     raw_listener: RawListener,
 ) -> None:
     with raw_listener(_refusal_response(status, code, param=param)) as (base_url, _):
-        outcome = _speak(base_url)
+        outcome = _speak(_bounds(base_url))
 
     assert isinstance(outcome, Refused)
     assert (outcome.status, outcome.code, outcome.param) == (
@@ -368,7 +374,7 @@ def test_a_refusal_of_the_wire_tells_its_status_code_and_field(
 def test_a_chunked_wav_with_a_trailer_is_spoken(raw_listener: RawListener) -> None:
     raw = _WAV_HEAD + chunk(_WAV_BODY) + b"0\r\nX-Trailer: 1\r\n\r\n"
     with raw_listener(raw) as (base_url, _):
-        outcome = _speak(base_url)
+        outcome = _speak(_bounds(base_url))
 
     assert outcome == Spoken(_WAV_BODY)
 
@@ -378,7 +384,7 @@ def test_the_speak_answer_of_the_last_released_image_is_spoken(
 ) -> None:
     audio = RELEASED_SPEAK_WAV.read_bytes()
     with raw_listener(_WAV_HEAD + chunk(audio) + chunk(b"")) as (base_url, _):
-        outcome = _speak(base_url)
+        outcome = _speak(_bounds(base_url))
 
     assert outcome == Spoken(audio)
 
@@ -423,7 +429,7 @@ def test_a_200_that_is_not_the_ordered_format_is_malformed(
 ) -> None:
     """WIRE-88, WIRE-133: the media type and the container signature must match."""
     with raw_listener(raw) as (base_url, _):
-        outcome = _speak(base_url, response_format=ordered)
+        outcome = _speak(_bounds(base_url), response_format=ordered)
 
     assert outcome == Malformed()
 
@@ -436,7 +442,7 @@ def test_a_chunked_ogg_with_the_ogg_signature_is_spoken_when_opus_is_ordered(
         base_url,
         _,
     ):
-        outcome = _speak(base_url, response_format=ResponseFormat.OPUS)
+        outcome = _speak(_bounds(base_url), response_format=ResponseFormat.OPUS)
 
     assert outcome == Spoken(_OGG_BODY)
 
@@ -449,12 +455,10 @@ def test_the_request_orders_the_format_it_was_given(
         base_url,
         requests,
     ):
-        _speak(base_url, response_format=ordered)
+        _speak(_bounds(base_url), response_format=ordered)
 
     (request,) = requests
-    assert request.partition(b"\r\n\r\n")[2] == speech_request_body(
-        "Hallo", VOICE, ordered
-    )
+    assert request.partition(b"\r\n\r\n")[2] == speech_request_body(SPEECH, ordered)
 
 
 _VOICE_AND_ITS_LANGUAGE = [(v, lang) for v in VoiceId for lang in VOICES[v].languages]
@@ -469,11 +473,11 @@ def test_the_request_names_the_language_it_was_given(
         base_url,
         requests,
     ):
-        _speak(base_url, voice=voice, language=language)
+        _speak(_bounds(base_url), Speech("Hallo", voice, language))
 
     (request,) = requests
     assert request.partition(b"\r\n\r\n")[2] == speech_request_body(
-        "Hallo", voice, ResponseFormat.WAV, language
+        Speech("Hallo", voice, language), ResponseFormat.WAV
     )
 
 
@@ -486,11 +490,11 @@ def test_the_request_names_the_instructions_it_was_given(
         base_url,
         requests,
     ):
-        _speak(base_url, voice=voice, language=language, instructions="Speak angrily")
+        _speak(_bounds(base_url), Speech("Hallo", voice, language, "Speak angrily"))
 
     (request,) = requests
     assert request.partition(b"\r\n\r\n")[2] == speech_request_body(
-        "Hallo", voice, ResponseFormat.WAV, language, "Speak angrily"
+        Speech("Hallo", voice, language, "Speak angrily"), ResponseFormat.WAV
     )
 
 
@@ -505,9 +509,30 @@ def test_a_voice_of_several_languages_without_a_language_fails_before_the_networ
         ),
         pytest.raises(ValidationError) as refused,
     ):
-        _speak(base_url, voice=voice)
+        _speak(_bounds(base_url), Speech("Hallo", voice))
 
     assert [error["loc"] for error in refused.value.errors()] == [("language",)]
+    assert requests == []
+
+
+_VOICES_WITHOUT_INSTRUCTIONS = [v for v in VoiceId if not VOICES[v].takes_instructions]
+
+
+@pytest.mark.parametrize("voice", _VOICES_WITHOUT_INSTRUCTIONS)
+def test_instructions_for_a_voice_that_takes_none_fail_before_the_network(
+    voice: VoiceId, raw_listener: RawListener
+) -> None:
+    speech = Speech("Hallo", voice, VOICES[voice].languages[0], "Speak angrily")
+    with (
+        raw_listener(_WAV_HEAD + chunk(_WAV_BODY) + chunk(b"")) as (
+            base_url,
+            requests,
+        ),
+        pytest.raises(ValidationError) as refused,
+    ):
+        _speak(_bounds(base_url), speech)
+
+    assert [error["loc"] for error in refused.value.errors()] == [("instructions",)]
     assert requests == []
 
 
@@ -516,14 +541,14 @@ def test_the_request_is_the_wires_body_and_headers(raw_listener: RawListener) ->
         base_url,
         requests,
     ):
-        outcome = _speak(base_url)
+        outcome = _speak(_bounds(base_url))
 
     assert outcome == Spoken(_WAV_BODY)
     (request,) = requests
     head, _, body = request.partition(b"\r\n\r\n")
     lines = head.decode().split("\r\n")
     assert lines[0] == f"POST {SPEECH_PATH} HTTP/1.1"
-    assert body == speech_request_body("Hallo", VOICE, ResponseFormat.WAV)
+    assert body == speech_request_body(SPEECH, ResponseFormat.WAV)
     sent = {line.partition(": ")[0]: line.partition(": ")[2] for line in lines[1:]}
     expected = speech_request_headers(
         workload_token=WORKLOAD_TOKEN, person_token=PERSON_TOKEN
@@ -533,16 +558,7 @@ def test_the_request_is_the_wires_body_and_headers(raw_listener: RawListener) ->
 
 def _stream_spoken(base_url: str, traceparent: str | None) -> object:
     return list(
-        speak_stream(
-            base_url,
-            "Hallo",
-            VOICE,
-            workload_token=WORKLOAD_TOKEN,
-            person_token=PERSON_TOKEN,
-            deadline_seconds=GENEROUS_DEADLINE_SECONDS,
-            cap_bytes=CAP_BYTES,
-            traceparent=traceparent,
-        )
+        speak_stream(_bounds(base_url), SPEECH, TOKENS, traceparent=traceparent)
     )
 
 
@@ -554,7 +570,10 @@ def _sent_header_values(request: bytes, header: str) -> list[str]:
 
 @pytest.mark.parametrize(
     "call",
-    [lambda url, traceparent: _speak(url, traceparent=traceparent), _stream_spoken],
+    [
+        lambda url, traceparent: _speak(_bounds(url), traceparent=traceparent),
+        _stream_spoken,
+    ],
     ids=["speak", "speak-stream"],
 )
 @pytest.mark.parametrize(
@@ -597,7 +616,7 @@ def test_a_429_with_a_whole_second_wait_is_busy(raw_listener: RawListener) -> No
     )
 
     with raw_listener(raw) as (base_url, _):
-        outcome = _speak(base_url)
+        outcome = _speak(_bounds(base_url))
 
     assert isinstance(outcome, Busy)
     assert outcome.wait.retry_after_seconds == 7  # noqa: PLR2004 - the header's value
@@ -605,17 +624,7 @@ def test_a_429_with_a_whole_second_wait_is_busy(raw_listener: RawListener) -> No
 
 def _streamed(raw: bytes, raw_listener: RawListener) -> list[SpeakStreamItem]:
     with raw_listener(raw) as (base_url, _):
-        return list(
-            speak_stream(
-                base_url,
-                "Hallo",
-                VOICE,
-                workload_token=WORKLOAD_TOKEN,
-                person_token=PERSON_TOKEN,
-                deadline_seconds=GENEROUS_DEADLINE_SECONDS,
-                cap_bytes=CAP_BYTES,
-            )
-        )
+        return list(speak_stream(_bounds(base_url), SPEECH, TOKENS))
 
 
 @pytest.mark.parametrize("piece_bytes", [1, 7, 1000])
@@ -643,7 +652,7 @@ def test_a_wav_without_audio_data_is_malformed_in_the_stream_and_the_blocking_ca
 
     streamed = _streamed(raw, raw_listener)
     with raw_listener(raw) as (base_url, _):
-        spoken = _speak(base_url)
+        spoken = _speak(_bounds(base_url))
 
     assert streamed[-1] == Malformed()
     assert spoken == Malformed()

@@ -13,16 +13,22 @@ from packages.client.tests.support.http_support import chunk, head
 from packages.client.tests.support.scripted_service_support import SAMPLE_RATE, wav_of
 from speech_client import speak as speak_module
 from speech_client.speak import (
+    CallerTokens,
     Cut,
     Finished,
     Malformed,
     OverCap,
     SentenceMarks,
     Sound,
+    SpeakingBounds,
+    Speech,
     Word,
     speak_stream,
 )
 from speech_client.wire import AudioEventType, StreamFormat, VoiceId, audio_event
+
+SPEECH = Speech("Hallo", VoiceId.THORSTEN)
+TOKENS = CallerTokens("workload-token", "person-token")
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -84,14 +90,14 @@ class Scenario:
         """Every item of the sse stream read from `base_url`."""
         return list(
             speak_stream(
-                base_url,
-                "Hallo",
-                VoiceId.THORSTEN,
+                SpeakingBounds(
+                    base_url,
+                    self.deadline_seconds,
+                    self.cap_bytes if cap_bytes is None else cap_bytes,
+                ),
+                SPEECH,
+                TOKENS,
                 stream_format=StreamFormat.SSE,
-                workload_token="workload-token",  # noqa: S106 - a stand-in the raw listener never checks
-                person_token="person-token",  # noqa: S106 - a stand-in the raw listener never checks
-                deadline_seconds=self.deadline_seconds,
-                cap_bytes=self.cap_bytes if cap_bytes is None else cap_bytes,
             )
         )
 
@@ -192,13 +198,9 @@ def test_the_request_asks_for_sse_and_the_default_request_does_not_name_it(
     with raw_listener(answer) as (base_url, default_requests):
         list(
             speak_stream(
-                base_url,
-                "Hallo",
-                VoiceId.THORSTEN,
-                workload_token="workload-token",  # noqa: S106 - a stand-in the raw listener never checks
-                person_token="person-token",  # noqa: S106 - a stand-in the raw listener never checks
-                deadline_seconds=scenario.deadline_seconds,
-                cap_bytes=scenario.cap_bytes,
+                SpeakingBounds(base_url, scenario.deadline_seconds, scenario.cap_bytes),
+                SPEECH,
+                TOKENS,
             )
         )
 

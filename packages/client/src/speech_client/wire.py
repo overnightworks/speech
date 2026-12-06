@@ -437,29 +437,38 @@ class Health(BaseModel):
     card_memory_mb: StrictInt
 
 
-def speech_request_body(  # noqa: PLR0913 - one parameter for each field of the body
-    text: str,
-    voice: VoiceId,
+@dataclass(frozen=True, slots=True)
+class Speech:
+    """One text and the voice that speaks it.
+
+    `language` is named for a voice of several languages and may be named for any.
+    `instructions` name the tone, for a voice that takes them.
+    """
+
+    text: str
+    voice: VoiceId
+    language: Language | None = None
+    instructions: str | None = None
+
+
+def speech_request_body(
+    speech: Speech,
     response_format: ResponseFormat,
-    language: Language | None = None,
-    instructions: str | None = None,
     *,
     stream_format: StreamFormat = StreamFormat.AUDIO,
 ) -> bytes:
-    """The JSON a caller posts to speak `text` with `voice` in `response_format`.
+    """The JSON a caller posts to speak `speech` in `response_format`.
 
-    `language` is named for a voice of several languages and may be named for any.
-    `instructions` name the tone, for a voice that takes them. `stream_format`
-    asks for the audio itself or for the event stream.
+    `stream_format` asks for the audio itself or for the event stream.
     """
     request = SpeechRequest(
-        model=VOICES[voice].model,
-        input=text,
-        voice=voice,
+        model=VOICES[speech.voice].model,
+        input=speech.text,
+        voice=speech.voice,
         response_format=response_format,
         stream_format=stream_format,
-        language=language,
-        instructions=instructions,
+        language=speech.language,
+        instructions=speech.instructions,
     )
     return request.model_dump_json().encode()
 

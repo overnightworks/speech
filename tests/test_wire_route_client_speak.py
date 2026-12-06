@@ -23,11 +23,14 @@ from speech_client.speak import (
     OverCap,
     PastDeadline,
     Refused,
+    SpeakingBounds,
+    Speech,
     Spoken,
     speak,
     speak_stream,
 )
 from speech_client.voice_preference import (
+    SpeechWithPreference,
     VoiceChosen,
     speak_stream_with_preference,
 )
@@ -35,6 +38,7 @@ from speech_client.wire import (
     REFUSAL_STATUS,
     SPEECH_PATH,
     VOICES,
+    CallerTokens,
     Language,
     RefusalCode,
     ResponseFormat,
@@ -60,7 +64,6 @@ from wav_audio import WAV_HEADER_BYTES
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Iterator
 
-    from proof_minting import TokenPair
     from speech_client.speak import MarkedStreamItem, SpeakOutcome, SpeakStreamItem
     from speech_client.voice_preference import PreferenceStreamItem
 
@@ -68,51 +71,40 @@ DEADLINE_SECONDS = 0.5
 CAP_BYTES = 1024 * 1024
 
 
-def _speak(  # noqa: PLR0913 - one keyword per call-site option
-    base_url: str,
-    *,
-    voice: VoiceId = VoiceId.THORSTEN,
-    language: Language | None = None,
-    response_format: ResponseFormat = ResponseFormat.WAV,
-    deadline_seconds: float = GATE_TIMEOUT_SECONDS,
-    cap_bytes: int = CAP_BYTES,
-    pair: TokenPair | None = None,
-) -> SpeakOutcome:
-    pair = pair or valid_pair()
-    return speak(
-        base_url,
-        "Hallo",
-        voice,
-        language=language,
-        response_format=response_format,
-        workload_token=pair.workload,
-        person_token=pair.person,
-        deadline_seconds=deadline_seconds,
-        cap_bytes=cap_bytes,
-    )
+SPEECH = Speech("Hallo", VoiceId.THORSTEN)
+RYAN_SPEECH = Speech("Hallo", VoiceId.RYAN, VOICES[VoiceId.RYAN].languages[0])
 
 
-def _speak_stream(  # noqa: PLR0913 - one keyword per call-site option
+def _bounds(
     base_url: str,
     *,
-    voice: VoiceId = VoiceId.THORSTEN,
-    language: Language | None = None,
-    stream_format: StreamFormat = StreamFormat.AUDIO,
     deadline_seconds: float = GATE_TIMEOUT_SECONDS,
     cap_bytes: int = CAP_BYTES,
-) -> Iterator[MarkedStreamItem]:
+) -> SpeakingBounds:
+    return SpeakingBounds(base_url, deadline_seconds, cap_bytes)
+
+
+def _tokens() -> CallerTokens:
     pair = valid_pair()
-    return speak_stream(
-        base_url,
-        "Hallo",
-        voice,
-        language=language,
-        stream_format=stream_format,
-        workload_token=pair.workload,
-        person_token=pair.person,
-        deadline_seconds=deadline_seconds,
-        cap_bytes=cap_bytes,
-    )
+    return CallerTokens(pair.workload, pair.person)
+
+
+def _speak(
+    service: SpeakingBounds,
+    speech: Speech = SPEECH,
+    *,
+    response_format: ResponseFormat = ResponseFormat.WAV,
+) -> SpeakOutcome:
+    return speak(service, speech, _tokens(), response_format=response_format)
+
+
+def _speak_stream(
+    service: SpeakingBounds,
+    speech: Speech = SPEECH,
+    *,
+    stream_format: StreamFormat = StreamFormat.AUDIO,
+) -> Iterator[MarkedStreamItem]:
+    return speak_stream(service, speech, _tokens(), stream_format=stream_format)
 
 
 def _runtime(voice: FakeSpeaking | GatedSpeaking) -> Runtime:
@@ -137,11 +129,18 @@ async def _serving(
 
 
 def _over_the_service(
-    voice: FakeSpeaking | GatedSpeaking, **options: float | ResponseFormat
+    voice: FakeSpeaking | GatedSpeaking,
+    *,
+    response_format: ResponseFormat = ResponseFormat.WAV,
+    cap_bytes: int = CAP_BYTES,
 ) -> SpeakOutcome:
     async def scenario() -> SpeakOutcome:
         async with _serving(voice) as server:
-            return await asyncio.to_thread(_speak, server.base_url, **options)
+            return await asyncio.to_thread(
+                _speak,
+                _bounds(server.base_url, cap_bytes=cap_bytes),
+                response_format=response_format,
+            )
 
     return asyncio.run(scenario())
 
@@ -151,15 +150,13 @@ def test_the_call_returns_the_wav_the_service_sent() -> None:
 
     async def scenario() -> tuple[SpeakOutcome, httpx2.Response]:
         async with _serving(FakeSpeaking()) as server:
-            outcome = await asyncio.to_thread(_speak, server.base_url)
+            outcome = await asyncio.to_thread(_speak, _bounds(server.base_url))
             async with httpx2.AsyncClient(
                 base_url=server.base_url, headers=valid_headers()
             ) as client:
                 return outcome, await client.post(
                     SPEECH_PATH,
-                    content=speech_request_body(
-                        "Hallo", VoiceId.THORSTEN, ResponseFormat.WAV
-                    ),
+                    content=speech_request_body(SPEECH, ResponseFormat.WAV),
                 )
 
     outcome, sent = asyncio.run(scenario())
@@ -175,7 +172,7 @@ def test_the_service_writes_its_speak_line_in_the_trace_of_the_calling_task(
     async def scenario() -> str | None:
         async with _serving(FakeSpeaking()) as server:
             with unit_trace(None):
-                await asyncio.to_thread(_speak, server.base_url)
+                await asyncio.to_thread(_speak, _bounds(server.base_url))
                 return current_traceparent()
 
     with configured("speech"):
@@ -202,9 +199,7 @@ def test_a_speak_with_a_malformed_traceparent_starts_a_fresh_trace_and_logs_no_e
         ):
             return await client.post(
                 SPEECH_PATH,
-                content=speech_request_body(
-                    "Hallo", VoiceId.THORSTEN, ResponseFormat.WAV
-                ),
+                content=speech_request_body(SPEECH, ResponseFormat.WAV),
             )
 
     with configured("speech"):
@@ -246,10 +241,7 @@ def test_a_voice_that_is_not_offered_is_refused_with_its_status_code_and_param()
     async def scenario() -> SpeakOutcome:
         async with _serving(FakeSpeaking()) as server:
             return await asyncio.to_thread(
-                _speak,
-                server.base_url,
-                voice=VoiceId.RYAN,
-                language=VOICES[VoiceId.RYAN].languages[0],
+                _speak, _bounds(server.base_url), RYAN_SPEECH
             )
 
     outcome = asyncio.run(scenario())
@@ -274,7 +266,7 @@ def test_a_voice_that_stalls_leaves_the_call_past_the_deadline() -> None:
         async with _serving(voice) as server:
             began = time.monotonic()
             outcome = await asyncio.to_thread(
-                _speak, server.base_url, deadline_seconds=DEADLINE_SECONDS
+                _speak, _bounds(server.base_url, deadline_seconds=DEADLINE_SECONDS)
             )
             return outcome, time.monotonic() - began
 
@@ -291,12 +283,14 @@ def test_a_request_beyond_the_waiting_places_is_told_busy_with_the_wait() -> Non
     async def scenario() -> tuple[SpeakOutcome, list[SpeakOutcome]]:
         voice = GatedSpeaking()
         async with _serving(voice) as server:
-            held = asyncio.create_task(asyncio.to_thread(_speak, server.base_url))
+            held = asyncio.create_task(
+                asyncio.to_thread(_speak, _bounds(server.base_url))
+            )
             assert await asyncio.to_thread(
                 voice.entered_first_step.wait, GATE_TIMEOUT_SECONDS
             )
             more = [
-                asyncio.create_task(asyncio.to_thread(_speak, server.base_url))
+                asyncio.create_task(asyncio.to_thread(_speak, _bounds(server.base_url)))
                 for _ in range(places + 1)
             ]
             done, waiting = await asyncio.wait(
@@ -328,20 +322,18 @@ def test_a_preference_names_the_first_voice_the_service_offers_before_the_audio(
         memory_probe=lambda: 0,
         dependencies=RuntimeDependencies(catalogue=CATALOGUE),
     )
-    pair = valid_pair()
 
     def stream(base_url: str) -> list[PreferenceStreamItem]:
         return list(
             speak_stream_with_preference(
-                base_url,
-                "Hallo",
-                [VoiceId.RYAN, VoiceId.THORSTEN],
-                language=Language.DE,
-                instructions="Sprich ruhig",
-                workload_token=pair.workload,
-                person_token=pair.person,
-                deadline_seconds=GATE_TIMEOUT_SECONDS,
-                cap_bytes=CAP_BYTES,
+                _bounds(base_url),
+                SpeechWithPreference(
+                    "Hallo",
+                    [VoiceId.RYAN, VoiceId.THORSTEN],
+                    Language.DE,
+                    "Sprich ruhig",
+                ),
+                _tokens(),
             )
         )
 
@@ -364,7 +356,7 @@ def _streamed(
         async with _serving(voice) as server:
             return await asyncio.to_thread(
                 lambda: list(
-                    _speak_stream(server.base_url, stream_format=stream_format)
+                    _speak_stream(_bounds(server.base_url), stream_format=stream_format)
                 )
             )
 
@@ -392,7 +384,7 @@ def test_the_stream_hands_over_the_first_audio_while_the_voice_still_renders() -
     async def scenario() -> tuple[bool, list[SpeakStreamItem]]:
         async with _serving(voice) as server:
             voice.release_first_step.set()
-            stream = _speak_stream(server.base_url)
+            stream = _speak_stream(_bounds(server.base_url))
             first = await asyncio.to_thread(next, stream)
             still_rendering = not voice.release_last_chunk.is_set()
             voice.release_all()
@@ -410,18 +402,14 @@ def test_a_streamed_preference_hands_over_the_first_audio_while_the_voice_render
 ):
     """WIRE-90: a preference stream plays as it arrives, not after the whole speak."""
     voice = GatedSpeaking(hold_last_chunk=True)
-    pair = valid_pair()
 
     def stream(base_url: str) -> Iterator[PreferenceStreamItem]:
         return speak_stream_with_preference(
-            base_url,
-            "Hallo",
-            [VoiceId.RYAN, VoiceId.THORSTEN],
-            language=Language.DE,
-            workload_token=pair.workload,
-            person_token=pair.person,
-            deadline_seconds=GATE_TIMEOUT_SECONDS,
-            cap_bytes=CAP_BYTES,
+            _bounds(base_url),
+            SpeechWithPreference(
+                "Hallo", [VoiceId.RYAN, VoiceId.THORSTEN], Language.DE
+            ),
+            _tokens(),
         )
 
     async def scenario() -> tuple[
@@ -462,13 +450,7 @@ def test_a_voice_that_is_not_offered_is_refused_before_any_audio() -> None:
     async def scenario() -> list[SpeakStreamItem]:
         async with _serving(FakeSpeaking()) as server:
             return await asyncio.to_thread(
-                lambda: list(
-                    _speak_stream(
-                        server.base_url,
-                        voice=VoiceId.RYAN,
-                        language=VOICES[VoiceId.RYAN].languages[0],
-                    )
-                )
+                lambda: list(_speak_stream(_bounds(server.base_url), RYAN_SPEECH))
             )
 
     items = asyncio.run(scenario())
@@ -483,7 +465,9 @@ def test_a_stream_past_the_cap_ends_over_the_cap() -> None:
     async def scenario() -> list[SpeakStreamItem]:
         async with _serving(FakeSpeaking()) as server:
             return await asyncio.to_thread(
-                lambda: list(_speak_stream(server.base_url, cap_bytes=WAV_HEADER_BYTES))
+                lambda: list(
+                    _speak_stream(_bounds(server.base_url, cap_bytes=WAV_HEADER_BYTES))
+                )
             )
 
     assert asyncio.run(scenario())[-1] == OverCap()

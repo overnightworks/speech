@@ -37,6 +37,7 @@ from speech_client.wire import (
     TRANSCRIPTIONS_PATH,
     Language,
     ResponseFormat,
+    Speech,
     TranscriptionRequest,
     speech_request_body,
     speech_request_headers,
@@ -307,7 +308,7 @@ class Session:
             self.service_url + SPEECH_PATH,
             headers,
             speech_request_body(
-                SENTENCES[language], voice, ResponseFormat.WAV, language
+                Speech(SENTENCES[language], voice, language), ResponseFormat.WAV
             ),
         )
 

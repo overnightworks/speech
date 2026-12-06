@@ -21,19 +21,22 @@ service.
 distribution) owns the paths, the request types, the transcription answer and the
 refusal list, and `speech_client.realtime_wire` the Realtime session and events;
 build the body and read the refusals through them.
-`speech_client.speak` makes the speaking call itself, within a total deadline and a
-byte cap, and answers with a typed outcome; its module documents them. `speak` and
-`speech_request_body` take `language`; one the voice lacks, or none for a voice of
-several languages, raises the request's validation error before the network.
+`speech_client.speak` makes the speaking call itself, which takes the service with its
+total deadline and byte cap as `SpeakingBounds`, what is spoken as a `Speech` and the
+caller's two tokens as `CallerTokens`, and answers with a typed outcome; its module
+documents them. `speak` and `speech_request_body` take `language` in the `Speech`; one
+the voice lacks, or none for a voice of several languages, raises the request's
+validation error before the network.
 `speak_stream` and `speak_stream_with_preference` take `stream_format` `sse`
 (WIRE-158) and then also yield each sentence's `SentenceMarks` after its audio;
 a stream that ends without `done` ends `Cut`. Their items are unchanged without it.
-`speech_client.voice_preference` speaks with an ordered preference of voices instead of
-one: it reads health, speaks with the first voice that `speaking.voices` offers as
-`ready` in the requested language, sends `instructions` only to a voice that
-`takes_instructions` (WIRE-142) and says in its outcome which voice spoke and whether
-the instructions were left out. Its `speak_stream_with_preference` streams the audio
-as `speak_stream` does, after a `VoiceChosen` item. A speak answered `unavailable`
+`speech_client.voice_preference` speaks a `SpeechWithPreference`, a text with an
+ordered preference of voices instead of one voice: it reads health, speaks with the
+first voice that `speaking.voices` offers as `ready` in the requested language, sends
+`instructions` only to a voice that `takes_instructions` (WIRE-142) and says in its
+outcome which voice spoke and whether the instructions were left out. Its
+`speak_stream_with_preference` streams the audio as `speak_stream` does, after a
+`VoiceChosen` item. A speak answered `unavailable`
 before its first chunk (the service switched voices mid-call) reads health again and
 speaks with the next voice; after a chunk a failure ends the stream and no other voice
 is tried. With none offered the outcome is `unavailable` for `voice`. It adds nothing

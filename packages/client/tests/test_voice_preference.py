@@ -15,7 +15,13 @@ from packages.client.tests.support.scripted_service_support import (
 from speech_client import voice_preference
 from speech_client.outcomes import Cut, Malformed, OverCap, PastDeadline, Unreachable
 from speech_client.speak import Finished, Refused
-from speech_client.voice_preference import VoiceChosen, speak_stream_with_preference
+from speech_client.voice_preference import (
+    CallerTokens,
+    SpeakingBounds,
+    SpeechWithPreference,
+    VoiceChosen,
+    speak_stream_with_preference,
+)
 from speech_client.wire import HEALTH_PATH, Language, RefusalCode, VoiceId, refusal
 
 if TYPE_CHECKING:
@@ -31,26 +37,30 @@ PAST = DEADLINE_SECONDS + 1
 UNAVAILABLE = refusal(RefusalCode.UNAVAILABLE, "voice")
 
 
-def _stream(  # noqa: PLR0913 - the arguments a test varies and all keyword-only after the first two
+TOKENS = CallerTokens("workload-token", "person-token")
+
+
+def _speech(
+    preference: Sequence[VoiceId],
+    language: Language | None = Language.DE,
+    instructions: str | None = None,
+) -> SpeechWithPreference:
+    return SpeechWithPreference("Hallo", preference, language, instructions)
+
+
+def _stream(
     base_url: str,
     preference: Sequence[VoiceId],
     *,
     language: Language | None = Language.DE,
     instructions: str | None = None,
-    deadline_seconds: float = DEADLINE_SECONDS,
     cap_bytes: int = CAP_BYTES,
 ) -> list[PreferenceStreamItem]:
     return list(
         speak_stream_with_preference(
-            base_url,
-            "Hallo",
-            preference,
-            language=language,
-            instructions=instructions,
-            workload_token="workload-token",  # noqa: S106 - a stand-in the script never checks
-            person_token="person-token",  # noqa: S106 - a stand-in the script never checks
-            deadline_seconds=deadline_seconds,
-            cap_bytes=cap_bytes,
+            SpeakingBounds(base_url, DEADLINE_SECONDS, cap_bytes),
+            _speech(preference, language, instructions),
+            TOKENS,
         )
     )
 
@@ -257,14 +267,9 @@ def test_a_deadline_passed_after_the_voice_is_chosen_ends_before_the_audio(
 ) -> None:
     with scripted_service({VoiceId.RYAN: True}) as (base_url, _):
         stream = speak_stream_with_preference(
-            base_url,
-            "Hallo",
-            [VoiceId.RYAN],
-            language=Language.DE,
-            workload_token="workload-token",  # noqa: S106 - a stand-in the script never checks
-            person_token="person-token",  # noqa: S106 - a stand-in the script never checks
-            deadline_seconds=DEADLINE_SECONDS,
-            cap_bytes=CAP_BYTES,
+            SpeakingBounds(base_url, DEADLINE_SECONDS, CAP_BYTES),
+            _speech([VoiceId.RYAN]),
+            TOKENS,
         )
         chosen = next(stream)
         clock.pass_the_deadline()
@@ -290,11 +295,10 @@ def test_a_bound_at_or_below_zero_raises_even_when_no_voice_is_offered(
         scripted_service({}) as (base_url, _),
         pytest.raises(ValueError, match=r"above 0"),
     ):
-        _stream(
-            base_url,
-            [VoiceId.THORSTEN],
-            deadline_seconds=deadline_seconds,
-            cap_bytes=cap_bytes,
+        speak_stream_with_preference(
+            SpeakingBounds(base_url, deadline_seconds, cap_bytes),
+            _speech([VoiceId.THORSTEN]),
+            TOKENS,
         )
 
 
@@ -308,13 +312,9 @@ def test_an_audio_over_the_cap_ends_the_stream_as_over_cap() -> None:
 def test_an_empty_preference_raises_at_the_call_not_at_its_first_item() -> None:
     with pytest.raises(ValueError, match=r"preference"):
         speak_stream_with_preference(
-            "http://127.0.0.1:1",
-            "Hallo",
-            [],
-            workload_token="workload-token",  # noqa: S106 - a stand-in the script never checks
-            person_token="person-token",  # noqa: S106 - a stand-in the script never checks
-            deadline_seconds=DEADLINE_SECONDS,
-            cap_bytes=CAP_BYTES,
+            SpeakingBounds("http://127.0.0.1:1", DEADLINE_SECONDS, CAP_BYTES),
+            _speech([]),
+            TOKENS,
         )
 
 

@@ -22,6 +22,7 @@ from speech_client.wire import (
     Sound,
     SpeakingHealth,
     SpeakingModel,
+    Speech,
     SpeechRequest,
     StreamFormat,
     TranscriptionRequest,
@@ -211,7 +212,7 @@ def test_the_catalogue_covers_every_voice() -> None:
 @pytest.mark.parametrize("voice", list(VoiceId))
 def test_a_request_pairs_each_voice_with_its_model(voice: VoiceId) -> None:
     body = speech_request_body(
-        "Hallo", voice, ResponseFormat.WAV, VOICES[voice].languages[0]
+        Speech("Hallo", voice, VOICES[voice].languages[0]), ResponseFormat.WAV
     )
 
     request = SpeechRequest.model_validate_json(body)
@@ -278,7 +279,7 @@ _VOICE_AND_ITS_LANGUAGE = [(v, lang) for v in VoiceId for lang in VOICES[v].lang
 def test_a_request_speaks_the_language_it_names_and_the_body_carries_it(
     voice: VoiceId, language: Language
 ) -> None:
-    body = speech_request_body("Hallo", voice, ResponseFormat.WAV, language)
+    body = speech_request_body(Speech("Hallo", voice, language), ResponseFormat.WAV)
 
     assert SpeechRequest.model_validate_json(body).spoken_language is language
     assert json.loads(body)["language"] == language
@@ -288,7 +289,7 @@ def test_a_request_speaks_the_language_it_names_and_the_body_carries_it(
 def test_a_voice_of_one_language_speaks_it_without_a_language_in_the_body(
     voice: VoiceId,
 ) -> None:
-    body = speech_request_body("Hallo", voice, ResponseFormat.WAV)
+    body = speech_request_body(Speech("Hallo", voice), ResponseFormat.WAV)
 
     assert "language" not in json.loads(body)
     request = SpeechRequest.model_validate_json(body)
@@ -299,11 +300,8 @@ def test_a_voice_of_one_language_speaks_it_without_a_language_in_the_body(
 def test_a_request_carries_the_instructions_a_voice_takes(voice: VoiceId) -> None:
     """WIRE-141: the body carries `instructions` and parses back to them."""
     body = speech_request_body(
-        "Hallo",
-        voice,
+        Speech("Hallo", voice, VOICES[voice].languages[0], "Speak angrily"),
         ResponseFormat.WAV,
-        VOICES[voice].languages[0],
-        "Speak angrily",
     )
 
     assert json.loads(body)["instructions"] == "Speak angrily"
@@ -313,7 +311,7 @@ def test_a_request_carries_the_instructions_a_voice_takes(voice: VoiceId) -> Non
 @pytest.mark.parametrize("voice", list(VoiceId))
 def test_a_request_without_instructions_has_none_and_no_key(voice: VoiceId) -> None:
     body = speech_request_body(
-        "Hallo", voice, ResponseFormat.WAV, VOICES[voice].languages[0]
+        Speech("Hallo", voice, VOICES[voice].languages[0]), ResponseFormat.WAV
     )
 
     assert "instructions" not in json.loads(body)

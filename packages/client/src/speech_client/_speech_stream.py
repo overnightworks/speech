@@ -28,11 +28,11 @@ from speech_client.realtime_wire import PcmFormat
 from speech_client.wire import (
     EVENT_END,
     SPEECH_PATH,
-    Language,
+    CallerTokens,
     ResponseFormat,
     SentenceMarks,
+    Speech,
     StreamFormat,
-    VoiceId,
     answer_media_type,
     read_audio_event,
     speech_request_body,
@@ -52,6 +52,15 @@ _SAMPLE_RATE_AT: Final = slice(24, 28)
 _EVENT_END_BYTES: Final = EVENT_END.encode()
 # What an event may carry beyond its audio: the envelope and one sentence's marks.
 _EVENT_EXTRA_BYTES: Final = 64 * 1024
+
+
+@dataclass(frozen=True, slots=True)
+class SpeakingBounds:
+    """The service and what bounds a call: where it listens, how long, how much."""
+
+    origin: str
+    deadline_seconds: float
+    cap_bytes: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -243,46 +252,35 @@ class _WavLength:
         return self._pcm_bytes // PcmFormat.sample_bytes / self._sample_rate
 
 
-def speech_chunks(  # noqa: PLR0913 - each wire option is its own argument
-    base_url: str,
-    text: str,
-    voice: VoiceId,
-    *,
-    language: Language | None,
-    instructions: str | None,
-    response_format: ResponseFormat,
-    workload_token: str,
-    person_token: str,
-    deadline_seconds: float,
-    cap_bytes: int,
-    traceparent: str | None = None,
-    stream_format: StreamFormat = StreamFormat.AUDIO,
-) -> Generator[bytes | SentenceMarks | StreamFailure]:
-    """The one transport: the body's chunks, or the failure that ends them."""
-    origin = checked_origin(base_url, deadline_seconds, cap_bytes)
-    body = speech_request_body(
-        text,
-        voice,
-        response_format,
-        language,
-        instructions,
-        stream_format=stream_format,
-    )
-    headers = {
+def request_headers(tokens: CallerTokens, traceparent: str | None) -> dict[str, str]:
+    """The headers of one speak request: the content type, both tokens and the trace."""
+    return {
         **speech_request_headers(
-            workload_token=workload_token, person_token=person_token
+            workload_token=tokens.workload_token, person_token=tokens.person_token
         ),
         **given_traceparent_headers(traceparent),
     }
+
+
+def speech_chunks(
+    service: SpeakingBounds,
+    speech: Speech,
+    headers: dict[str, str],
+    response_format: ResponseFormat,
+    stream_format: StreamFormat = StreamFormat.AUDIO,
+) -> Generator[bytes | SentenceMarks | StreamFailure]:
+    """The one transport: the body's chunks, or the failure that ends them."""
+    origin = checked_origin(service.origin, service.deadline_seconds, service.cap_bytes)
+    body = speech_request_body(speech, response_format, stream_format=stream_format)
     return exchange_stream(
         origin,
-        deadline_seconds,
+        service.deadline_seconds,
         lambda connection: _answer(
             connection,
             body,
             headers,
             lambda response: _delivered(
-                response, cap_bytes, response_format, stream_format
+                response, service.cap_bytes, response_format, stream_format
             ),
         ),
     )
@@ -302,6 +300,3 @@ def with_length(
             length.feed(item)
     seconds = length.seconds()
     yield Malformed() if seconds is None else Finished(seconds)
-
-
-# Every input comes from the call site; only `language`, `instructions` and

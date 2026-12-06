@@ -41,6 +41,7 @@ from speech_client.wire import (
     Health,
     Language,
     ResponseFormat,
+    Speech,
     VoiceId,
     speech_request_body,
     speech_request_headers,
@@ -254,7 +255,8 @@ def measured_on(
                 "POST",
                 SPEECH_PATH,
                 speech_request_body(
-                    text, voice, ResponseFormat.WAV, language or first_language(voice)
+                    Speech(text, voice, language or first_language(voice)),
+                    ResponseFormat.WAV,
                 ),
                 speech_request_headers(
                     workload_token=pair.workload, person_token=pair.person
