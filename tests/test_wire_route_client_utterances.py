@@ -28,8 +28,6 @@ from speech_client.utterances import (
     hear_utterances,
 )
 from speech_client.wire import Language
-from speech_service.hearing_session import DEFAULT_SUSTAINED_SPEECH_MS
-from speech_service.voice_activity import WINDOW_SECONDS
 from tests.support.elapsed_support import well_before
 from tests.support.hear_support import FakeHearing, hear_runtime
 from tests.support.identity_support import valid_token_source
@@ -45,11 +43,10 @@ if TYPE_CHECKING:
 
 WAIT_SECONDS = 10
 HELD_LIMIT_BYTES = 1024 * 1024
-# The moment's cases count whole 32 ms windows that cover the service's default
-# duration, and send frames of a size that is not a whole number of milliseconds of
-# the browser's 24 kHz audio.
-WINDOW_MS = round(WINDOW_SECONDS * 1000)
-COUNTED_WINDOWS_MS = -(-DEFAULT_SUSTAINED_SPEECH_MS // WINDOW_MS) * WINDOW_MS
+# The moment's cases span 13 whole 32 ms windows, which cover the service's 400 ms
+# default duration, and send frames of a size that is not a whole number of
+# milliseconds of the browser's 24 kHz audio.
+COUNTED_WINDOWS_MS = 416
 ODD_FRAME_BYTES = 1002
 VOICE_FRAMES = 30
 

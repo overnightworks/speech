@@ -46,10 +46,9 @@ cap and answers with a typed outcome; the outcomes the calls share live in
 `speech_client.outcomes`. `speech_client.hearing` runs the live hearing
 session, which takes the service with its total deadline, held-audio limit and opening
 bound as `HearingBounds` and the hearing's token source and languages as
-`HearingOpening`: audio in, typed events out, one closed outcome when it ends, within a
-total deadline and an opening bound; a service that does not open the session in time ends
-it with `Unreachable`. It takes its tokens from a token source (an async callable
-returning `CallerTokens`, or `None`), which it awaits before every opening, so each
+`HearingOpening`: audio in, typed events out, one closed outcome when it ends; a service
+that does not open the session in time ends it with `Unreachable`. It takes its tokens
+from a token source (an async callable returning `CallerTokens`, or `None`), which it awaits before every opening, so each
 opening is an upgrade (WIRE-140) with current tokens: `None` ends the hearing with
 `NoToken`, and an exception of the source is raised from leaving the session, with
 nothing more opened. Once one opening has succeeded, a session that closes with `1012`
