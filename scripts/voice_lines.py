@@ -22,7 +22,9 @@ document carries none. The bench takes no memory option: run the command in a
 scope with the memory bound that holds the service and its sessions, for example
 `systemd-run --user --scope -p MemoryMax=3G uv run --locked python
 scripts/voice_lines.py ...`; a service the bound kills ends the run as a missed line.
-Exit 0: every given line met. Exit 3: a line missed. Exit 1: a run failed.
+Exit 0: every given line met. Exit 3: a line missed; stderr then carries one
+`missed line NAME: ...` line for each, with its limit and measured value (the
+failures for `every_turn_final`). Exit 1: a run failed.
 """
 
 # ruff: noqa: T201 - the command's stderr carries its one machine-readable signal
@@ -34,6 +36,7 @@ import asyncio
 import contextlib
 import functools
 import json
+import math
 import os
 import select
 import statistics
@@ -221,19 +224,55 @@ def summarised(runs: Sequence[Run]) -> Summary:
     return Summary(result, host)
 
 
-def limit_line(limit: float, slowest: float) -> dict[str, object]:
+@dataclass(frozen=True)
+class Line:
+    """One judged line: its limit, what was measured, and the failures it names."""
+
+    met: bool
+    limit: float | None = None
+    measured: float | None = None
+    failures: list[str] | None = None
+
+    def as_json(self) -> dict[str, object]:
+        """The line as the document prints it; the measured value stays on stderr."""
+        printed: dict[str, object] = {}
+        if self.limit is not None:
+            printed["limit"] = self.limit
+        printed["met"] = self.met
+        if self.failures is not None:
+            printed["failures"] = self.failures
+        return printed
+
+    def missed_report(self, name: str) -> str:
+        """The stderr line that names this missed line, its limit and its measure."""
+        if self.failures:
+            return f"missed line {name}: {'; '.join(self.failures)}"
+        return f"missed line {name}: limit {self.limit}, measured {self.measured}"
+
+
+def limit_line(limit: float, slowest: float) -> Line:
     """A limit with whether the slowest run kept it."""
-    return {"limit": limit, "met": slowest <= limit}
+    return Line(met=slowest <= limit, limit=limit, measured=slowest)
 
 
-def all_met(lines: Mapping[str, Mapping[str, object]]) -> bool:
+def all_met(lines: Mapping[str, Line]) -> bool:
     """Whether every judged line is met."""
-    return all(line["met"] for line in lines.values())
+    return all(line.met for line in lines.values())
+
+
+def lines_document(lines: Mapping[str, Line]) -> dict[str, dict[str, object]]:
+    """The lines as the JSON document prints them."""
+    return {name: line.as_json() for name, line in lines.items()}
+
+
+def missed_reports(lines: Mapping[str, Line]) -> list[str]:
+    """One stderr line for each missed line."""
+    return [line.missed_report(name) for name, line in lines.items() if not line.met]
 
 
 def judged(
     half: Mapping[str, Figure], limits: Mapping[str, float | None]
-) -> dict[str, dict[str, object]]:
+) -> dict[str, Line]:
     """Each given limit with whether the half's slowest run kept it."""
     return {
         name: limit_line(limit, half[name].max)
@@ -272,15 +311,23 @@ def live_final(live_turn: Callable[[], LiveTurn]) -> Hear:
     return lambda: final_after_speech_stopped(live_turn())
 
 
+@dataclass(frozen=True)
+class Measurement:
+    """The command's JSON document with the lines it was judged by."""
+
+    document: dict[str, object]
+    lines: Mapping[str, Line]
+
+
 def document(
     arguments: argparse.Namespace,
     warmups: list[Run],
     halves: dict[str, Summary],
-    lines: dict[str, dict[str, object]],
-) -> dict[str, object]:
+    lines: Mapping[str, Line],
+) -> Measurement:
     """The command's JSON document for the measured runs and their judged lines."""
     last = list(halves.values())[-1].figures
-    return {
+    printed: dict[str, object] = {
         "voice": arguments.voice,
         "hearing_model": arguments.hearing_model,
         "device": arguments.device,
@@ -299,9 +346,10 @@ def document(
             }
             for half, summary in halves.items()
         },
-        "lines": lines,
+        "lines": lines_document(lines),
         "met": all_met(lines),
     }
+    return Measurement(printed, lines)
 
 
 @dataclass(frozen=True)
@@ -344,23 +392,30 @@ async def session_turns(
     return SessionTurns(finals[:warmups], finals[warmups:], failure)
 
 
+def growth(finals: Sequence[float]) -> float:
+    """How many times a session's last final exceeds its first."""
+    if finals[0] > 0:
+        return finals[-1] / finals[0]
+    return math.inf if finals[-1] > 0 else 0.0
+
+
 def concurrent_lines(
     sessions: Sequence[SessionTurns], runs: int, final_max: float | None
-) -> dict[str, dict[str, object]]:
+) -> dict[str, Line]:
     """The lines N concurrent sessions hold: every final, no backlog, the limit."""
     failures = [
         f"session {index}: {session.failure}"
         for index, session in enumerate(sessions)
         if session.failure is not None
     ]
-    lines: dict[str, dict[str, object]] = {
-        "every_turn_final": {"met": not failures, "failures": failures}
-    }
+    lines = {"every_turn_final": Line(met=not failures, failures=failures)}
     complete = [session.finals for session in sessions if len(session.finals) == runs]
-    lines["no_backlog"] = {
-        "limit": GROWTH_TOLERANCE,
-        "met": all(finals[-1] <= finals[0] * GROWTH_TOLERANCE for finals in complete),
-    }
+    worst_growth = max((growth(finals) for finals in complete), default=0.0)
+    lines["no_backlog"] = Line(
+        met=worst_growth <= GROWTH_TOLERANCE,
+        limit=GROWTH_TOLERANCE,
+        measured=worst_growth,
+    )
     if final_max is not None:
         lines["live_final_seconds"] = limit_line(
             final_max, max((max(finals) for finals in complete), default=0.0)
@@ -370,7 +425,7 @@ def concurrent_lines(
 
 def measure_sessions(
     arguments: argparse.Namespace, live_turn: Callable[[], Awaitable[LiveTurn]]
-) -> dict[str, object]:
+) -> Measurement:
     """The JSON document of `arguments.sessions` live sessions run at once."""
 
     async def together() -> list[SessionTurns]:
@@ -383,7 +438,7 @@ def measure_sessions(
 
     sessions = asyncio.run(together())
     lines = concurrent_lines(sessions, arguments.runs, arguments.final_max)
-    return {
+    printed: dict[str, object] = {
         "voice": arguments.voice,
         "hearing_model": arguments.hearing_model,
         "device": arguments.device,
@@ -395,9 +450,10 @@ def measure_sessions(
         "runs": arguments.runs,
         "warmups": arguments.warmups,
         "clip_seconds": arguments.clip_seconds,
-        "lines": lines,
+        "lines": lines_document(lines),
         "met": all_met(lines),
     }
+    return Measurement(printed, lines)
 
 
 @dataclass(frozen=True)
@@ -428,7 +484,7 @@ def measure(
     *,
     live: Hear | None = None,
     host: HostPorts | None = None,
-) -> dict[str, object]:
+) -> Measurement:
     """The command's JSON document for a started service's `speak` and `hear`.
 
     `hear` is the file route's final, `live` the live route's.
@@ -507,7 +563,7 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
 
 def measured(
     arguments: argparse.Namespace, ports: ServicePorts, started: Service, clip: bytes
-) -> dict[str, object]:
+) -> Measurement:
     """The document of one live bench through a started service, or of N at once."""
     live_turn = functools.partial(ports.live, started, (Language.DE,), clip)
     if arguments.sessions > 1:
@@ -533,9 +589,11 @@ def prove(arguments: argparse.Namespace, ports: ServicePorts | None = None) -> N
         ) as started:
             spoken_clip = ports.clip(started, arguments.clip_seconds)
             result = measured(arguments, ports, started, spoken_clip)
-    json.dump(result, output)
+    json.dump(result.document, output)
     output.write("\n")
-    raise SystemExit(0 if result["met"] else MISSED_EXIT)
+    for report in missed_reports(result.lines):
+        print(report, file=sys.stderr)
+    raise SystemExit(0 if result.document["met"] else MISSED_EXIT)
 
 
 def main() -> None:

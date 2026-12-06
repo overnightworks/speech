@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import math
 import os
 import sys
 from dataclasses import dataclass, field, replace
@@ -86,7 +87,7 @@ def test_a_line_is_judged_by_the_slowest_warm_run_not_the_median() -> None:
         arguments(first_audio_max=0.1),
         Speaker([9.0, 0.05, 0.06, 0.3]),
         finals(1, 1, 1, 1),
-    )
+    ).document
 
     figure = result["halves"]["single"]["first_audio_seconds"]
     assert figure["median"] == pytest.approx(0.06)
@@ -98,7 +99,7 @@ def test_a_line_is_judged_by_the_slowest_warm_run_not_the_median() -> None:
 def test_the_warm_up_is_not_a_run() -> None:
     result = LINES.measure(
         arguments(), Speaker([9.0, 0.1, 0.1, 0.1]), finals(9, 1, 1, 1)
-    )
+    ).document
 
     figure = result["halves"]["single"]["first_audio_seconds"]
     assert figure["runs"] == [0.1, 0.1, 0.1]
@@ -110,7 +111,7 @@ def test_the_real_time_factor_is_total_time_over_audio_time() -> None:
         arguments(rtf_max=0.6),
         Speaker([0.1] * 4, total=1.0, seconds=2.0),
         finals(1, 1, 1, 1),
-    )
+    ).document
 
     single = result["halves"]["single"]
     assert single["real_time_factor"]["max"] == pytest.approx(0.5)
@@ -120,7 +121,7 @@ def test_the_real_time_factor_is_total_time_over_audio_time() -> None:
 
 
 def test_the_first_audible_sample_is_reported_after_the_first_byte() -> None:
-    result = LINES.measure(arguments(), Speaker([0.1] * 4), finals(1, 1, 1, 1))
+    result = LINES.measure(arguments(), Speaker([0.1] * 4), finals(1, 1, 1, 1)).document
 
     audible = result["halves"]["single"]["first_audible_seconds"]["median"]
     assert audible == pytest.approx(0.1 + 0.5)
@@ -129,7 +130,7 @@ def test_the_first_audible_sample_is_reported_after_the_first_byte() -> None:
 def test_a_figure_without_a_threshold_is_reported_and_not_judged() -> None:
     result = LINES.measure(
         arguments(final_max=2.0), Speaker([0.1] * 4), finals(5, 1, 1, 1)
-    )
+    ).document
 
     assert set(result["lines"]) == {"final_seconds"}
     assert "first_audio_seconds" in result["halves"]["single"]
@@ -168,7 +169,7 @@ def test_the_loaded_half_starts_only_after_the_signal_and_is_the_one_judged(
         speak,
         lambda: 1.0,
         host=LINES.HostPorts(wait=lambda: events.append("wait")),
-    )
+    ).document
 
     warm_up_and_idle_runs = 1 + 3
     assert events.index("wait") == warm_up_and_idle_runs
@@ -189,7 +190,7 @@ def test_the_warm_ups_are_reported_with_their_figures_and_never_judged() -> None
         arguments(warmups=2, first_audio_max=0.2, final_max=2.0),
         Speaker([9.0, 8.0, 0.1, 0.1, 0.1]),
         finals(7, 6, 1, 1, 1),
-    )
+    ).document
 
     warmups = result["warmups"]
     assert [warm["first_audio_seconds"] for warm in warmups] == [9.0, 8.0]
@@ -204,7 +205,7 @@ def test_the_live_route_reports_its_own_final_and_names_each_route() -> None:
         Speaker([0.1] * 3),
         finals(1, 1, 1),
         live=finals(2.5, 2.6, 2.7),
-    )
+    ).document
 
     single = result["halves"]["single"]
     assert single["final_seconds"]["runs"] == [1, 1]
@@ -231,7 +232,7 @@ def test_the_final_limit_judges_each_route_the_run_names(
         Speaker([0.1] * 2),
         finals(1, 1),
         live=finals(3, 3),
-    )
+    ).document
 
     assert set(result["lines"]) == judged_lines
     assert result["met"] is met
@@ -250,7 +251,7 @@ def test_a_run_samples_the_host_before_and_after_with_its_load_and_busy_share() 
         Speaker([0.1]),
         finals(1),
         host=LINES.HostPorts(reading=lambda: next(readings)),
-    )
+    ).document
 
     host = result["halves"]["single"]["host"]
     assert host["load_start"]["runs"] == [2.0]
@@ -409,6 +410,68 @@ def test_the_command_prints_only_json_and_exits_by_the_lines(
     assert json.loads(capsys.readouterr().out)["voice"] == VOICE
 
 
+def missed_lines(capsys: pytest.CaptureFixture[str]) -> list[str]:
+    """The stderr lines that name a missed line; the service's noise is no report."""
+    return [
+        line
+        for line in capsys.readouterr().err.splitlines()
+        if line.startswith("missed line")
+    ]
+
+
+@pytest.mark.parametrize("limit", [None, 5.0], ids=["no limit", "kept"])
+def test_a_command_that_misses_no_line_writes_no_missed_line_report(
+    capsys: pytest.CaptureFixture[str], limit: float | None
+) -> None:
+    fake = FakeService(Speaker([0.1] * 4))
+
+    parsed = arguments(first_audio_max=limit)
+    ports = fake.ports()
+
+    with pytest.raises(SystemExit):
+        LINES.prove(parsed, ports)
+
+    assert missed_lines(capsys) == []
+
+
+def test_a_missed_line_is_named_on_stderr_with_its_limit_and_measure(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake = FakeService(Speaker([0.1] * 4))
+
+    parsed = arguments(first_audio_max=0.01)
+    ports = fake.ports()
+
+    with pytest.raises(SystemExit) as raised:
+        LINES.prove(parsed, ports)
+
+    reported = missed_lines(capsys)
+    assert raised.value.code == LINES.MISSED_EXIT
+    assert reported == ["missed line first_audio_seconds: limit 0.01, measured 0.1"]
+
+
+def test_each_missed_line_of_concurrent_sessions_is_named_on_stderr(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake = FakeService(Speaker([]))
+    turns = scripted_turns("busy", 2.0, 9.0, 9.0)
+    ports = replace(fake.ports(), live=lambda *_: turns())
+
+    parsed = concurrent_arguments(final_max=3.0)
+
+    with pytest.raises(SystemExit) as raised:
+        LINES.prove(parsed, ports)
+
+    reported = missed_lines(capsys)
+    assert raised.value.code == LINES.MISSED_EXIT
+    assert [line.split(":")[0] for line in reported] == [
+        "missed line every_turn_final",
+        "missed line live_final_seconds",
+    ]
+    assert "busy" in reported[0]
+    assert reported[1] == "missed line live_final_seconds: limit 3.0, measured 9.0"
+
+
 def test_a_gone_caller_ends_the_command_before_the_loaded_half(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -436,7 +499,9 @@ def test_the_speak_gets_the_named_language_and_its_sentence_and_the_json_names_i
 ):
     speaker = Speaker([0.1] * 4)
 
-    result = LINES.measure(arguments(language=Language.EN), speaker, lambda: 1.0)
+    result = LINES.measure(
+        arguments(language=Language.EN), speaker, lambda: 1.0
+    ).document
 
     assert set(speaker.spoken) == {(LINES.SENTENCES[Language.EN], Language.EN)}
     assert result["language"] == Language.EN
@@ -505,7 +570,7 @@ def test_concurrent_sessions_report_each_sessions_warm_finals_and_hold_the_line(
 ):
     result = LINES.measure_sessions(
         concurrent_arguments(final_max=3.0), scripted_turns(*[2.0] * 6)
-    )
+    ).document
 
     assert (
         result["sessions"] == [{"warmups": [2.0], "live_final_seconds": [2.0, 2.0]}] * 2
@@ -526,7 +591,7 @@ def test_a_turn_that_asks_to_exit_ends_the_command_and_fails_no_session() -> Non
 def test_a_session_refused_busy_misses_the_line_and_is_named() -> None:
     result = LINES.measure_sessions(
         concurrent_arguments(), scripted_turns(2.0, "busy", 2.0, 2.0, 2.0)
-    )
+    ).document
 
     line = result["lines"]["every_turn_final"]
     assert line["met"] is False
@@ -535,24 +600,33 @@ def test_a_session_refused_busy_misses_the_line_and_is_named() -> None:
 
 
 @pytest.mark.parametrize(
-    ("last_final", "kept"), [(2.4, True), (3.5, False)], ids=["steady", "backlog"]
+    ("first_final", "last_final", "kept", "growth"),
+    [
+        (2.0, 2.4, True, 1.2),
+        (2.0, 3.5, False, 1.75),
+        (0.0, 0.0, True, 0.0),
+        (0.0, 1.0, False, math.inf),
+        (2.048764404250236, 2.5609555053127955, True, 1.25),
+    ],
+    ids=["steady", "backlog", "instant", "backlog from instant", "at the limit"],
 )
 def test_finals_that_grow_from_the_first_warm_turn_to_the_last_are_a_backlog(
-    last_final: float, *, kept: bool
+    first_final: float, last_final: float, growth: float, *, kept: bool
 ) -> None:
-    result = LINES.measure_sessions(
+    measurement = LINES.measure_sessions(
         concurrent_arguments(sessions=1),
-        scripted_turns(2.0, 2.0, last_final),
+        scripted_turns(2.0, first_final, last_final),
     )
 
-    assert result["lines"]["no_backlog"]["met"] is kept
+    assert measurement.document["lines"]["no_backlog"]["met"] is kept
+    assert measurement.lines["no_backlog"].measured == pytest.approx(growth)
 
 
 def test_the_final_limit_judges_each_sessions_slowest_warm_final() -> None:
     result = LINES.measure_sessions(
         concurrent_arguments(final_max=2.5),
         scripted_turns(9.0, 2.0, 2.0, 9.0, 2.0, 3.0),
-    )
+    ).document
 
     assert result["lines"]["live_final_seconds"]["met"] is False
 
