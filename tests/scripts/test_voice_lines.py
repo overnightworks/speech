@@ -591,14 +591,21 @@ def test_a_session_refused_busy_misses_the_line_and_is_named() -> None:
 
 
 @pytest.mark.parametrize(
-    ("last_final", "kept"), [(2.4, True), (3.5, False)], ids=["steady", "backlog"]
+    ("first_final", "last_final", "kept"),
+    [
+        (2.0, 2.4, True),
+        (2.0, 3.5, False),
+        (0.0, 0.0, True),
+        (0.0, 1.0, False),
+    ],
+    ids=["steady", "backlog", "instant", "backlog from instant"],
 )
 def test_finals_that_grow_from_the_first_warm_turn_to_the_last_are_a_backlog(
-    last_final: float, *, kept: bool
+    first_final: float, last_final: float, *, kept: bool
 ) -> None:
     result = LINES.measure_sessions(
         concurrent_arguments(sessions=1),
-        scripted_turns(2.0, 2.0, last_final),
+        scripted_turns(2.0, first_final, last_final),
     ).document
 
     assert result["lines"]["no_backlog"]["met"] is kept
