@@ -85,6 +85,18 @@ class SessionScenario:
     sustained_speech: SustainedSpeech | None = None
 
 
+def holding_scenario(
+    held_limit_bytes: int, token_source: TokenSource = fixed_tokens
+) -> SessionScenario:
+    """A session with a long deadline that holds up to `held_limit_bytes`."""
+    return SessionScenario(
+        deadline_seconds=30,
+        held_limit_bytes=held_limit_bytes,
+        opening_seconds=5,
+        token_source=token_source,
+    )
+
+
 def session_to(
     port: int, scenario: SessionScenario = SessionScenario()
 ) -> HearingSession:

@@ -20,6 +20,7 @@ from packages.client.tests.support.hearing_support import (
     LOOPBACK,
     SessionScenario,
     fixed_tokens,
+    holding_scenario,
     session_to,
 )
 from packages.client.tests.support.reconnect_support import (
@@ -598,12 +599,7 @@ def test_a_cancel_during_a_reconnect_leaves_no_task_behind() -> None:
                     asyncio.timeout(0.5),
                     session_to(
                         port,
-                        SessionScenario(
-                            deadline_seconds=30,
-                            held_limit_bytes=1,
-                            opening_seconds=5,
-                            token_source=tokens,
-                        ),
+                        holding_scenario(1, tokens),
                     ) as session,
                 ):
                     async for _ in session.events():

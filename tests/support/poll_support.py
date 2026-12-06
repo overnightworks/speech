@@ -21,7 +21,7 @@ def poll(
     """Whether `condition` held, checked now and every `interval` s for `within` s."""
     deadline = time.monotonic() + within
     while not condition():
-        if time.monotonic() >= deadline:
+        if _deadline_passed(deadline):
             return False
         time.sleep(interval)
     return True
@@ -38,6 +38,10 @@ def wait_until(
     assert poll(condition, within=within, interval=interval), waited_for
 
 
+def _deadline_passed(deadline: float) -> bool:
+    return time.monotonic() >= deadline
+
+
 async def poll_async(
     condition: Callable[[], bool],
     *,
@@ -47,7 +51,22 @@ async def poll_async(
     """`poll` for a coroutine: `condition` runs in a thread, the loop stays free."""
     deadline = time.monotonic() + within
     while not await asyncio.to_thread(condition):
-        if time.monotonic() >= deadline:
+        if _deadline_passed(deadline):
+            return False
+        await asyncio.sleep(interval)
+    return True
+
+
+async def poll_on_loop(
+    condition: Callable[[], bool],
+    *,
+    within: float,
+    interval: float = POLL_INTERVAL_SECONDS,
+) -> bool:
+    """`poll_async` for a condition that must run on the event loop, not in a thread."""
+    deadline = time.monotonic() + within
+    while not condition():
+        if _deadline_passed(deadline):
             return False
         await asyncio.sleep(interval)
     return True
@@ -72,7 +91,4 @@ async def wait_until_on_loop(
     interval: float = POLL_INTERVAL_SECONDS,
 ) -> None:
     """`wait_until` for a condition that must run on the event loop, not in a thread."""
-    deadline = time.monotonic() + within
-    while not condition():
-        assert time.monotonic() < deadline, waited_for
-        await asyncio.sleep(interval)
+    assert await poll_on_loop(condition, within=within, interval=interval), waited_for
