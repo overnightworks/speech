@@ -1,7 +1,6 @@
 """The wire: token headers, hearing request, refusals, speak request, health."""
 
 import json
-from typing import TYPE_CHECKING
 
 import pytest
 from pydantic import ValidationError
@@ -67,9 +66,6 @@ def test_transcription_fields_outside_the_wire_are_refused(
         TranscriptionRequest.model_validate({"model": MODEL} | fields)
 
 
-if TYPE_CHECKING:
-    from collections.abc import Callable
-
 SAMPLE_RATE = 22050
 CARD_MEMORY_MB = 7
 
@@ -130,29 +126,29 @@ def _with_value(path: tuple[str, ...], value: object) -> dict[str, object]:
     return body
 
 
+_BOOLEAN_PATHS = [
+    ("speaking", "ready"),
+    ("speaking", "voices", "v", "ready"),
+    ("speaking", "voices", "v", "takes_instructions"),
+    ("hearing", "ready"),
+]
+_INTEGER_PATHS = [("speaking", "voices", "v", "sample_rate"), ("card_memory_mb",)]
+
+
 @pytest.mark.parametrize(
-    "path",
+    ("path", "value"),
     [
-        ("speaking", "ready"),
-        ("speaking", "voices", "v", "ready"),
-        ("speaking", "voices", "v", "takes_instructions"),
-        ("hearing", "ready"),
+        pytest.param(path, value, id=f"boolean-{'.'.join(path)}-{value!r}")
+        for path in _BOOLEAN_PATHS
+        for value in ["true", 1, None]
+    ]
+    + [
+        pytest.param(path, value, id=f"integer-{'.'.join(path)}-{value!r}")
+        for path in _INTEGER_PATHS
+        for value in ["7", 7.5]
     ],
 )
-@pytest.mark.parametrize("value", ["true", 1, None])
-def test_a_health_readiness_that_is_not_a_boolean_is_refused(
-    path: tuple[str, ...], value: object
-) -> None:
-    body = _with_value(path, value)
-    with pytest.raises(ValidationError):
-        Health.model_validate(body)
-
-
-@pytest.mark.parametrize(
-    "path", [("speaking", "voices", "v", "sample_rate"), ("card_memory_mb",)]
-)
-@pytest.mark.parametrize("value", ["7", 7.5])
-def test_a_health_integer_that_is_not_an_integer_is_refused(
+def test_a_health_field_of_the_wrong_scalar_type_is_refused(
     path: tuple[str, ...], value: object
 ) -> None:
     body = _with_value(path, value)
@@ -190,31 +186,22 @@ def test_a_health_answer_is_frozen() -> None:
         health.card_memory_mb = 8
 
 
-@pytest.mark.parametrize(
-    ("headers_for", "extra_headers"),
-    [
-        pytest.param(token_headers, {}, id="the-token-headers-are-the-two-tokens"),
-        pytest.param(
-            speech_request_headers,
-            {CONTENT_TYPE_HEADER: "application/json"},
-            id="the-speech-request-headers-add-the-json-type",
-        ),
-    ],
-)
-def test_the_headers_carry_the_two_tokens_under_the_wire_names(
-    headers_for: Callable[..., dict[str, str]], extra_headers: dict[str, str]
-) -> None:
+def test_the_token_headers_are_the_two_tokens_under_the_wire_names() -> None:
     tokens = {"workload_token": "app", "person_token": "person"}
-    headers = headers_for(**tokens)
 
-    assert (
-        headers
-        == {
-            WORKLOAD_TOKEN_HEADER: "app",
-            AUTHORIZATION_HEADER: "Bearer person",
-        }
-        | extra_headers
-    )
+    assert token_headers(**tokens) == {
+        WORKLOAD_TOKEN_HEADER: "app",
+        AUTHORIZATION_HEADER: "Bearer person",
+    }
+
+
+def test_the_speech_request_headers_are_the_token_headers_and_the_json_type() -> None:
+    tokens = {"workload_token": "app", "person_token": "person"}
+
+    assert speech_request_headers(**tokens) == {
+        **token_headers(**tokens),
+        CONTENT_TYPE_HEADER: "application/json",
+    }
 
 
 def test_the_catalogue_covers_every_voice() -> None:

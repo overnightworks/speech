@@ -17,7 +17,6 @@ from speech_service.service import Runtime
 from tests.support.fakes_support import SPEAK_SAMPLE_RATE
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
     from pathlib import Path
 
 
@@ -183,31 +182,25 @@ def test_settings_refuse_a_port_that_is_not_a_tcp_port(
         Settings()
 
 
-@pytest.mark.parametrize(
-    ("provider_root", "offered_voices"),
-    [
-        pytest.param(
-            False, PIPER_VOICES, id="every-piper-voice-without-a-provider-root"
-        ),
-        pytest.param(True, CATALOGUE, id="every-catalogue-voice-with-a-provider-root"),
-    ],
-)
-def test_the_voices_offered_by_default_follow_the_provider_root(
+def test_every_piper_voice_is_offered_by_default(
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    *,
-    provider_root: bool,
-    offered_voices: Iterable[VoiceId],
 ) -> None:
-    """WIRE-107: every voice the provider root allows is offered by default."""
-    if provider_root:
-        monkeypatch.setenv("SPEECH_PROVIDER_ROOT", str(tmp_path))
-    else:
-        monkeypatch.delenv("SPEECH_PROVIDER_ROOT", raising=False)
+    """WIRE-107: every piper voice is offered by default."""
+    monkeypatch.delenv("SPEECH_PROVIDER_ROOT", raising=False)
+    offered = Runtime.from_settings(Settings()).health().speaking.voices
+
+    assert list(offered) == [voice.value for voice in PIPER_VOICES]
+
+
+def test_every_catalogue_voice_is_offered_by_default_with_a_provider_root(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """WIRE-107: every catalogue voice is offered by default with a provider root."""
+    monkeypatch.setenv("SPEECH_PROVIDER_ROOT", str(tmp_path))
 
     offered = Runtime.from_settings(Settings()).health().speaking.voices
 
-    assert list(offered) == [voice.value for voice in offered_voices]
+    assert list(offered) == [voice.value for voice in CATALOGUE]
 
 
 @pytest.mark.parametrize("value", ["", " "])
@@ -253,10 +246,29 @@ def test_an_unknown_empty_or_repeated_voice_id_fails_with_the_fixed_message(
     assert value not in str(refused.value)
 
 
-def test_a_relative_provider_root_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SPEECH_PROVIDER_ROOT", "relative/providers")
+@pytest.mark.parametrize(
+    ("variable", "value", "refusal"),
+    [
+        pytest.param(
+            "SPEECH_PROVIDER_ROOT",
+            "relative/providers",
+            "provider root",
+            id="a-relative-provider-root",
+        ),
+        pytest.param(
+            "SPEECH_SOUND_MODEL_DIRECTORY",
+            "relative/model",
+            "sound model directory",
+            id="a-relative-sound-model-directory",
+        ),
+    ],
+)
+def test_a_relative_path_setting_is_refused(
+    monkeypatch: pytest.MonkeyPatch, variable: str, value: str, refusal: str
+) -> None:
+    monkeypatch.setenv(variable, value)
 
-    with pytest.raises(ValueError, match="provider root"):
+    with pytest.raises(ValueError, match=refusal):
         Settings()
 
 
@@ -278,15 +290,6 @@ def test_the_default_sound_model_directory_is_absolute(
     monkeypatch.delenv("SPEECH_SOUND_MODEL_DIRECTORY", raising=False)
 
     assert Settings().sound_model_directory.is_absolute()
-
-
-def test_a_relative_sound_model_directory_is_refused(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("SPEECH_SOUND_MODEL_DIRECTORY", "relative/model")
-
-    with pytest.raises(ValueError, match="sound model directory"):
-        Settings()
 
 
 def test_provider_root_is_optional_for_the_default_piper_process(
