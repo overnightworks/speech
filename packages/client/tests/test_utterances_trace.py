@@ -13,6 +13,8 @@ from logline.testing import configured
 
 from packages.client.tests.support.utterances_support import (
     Recorder,
+    UtteranceDetails,
+    UtteranceScenario,
     completed,
     hear,
     hearing,
@@ -51,7 +53,12 @@ def test_the_session_upgrade_carries_the_callers_traceparent_else_the_running_on
             return None
         with unit_trace(None):
             ambient = current_traceparent()
-            await hear(peer, traceparent=given if trace == "caller's" else None)
+            await hear(
+                peer,
+                scenario=UtteranceScenario(
+                    traceparent=given if trace == "caller's" else None
+                ),
+            )
             return ambient
 
     with nullcontext() if trace == "ambient-unconfigured" else configured("speech"):
@@ -78,6 +85,8 @@ def test_an_utterance_carries_the_item_and_the_trace_of_its_transcript() -> None
     )
 
     assert recorder.got == [
-        utterance_of("one", item_id="a", traceparent=traceparent),
-        utterance_of("two", item_id="b"),
+        utterance_of(
+            "one", details=UtteranceDetails(item_id="a", traceparent=traceparent)
+        ),
+        utterance_of("two", details=UtteranceDetails(item_id="b")),
     ]

@@ -7,7 +7,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from packages.client.tests.support.hearing_support import session_to
+from packages.client.tests.support.hearing_support import (
+    SessionScenario,
+    fixed_tokens,
+    session_to,
+)
 from packages.client.tests.support.reconnect_support import (
     CHUNK,
     WHOLE_RUN_SECONDS,
@@ -43,11 +47,13 @@ QUEUED_BY_THEN_MS = 300
 def _session(port: int, tokens: Tokens | None = None) -> HearingSession:
     return session_to(
         port,
-        30,
-        HELD_LIMIT,
-        5,
-        *(() if tokens is None else (tokens,)),
-        sustained_speech=SUSTAINED,
+        SessionScenario(
+            deadline_seconds=30,
+            held_limit_bytes=HELD_LIMIT,
+            opening_seconds=5,
+            token_source=fixed_tokens if tokens is None else tokens,
+            sustained_speech=SUSTAINED,
+        ),
     )
 
 

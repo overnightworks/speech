@@ -15,6 +15,8 @@ from packages.client.tests.support.utterances_support import (
     Browser,
     NamingBrowser,
     Recorder,
+    UtteranceDetails,
+    UtteranceScenario,
     binary_message,
     completed,
     hear,
@@ -71,7 +73,7 @@ def test_the_session_asks_for_sustained_speech_only_when_the_app_passes_the_call
     asyncio.run(
         hear(
             functools.partial(service_saying, records),
-            sustained=callback,
+            scenario=UtteranceScenario(sustained=callback),
         )
     )
 
@@ -92,8 +94,7 @@ def test_a_session_with_both_callbacks_asks_for_sounds_and_sustained_speech() ->
     asyncio.run(
         hear(
             functools.partial(service_saying, records),
-            sounds=True,
-            sustained=True,
+            scenario=UtteranceScenario(sounds=True, sustained=True),
         )
     )
 
@@ -118,8 +119,7 @@ def test_sustained_speech_reaches_its_callback_between_the_items_start_and_stop(
             ),
             None,
             recorder,
-            speech_marks=True,
-            sustained=True,
+            scenario=UtteranceScenario(speech_marks=True, sustained=True),
         )
     )
 
@@ -127,7 +127,7 @@ def test_sustained_speech_reaches_its_callback_between_the_items_start_and_stop(
         SpeechStart(100),
         SustainedVoice("a", 2600),
         SpeechStop(4000),
-        utterance_of("ha", start=100, end=4000),
+        utterance_of("ha", details=UtteranceDetails(start=100, end=4000)),
     ]
 
 
@@ -215,8 +215,7 @@ def test_the_event_of_the_moment_the_app_named_reaches_its_callback() -> None:
             functools.partial(service_saying, answers_the_moment),
             browser,
             recorder,
-            sustained=True,
-            moments=moments,
+            scenario=UtteranceScenario(sustained=True, moments=moments),
         )
     )
 
@@ -235,8 +234,7 @@ def test_an_event_of_a_moment_when_none_was_written_is_malformed() -> None:
             ),
             None,
             recorder,
-            sustained=True,
-            moments=SustainMoments(),
+            scenario=UtteranceScenario(sustained=True, moments=SustainMoments()),
         )
     )
 

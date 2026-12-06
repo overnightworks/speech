@@ -132,9 +132,10 @@ async def _browser_at_service() -> AsyncIterator[tuple[_Hop, str, str]]:
 async def _received(browser: ClientConnection) -> list[str | bytes]:
     """Every message the browser gets until its socket closes."""
     received: list[str | bytes] = []
+    # Each message is kept as it arrives, so the close that ends the loop loses none.
     with contextlib.suppress(ConnectionClosed):
-        async for message in browser:
-            received.append(message)  # noqa: PERF401 - kept when the close raises
+        while True:
+            received.append(await browser.recv())
     return received
 
 

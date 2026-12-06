@@ -18,12 +18,14 @@ from packages.client.tests.support.elapsed_support import (
 from packages.client.tests.support.hearing_support import (
     PERSON_TOKEN,
     WORKLOAD_TOKEN,
+    SessionScenario,
     fixed_tokens,
     session_to,
 )
 from packages.client.tests.support.reconnect_support import (
     BOUND,
     WHOLE_RUN_SECONDS,
+    HearScenario,
     Tokens,
     hear,
     hear_through,
@@ -64,7 +66,7 @@ def test_the_source_is_awaited_before_every_opening_and_its_tokens_travel() -> N
     async def scenario() -> tuple[int, list[tuple[str | None, str | None]]]:
         tokens = Tokens()
         async with scripted(drains, ends_in_order) as (port, visits):
-            await hear(port, token_source=tokens)
+            await hear(port, HearScenario(token_source=tokens))
             return tokens.calls, [
                 (
                     visit.headers.get(WORKLOAD_TOKEN_HEADER),
@@ -104,7 +106,12 @@ def test_every_opening_sends_the_callers_traceparent_over_the_running_one_or_non
             else:
                 with unit_trace(None):
                     ambient = current_traceparent()
-                    await hear(port, traceparent=given if trace == "caller's" else None)
+                    await hear(
+                        port,
+                        HearScenario(
+                            traceparent=given if trace == "caller's" else None
+                        ),
+                    )
             return [visit.headers.get(TRACEPARENT_HEADER) for visit in visits], ambient
 
     with nullcontext() if trace == "ambient-unconfigured" else configured("speech"):
@@ -146,7 +153,9 @@ def test_a_reconnect_carries_the_trace_entered_in_after_the_host_moved_on(
         async with scripted(drains, ends_in_order) as (port, visits):
             with unit_trace(None):
                 entered_in = current_traceparent()
-                session = session_to(port, traceparent=given if explicit else None)
+                session = session_to(
+                    port, SessionScenario(traceparent=given if explicit else None)
+                )
                 async with session:
                     with unit_trace(None):
                         moved_to = current_traceparent()
@@ -190,7 +199,9 @@ def test_a_source_without_tokens_ends_the_hearing_with_no_token(
             return await fixed_tokens()
 
         async with scripted(*scripts) as (port, visits):
-            outcome = (await hear(port, token_source=lapses_at_the_second_call))[1]
+            outcome = (
+                await hear(port, HearScenario(token_source=lapses_at_the_second_call))
+            )[1]
             return outcome, len(visits)
 
     assert asyncio.run(scenario()) == (NoToken(), len(scripts) - 1)
@@ -216,7 +227,9 @@ def test_an_exception_of_the_source_is_raised_from_leaving_and_opens_nothing_mor
             return await fixed_tokens()
 
         async with scripted(drains, ends_in_order) as (port, visits):
-            session = session_to(port, 10, token_source=raises)
+            session = session_to(
+                port, SessionScenario(deadline_seconds=10, token_source=raises)
+            )
             with pytest.raises(type(failure)) as raised:
                 await hear_through(session)
             assert raised.value is failure
@@ -231,7 +244,9 @@ def test_a_cancel_the_source_raises_propagates_with_the_closed_outcome() -> None
             raise asyncio.CancelledError
 
         async with scripted(ends_in_order) as (port, _):
-            session = session_to(port, 10, token_source=cancels)
+            session = session_to(
+                port, SessionScenario(deadline_seconds=10, token_source=cancels)
+            )
             with pytest.raises(asyncio.CancelledError):
                 await hear_through(session)
             return session.outcome
@@ -263,9 +278,11 @@ def test_a_bound_that_expires_while_the_source_runs_ends_as_that_bound_says(
 
     outcome = outcome_of(
         ends_in_order,
-        token_source=source,
-        deadline_seconds=SESSION_DEADLINE_SECONDS,
-        opening_seconds=0.2,
+        scenario=HearScenario(
+            token_source=source,
+            deadline_seconds=SESSION_DEADLINE_SECONDS,
+            opening_seconds=0.2,
+        ),
     )
 
     assert outcome == Unreachable()
@@ -274,7 +291,10 @@ def test_a_bound_that_expires_while_the_source_runs_ends_as_that_bound_says(
 
 def test_a_deadline_that_expires_while_the_source_runs_is_past_deadline() -> None:
     outcome = outcome_of(
-        ends_in_order, token_source=_stalls, deadline_seconds=0.3, opening_seconds=5
+        ends_in_order,
+        scenario=HearScenario(
+            token_source=_stalls, deadline_seconds=0.3, opening_seconds=5
+        ),
     )
 
     assert outcome == PastDeadline()
@@ -294,7 +314,10 @@ def test_a_source_that_stalls_at_the_reopening_counts_every_attempt_as_failed() 
         async with scripted(answers_then_drains) as (port, _):
             outcome = (
                 await hear(
-                    port, token_source=stalls_from_the_second_call, opening_seconds=0.1
+                    port,
+                    HearScenario(
+                        token_source=stalls_from_the_second_call, opening_seconds=0.1
+                    ),
                 )
             )[1]
             return outcome, calls

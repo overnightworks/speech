@@ -18,6 +18,7 @@ from packages.client.tests.support.hearing_support import (
     CREATED_EVENT,
     HEARD_DELTA,
     LOOPBACK,
+    SessionScenario,
     fixed_tokens,
     session_to,
 )
@@ -25,6 +26,7 @@ from packages.client.tests.support.reconnect_support import (
     BOUND,
     CHUNK,
     UNAVAILABLE,
+    HearScenario,
     Tokens,
     hear,
     jumpable_clock,
@@ -169,7 +171,7 @@ async def stays_silent(connection: ServerConnection, visit: Visit) -> None:
 
 def test_an_attempt_whose_opening_bound_expires_counts_as_failed() -> None:
     visits, ended = visits_and_outcome(
-        drains, stays_silent, ends_in_order, opening_seconds=0.2
+        drains, stays_silent, ends_in_order, scenario=HearScenario(opening_seconds=0.2)
     )
 
     assert (visits, ended) == (3, Closed())
@@ -236,8 +238,7 @@ def test_a_deadline_falling_due_with_the_last_opening_bound_ends_reconnect_faile
         answers_then_drains,
         *silent_attempts,
         stalls_past_both,
-        opening_seconds=0.2,
-        deadline_seconds=deadline_seconds,
+        scenario=HearScenario(opening_seconds=0.2, deadline_seconds=deadline_seconds),
     )
 
     assert (visits, outcome) == (1 + BOUND.attempts, ReconnectFailed())
@@ -259,7 +260,12 @@ def test_a_deadline_due_after_the_reconnect_bound_ran_out_ends_reconnect_failed(
 
         async with scripted(answers_then_drains, stalls_past_both) as (port, visits):
             outcome = (
-                await hear(port, opening_seconds=0.2, deadline_seconds=deadline_seconds)
+                await hear(
+                    port,
+                    HearScenario(
+                        opening_seconds=0.2, deadline_seconds=deadline_seconds
+                    ),
+                )
             )[1]
             return len(visits), outcome
 
@@ -271,7 +277,9 @@ def test_the_last_failed_attempt_ends_the_hearing_without_a_pause() -> None:
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(hearing, "RECONNECT_BOUND", one_attempt)
-        outcome = outcome_of(drains, UNAVAILABLE, deadline_seconds=1)
+        outcome = outcome_of(
+            drains, UNAVAILABLE, scenario=HearScenario(deadline_seconds=1)
+        )
 
     assert outcome == ReconnectFailed()
 
@@ -337,7 +345,7 @@ def test_no_audio_reaches_a_session_before_its_session_created() -> None:
                 session.send(b"a")
                 session.send(b"b")
 
-            await hear(port, held_limit_bytes=10, before=send)
+            await hear(port, HearScenario(held_limit_bytes=10, before=send))
             return bool(quiet), visits[0].audio
 
     assert asyncio.run(scenario()) == (True, [b"a", b"b"])
@@ -360,7 +368,10 @@ def test_sessions_that_end_unanswered_end_the_hearing_with_reconnect_failed(
             session.send(chunk)
 
     visits, ended = visits_and_outcome(
-        dropping, held_limit_bytes=hearing.NEEDED_HOLD_BYTES, before=offers
+        dropping,
+        scenario=HearScenario(
+            held_limit_bytes=hearing.NEEDED_HOLD_BYTES, before=offers
+        ),
     )
 
     assert (visits, ended) == (BOUND.attempts, ReconnectFailed())
@@ -399,7 +410,11 @@ def test_slow_unanswered_sessions_run_the_bound_out_not_the_deadline() -> None:
             return await fixed_tokens()
 
         async with scripted(drains) as (port, _):
-            return (await hear(port, token_source=slow_tokens, opening_seconds=10))[1]
+            return (
+                await hear(
+                    port, HearScenario(token_source=slow_tokens, opening_seconds=10)
+                )
+            )[1]
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(hearing, "RECONNECT_BOUND", slow_bound)
@@ -436,9 +451,11 @@ def test_a_reopened_session_that_stays_silent_runs_to_the_hearing_deadline(
             return (
                 await hear(
                     port,
-                    deadline_seconds=deadline_seconds,
-                    held_limit_bytes=hearing.NEEDED_HOLD_BYTES,
-                    before=hearings.append,
+                    HearScenario(
+                        deadline_seconds=deadline_seconds,
+                        held_limit_bytes=hearing.NEEDED_HOLD_BYTES,
+                        before=hearings.append,
+                    ),
                 )
             )[1]
 
@@ -470,8 +487,10 @@ def test_a_session_that_stayed_open_past_the_bound_is_followed_by_an_opening() -
             return (
                 await hear(
                     port,
-                    held_limit_bytes=hearing.NEEDED_HOLD_BYTES,
-                    before=hearings.append,
+                    HearScenario(
+                        held_limit_bytes=hearing.NEEDED_HOLD_BYTES,
+                        before=hearings.append,
+                    ),
                 )
             )[1]
 
@@ -498,7 +517,9 @@ def test_the_reconnect_bound_ends_the_hearing_within_its_time() -> None:
 
         async with scripted(drains, stays_silent) as (port, _):
             started = time.monotonic()
-            outcome = (await hear(port, opening_seconds=SILENT_OPENING_SECONDS))[1]
+            outcome = (
+                await hear(port, HearScenario(opening_seconds=SILENT_OPENING_SECONDS))
+            )[1]
             return outcome, time.monotonic() - started
 
     with pytest.MonkeyPatch.context() as patch:
@@ -514,7 +535,9 @@ def test_a_deadline_below_the_reconnect_bound_wins() -> None:
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(hearing, "RECONNECT_BOUND", slow_bound)
-        outcome = outcome_of(drains, UNAVAILABLE, deadline_seconds=0.5)
+        outcome = outcome_of(
+            drains, UNAVAILABLE, scenario=HearScenario(deadline_seconds=0.5)
+        )
 
     assert outcome == PastDeadline()
 
@@ -534,8 +557,9 @@ def test_a_deadline_due_with_the_bound_during_a_pause_ends_reconnect_failed() ->
         outcome = outcome_of(
             drains,
             fails_into_the_pause,
-            opening_seconds=0.2,
-            deadline_seconds=deadline_seconds,
+            scenario=HearScenario(
+                opening_seconds=0.2, deadline_seconds=deadline_seconds
+            ),
         )
 
     assert outcome == ReconnectFailed()
@@ -546,7 +570,13 @@ def test_leaving_during_a_reconnect_ends_the_session_closed_at_once() -> None:
         tokens = Tokens(2)
         async with scripted(drains, ends_in_order) as (port, _):
             session = session_to(
-                port, SESSION_DEADLINE_SECONDS, 1, SESSION_DEADLINE_SECONDS, tokens
+                port,
+                SessionScenario(
+                    deadline_seconds=SESSION_DEADLINE_SECONDS,
+                    held_limit_bytes=1,
+                    opening_seconds=SESSION_DEADLINE_SECONDS,
+                    token_source=tokens,
+                ),
             )
             async with session:
                 await tokens.reached(2)
@@ -566,7 +596,15 @@ def test_a_cancel_during_a_reconnect_leaves_no_task_behind() -> None:
             with contextlib.suppress(TimeoutError):
                 async with (
                     asyncio.timeout(0.5),
-                    session_to(port, 30, 1, 5, tokens) as session,
+                    session_to(
+                        port,
+                        SessionScenario(
+                            deadline_seconds=30,
+                            held_limit_bytes=1,
+                            opening_seconds=5,
+                            token_source=tokens,
+                        ),
+                    ) as session,
                 ):
                     async for _ in session.events():
                         pass

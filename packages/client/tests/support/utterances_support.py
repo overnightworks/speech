@@ -116,22 +116,29 @@ def completed(
     )
 
 
-def utterance_of(  # noqa: PLR0913 - one keyword per field of the record
+@dataclass(frozen=True)
+class UtteranceDetails:
+    """The fields of an utterance beyond its text and language."""
+
+    start: int | None = None
+    end: int | None = None
+    item_id: str = "a"
+    traceparent: str | None = None
+
+
+def utterance_of(
     text: str,
     language: Language = Language.DE,
     *,
-    start: int | None = None,
-    end: int | None = None,
-    item_id: str = "a",
-    traceparent: str | None = None,
+    details: UtteranceDetails = UtteranceDetails(),
 ) -> Utterance:
     return Utterance(
         text,
         language,
-        audio_start_ms=start,
-        audio_end_ms=end,
-        item_id=item_id,
-        traceparent=traceparent,
+        audio_start_ms=details.start,
+        audio_end_ms=details.end,
+        item_id=details.item_id,
+        traceparent=details.traceparent,
     )
 
 
@@ -308,22 +315,29 @@ async def service_not_answering() -> AsyncIterator[int]:
         yield server.sockets[0].getsockname()[1]
 
 
-async def hear(  # noqa: PLR0913 - one keyword per thing a scenario varies
+@dataclass(frozen=True)
+class UtteranceScenario:
+    """What a scenario varies about the utterance run."""
+
+    partials: bool = True
+    sounds: bool = False
+    speech_marks: bool = False
+    sustained: bool = False
+    moments: SustainMoments | None = None
+    reconnects: bool = True
+    languages: tuple[Language, ...] = (Language.DE,)
+    bounds: Bounds = Bounds()
+    token_source: TokenSource = fixed_tokens
+    traceparent: str | None = None
+    on_text: Callable[[str], None] | None = None
+
+
+async def hear(
     peer: Peer,
     browser: Browser | None = None,
     recorder: Recorder | None = None,
     *,
-    partials: bool = True,
-    sounds: bool = False,
-    speech_marks: bool = False,
-    sustained: bool = False,
-    moments: SustainMoments | None = None,
-    reconnects: bool = True,
-    languages: tuple[Language, ...] = (Language.DE,),
-    bounds: Bounds = Bounds(),
-    token_source: TokenSource = fixed_tokens,
-    traceparent: str | None = None,
-    on_text: Callable[[str], None] | None = None,
+    scenario: UtteranceScenario = UtteranceScenario(),
 ) -> UtteranceOutcome:
     recorder = recorder or Recorder()
     async with peer() as port:
@@ -332,34 +346,36 @@ async def hear(  # noqa: PLR0913 - one keyword per thing a scenario varies
                 browser or Browser(),
                 HearingBounds(
                     f"http://{LOOPBACK}:{port}",
-                    bounds.deadline_seconds,
-                    bounds.held_limit_bytes,
-                    bounds.opening_seconds,
+                    scenario.bounds.deadline_seconds,
+                    scenario.bounds.held_limit_bytes,
+                    scenario.bounds.opening_seconds,
                 ),
-                HearingOpening(token_source, languages),
+                HearingOpening(scenario.token_source, scenario.languages),
                 HearingCallbacks(
                     on_utterance=recorder.on_utterance,
                     ended=recorder.ended,
-                    on_partial=recorder.on_partial if partials else None,
+                    on_partial=recorder.on_partial if scenario.partials else None,
                     on_turn_ended=recorder.on_turn_ended,
                     on_speech_started=recorder.on_speech_started
-                    if speech_marks
+                    if scenario.speech_marks
                     else None,
                     on_speech_stopped=recorder.on_speech_stopped
-                    if speech_marks
+                    if scenario.speech_marks
                     else None,
-                    on_sound=recorder.on_sound if sounds else None,
+                    on_sound=recorder.on_sound if scenario.sounds else None,
                     on_speech_sustained=recorder.on_speech_sustained
-                    if sustained
+                    if scenario.sustained
                     else None,
                     on_speech_sustained_from=recorder.on_speech_sustained_from
-                    if moments is not None
+                    if scenario.moments is not None
                     else None,
-                    moments=moments,
-                    on_reconnected=recorder.on_reconnected if reconnects else None,
-                    on_text=on_text,
+                    moments=scenario.moments,
+                    on_reconnected=recorder.on_reconnected
+                    if scenario.reconnects
+                    else None,
+                    on_text=scenario.on_text,
                 ),
-                traceparent=traceparent,
+                traceparent=scenario.traceparent,
             ),
             WAIT_SECONDS,
         )

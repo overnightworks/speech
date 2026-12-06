@@ -62,3 +62,17 @@ async def wait_until_async(
 ) -> None:
     """`wait_until` for a coroutine."""
     assert await poll_async(condition, within=within, interval=interval), waited_for
+
+
+async def wait_until_on_loop(
+    condition: Callable[[], bool],
+    *,
+    within: float,
+    waited_for: str,
+    interval: float = POLL_INTERVAL_SECONDS,
+) -> None:
+    """`wait_until` for a condition that must run on the event loop, not in a thread."""
+    deadline = time.monotonic() + within
+    while not condition():
+        assert time.monotonic() < deadline, waited_for
+        await asyncio.sleep(interval)
