@@ -233,6 +233,7 @@ def hearing_wait(voice: VoiceId, base_url: str, minting: Minting) -> WaitReady:
     """The wait that ends once the service finished loading, hearing or not."""
     return functools.partial(
         wait_loaded,
+        base_url,
         wait=LoadWait(can_speak=functools.partial(speaks, base_url, minting, voice)),
     )
 
@@ -247,6 +248,7 @@ def hearing_service(
     """Run the service on `device` with the model, speaking `voice`, on its own."""
     start = Start(
         {PIPER_PROOF_VOICE, voice},
+        print,
         device=device,
         hearing_model=hearing_model,
         wait=functools.partial(hearing_wait, voice),

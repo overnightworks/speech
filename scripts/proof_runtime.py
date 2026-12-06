@@ -5,8 +5,6 @@ waits for it, speaks to it and re-runs itself under `probe-run` through this
 module; none imports another proof.
 """
 
-# ruff: noqa: T201 - the proofs print their stage lines as the command line output
-
 from __future__ import annotations
 
 import argparse
@@ -181,6 +179,26 @@ def require_running(exit_status: Callable[[], int | None], last: Health | None) 
         raise SystemExit(message)
 
 
+type WaitReady = Callable[[Callable[[], int | None]], Health]
+
+
+def reporting_health(
+    report: Callable[[str], None], fetch: Callable[[str], HealthOutcome] = read_health
+) -> Callable[[str], HealthOutcome]:
+    """A health fetch that reports each health it reads as a stage line."""
+
+    def fetch_and_report(base_url: str) -> HealthOutcome:
+        answer = fetch(base_url)
+        if isinstance(answer, Health):
+            report(
+                f"health speaking_ready={answer.speaking.ready}"
+                f" card_memory_mb={answer.card_memory_mb}"
+            )
+        return answer
+
+    return fetch_and_report
+
+
 def wait_for_speaking_ready(
     base_url: str,
     exit_status: Callable[[], int | None],
@@ -196,11 +214,6 @@ def wait_for_speaking_ready(
         answer = fetch(base_url)
         if isinstance(answer, Health):
             last = answer
-            print(
-                "health",
-                f"speaking_ready={answer.speaking.ready}",
-                f"card_memory_mb={answer.card_memory_mb}",
-            )
             if answer.speaking.ready:
                 return answer
         sleep(0.5)
@@ -354,15 +367,15 @@ def start_with_parent_death(
 
 @contextlib.contextmanager
 def speech_server(
-    base_url: str,
     env: dict[str, str],
     work_directory: Path,
+    wait_ready: WaitReady,
+    report: Callable[[str], None],
     start: Callable[..., subprocess.Popen[str]] = start_with_parent_death,
-    wait_ready: Callable[
-        [str, Callable[[], int | None]], Health
-    ] = wait_for_speaking_ready,
 ) -> Iterator[RunningSpeech]:
     """Start speech, wait until it is ready, and stop it on the way out.
+
+    The log tail and the exit status go to `report`.
 
     The log must hold neither of the proof's own sentences nor any text the
     caller adds to `spoken_texts`. It goes to a file, so a service that logs more
@@ -377,7 +390,7 @@ def speech_server(
             stderr=subprocess.STDOUT,
             text=True,
         )
-        yield from _run_and_stop(server, base_url, wait_ready, log_file)
+        yield from _run_and_stop(server, wait_ready, log_file, report)
 
 
 def _exits_within(process: subprocess.Popen[str], seconds: float) -> bool:
@@ -402,15 +415,15 @@ def stop_process(
 
 def _run_and_stop(
     server: subprocess.Popen[str],
-    base_url: str,
-    wait_ready: Callable[[str, Callable[[], int | None]], Health],
+    wait_ready: WaitReady,
     log_file: IO[str],
+    report: Callable[[str], None],
 ) -> Iterator[RunningSpeech]:
     proof_failed = True
     running: RunningSpeech | None = None
     try:
         started = time.monotonic()
-        health = wait_ready(base_url, server.poll)
+        health = wait_ready(server.poll)
         running = RunningSpeech(server.pid, health, time.monotonic() - started)
         yield running
         proof_failed = False
@@ -419,12 +432,12 @@ def _run_and_stop(
         log_file.seek(0)
         log = log_file.read()
         if log:
-            print("server_log_tail:")
-            print(log[-4000:])
-        print("server_exit", server.returncode)
+            report("server_log_tail:")
+            report(log[-4000:])
+        report(f"server_exit {server.returncode}")
         texts = [SENTENCE, SECOND, *(running.spoken_texts if running else [])]
         if proof_failed:
-            _report_log_text(log, texts)
+            _report_log_text(log, texts, report)
         else:
             _require_log_without_text(log, texts)
 
@@ -441,11 +454,13 @@ def _leak_message(log: str, texts: Iterable[str]) -> str | None:
     return None
 
 
-def _report_log_text(log: str, texts: Iterable[str]) -> None:
-    """Print a leak without hiding the failure that is already propagating."""
+def _report_log_text(
+    log: str, texts: Iterable[str], report: Callable[[str], None]
+) -> None:
+    """Report a leak without hiding the failure that is already propagating."""
     message = _leak_message(log, texts)
     if message:
-        print(message)
+        report(message)
 
 
 def _require_log_without_text(log: str, texts: Iterable[str]) -> None:
@@ -511,22 +526,15 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
     return parser.parse_args(arguments)
 
 
-type WaitReady = Callable[[str, Callable[[], int | None]], Health]
-
-
-def speaking_ready_wait(_base_url: str, _minting: Minting) -> WaitReady:
-    """The wait that ends once speaking is ready."""
-    return wait_for_speaking_ready
-
-
 @dataclass(frozen=True)
 class Start:
     """What one proof's service start differs in; the rest is the one start."""
 
     offered: Collection[VoiceId]
+    report: Callable[[str], None]
     device: str | None = None
     hearing_model: str | None = None
-    wait: Callable[[str, Minting], WaitReady] = speaking_ready_wait
+    wait: Callable[[str, Minting], WaitReady] | None = None
     spoken_texts: Sequence[str] = ()
 
 
@@ -553,10 +561,18 @@ def started_speech(start: Start) -> Iterator[Started]:
                 port, start.offered, identity, start.device, start.hearing_model
             )
             with speech_server(
-                base_url,
                 environment,
                 work_directory,
-                wait_ready=start.wait(base_url, minting),
+                wait_ready=(
+                    functools.partial(
+                        wait_for_speaking_ready,
+                        base_url,
+                        fetch=reporting_health(start.report),
+                    )
+                    if start.wait is None
+                    else start.wait(base_url, minting)
+                ),
+                report=start.report,
             ) as running:
                 running.spoken_texts.extend(start.spoken_texts)
                 yield Started(

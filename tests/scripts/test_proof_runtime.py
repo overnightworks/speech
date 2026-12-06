@@ -181,6 +181,15 @@ def test_a_wait_returns_the_first_health_that_shows_speaking_ready() -> None:
     assert health.speaking.ready
 
 
+def test_a_reporting_fetch_reports_each_health_it_reads() -> None:
+    lines: list[str] = []
+    fetch = RUNTIME.reporting_health(lines.append, lambda *_: health_of())
+
+    fetch("http://127.0.0.1:1")
+
+    assert lines == ["health speaking_ready=True card_memory_mb=0"]
+
+
 def a_server_whose_log_holds(text: str) -> Callable[..., Mock]:
     """A fake start whose service has logged `text` and exits at once."""
 
@@ -194,11 +203,11 @@ def a_server_whose_log_holds(text: str) -> Callable[..., Mock]:
 
 def speech_server_logging(tmp_path: Path, text: str) -> AbstractContextManager[object]:
     return RUNTIME.speech_server(
-        "http://127.0.0.1:1",
         {},
         tmp_path,
-        start=a_server_whose_log_holds(text),
         wait_ready=lambda *_: health_of(),
+        report=print,
+        start=a_server_whose_log_holds(text),
     )
 
 
@@ -254,12 +263,13 @@ def test_the_default_wait_ends_at_once_when_the_server_exited(tmp_path: Path) ->
     server = Mock(stdout=None, returncode=3)
     server.poll.return_value = 3
     running = RUNTIME.speech_server(
-        "http://127.0.0.1:1",
         {},
         tmp_path,
         start=lambda *_, **__: server,
+        report=print,
         wait_ready=functools.partial(
             RUNTIME.wait_for_speaking_ready,
+            "http://127.0.0.1:1",
             fetch=lambda *_: health_of(speaking=False),
             sleep=never_waits,
         ),
@@ -273,11 +283,11 @@ def test_the_default_wait_ends_at_once_when_the_server_exited(tmp_path: Path) ->
 def test_term_stops_the_speech_server_through_its_teardown(tmp_path: Path) -> None:
     server = Mock(stdout=None, returncode=0)
     running = RUNTIME.speech_server(
-        "http://127.0.0.1:1",
         {},
         tmp_path,
         start=lambda *_, **__: server,
         wait_ready=lambda *_: health_of(),
+        report=print,
     )
 
     def term_while_running() -> None:
@@ -477,7 +487,7 @@ def test_the_default_start_never_blocks_a_service_that_logs_past_the_pipe(
         return {}
 
     with RUNTIME.speech_server(
-        "http://127.0.0.1:1", env, tmp_path, wait_ready=wait_until_logged
+        env, tmp_path, wait_ready=wait_until_logged, report=print
     ):
         pass
 

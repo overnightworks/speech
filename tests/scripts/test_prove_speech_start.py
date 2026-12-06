@@ -43,7 +43,7 @@ def piper_beside_the_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
 @pytest.mark.usefixtures("piper_beside_the_checkout")
 def test_the_proofs_service_starts_on_its_own_identity_and_leaves_no_process() -> None:
-    start = RUNTIME.Start(set(PIPER_VOICES), device="cpu")
+    start = RUNTIME.Start(set(PIPER_VOICES), print, device="cpu")
 
     with RUNTIME.started_speech(start) as started:
         service = started.service

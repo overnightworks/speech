@@ -192,7 +192,9 @@ def prove(
     settings = load_settings()
     voice = proof_voice(settings.voices or frozenset())
     try:
-        with serve(Start({*PIPER_VOICES, voice}, spoken_texts=PROOF_TEXTS)) as started:
+        with serve(
+            Start({*PIPER_VOICES, voice}, print, spoken_texts=PROOF_TEXTS)
+        ) as started:
             service = started.service
             running = service.running
             print(
