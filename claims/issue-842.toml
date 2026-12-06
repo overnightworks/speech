@@ -1,8 +1,0 @@
-claim_id = "632a967b4443449ba11a7c1f943781d5"
-agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
-role = "builder"
-base = "17a7241415875233e63efbbbc515988d30b4e392"
-branch = "claude/issue-842-whole-audio-preference-goes"
-scope = ["docs/wire.md", "packages/client/src/speech_client/voice_preference.py", "packages/client/tests/support/scripted_service_support.py", "packages/client/tests/test_voice_preference.py", "tests/test_wire_route_client_speak.py"]
-opened_commit = "7b717efb19981a2836b981ed951d7b0fb229e252"
-whole_reason = "One public call leaves the client: its module, its tests, the route tests that call it and the wire sentence naming it change together."
