@@ -1,6 +1,7 @@
 """The wire: token headers, hearing request, refusals, speak request, health."""
 
 import json
+from typing import TYPE_CHECKING
 
 import pytest
 from pydantic import ValidationError
@@ -65,6 +66,9 @@ def test_transcription_fields_outside_the_wire_are_refused(
     with pytest.raises(ValidationError, match=named):
         TranscriptionRequest.model_validate({"model": MODEL} | fields)
 
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 SAMPLE_RATE = 22050
 CARD_MEMORY_MB = 7
@@ -186,22 +190,31 @@ def test_a_health_answer_is_frozen() -> None:
         health.card_memory_mb = 8
 
 
-def test_the_token_headers_are_the_two_tokens_under_the_wire_names() -> None:
+@pytest.mark.parametrize(
+    ("headers_for", "extra_headers"),
+    [
+        pytest.param(token_headers, {}, id="the-token-headers-are-the-two-tokens"),
+        pytest.param(
+            speech_request_headers,
+            {CONTENT_TYPE_HEADER: "application/json"},
+            id="the-speech-request-headers-add-the-json-type",
+        ),
+    ],
+)
+def test_the_headers_carry_the_two_tokens_under_the_wire_names(
+    headers_for: Callable[..., dict[str, str]], extra_headers: dict[str, str]
+) -> None:
     tokens = {"workload_token": "app", "person_token": "person"}
+    headers = headers_for(**tokens)
 
-    assert token_headers(**tokens) == {
-        WORKLOAD_TOKEN_HEADER: "app",
-        AUTHORIZATION_HEADER: "Bearer person",
-    }
-
-
-def test_the_speech_request_headers_are_the_token_headers_and_the_json_type() -> None:
-    tokens = {"workload_token": "app", "person_token": "person"}
-
-    assert speech_request_headers(**tokens) == {
-        **token_headers(**tokens),
-        CONTENT_TYPE_HEADER: "application/json",
-    }
+    assert (
+        headers
+        == {
+            WORKLOAD_TOKEN_HEADER: "app",
+            AUTHORIZATION_HEADER: "Bearer person",
+        }
+        | extra_headers
+    )
 
 
 def test_the_catalogue_covers_every_voice() -> None:

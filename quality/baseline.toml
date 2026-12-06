@@ -14,7 +14,6 @@
 "packages/client/tests/test_relay.py" = { helpers = 3 }
 "packages/client/tests/test_utterances.py" = { helpers = 1 }
 "packages/client/tests/test_utterances_sustained.py" = { helpers = 1 }
-"packages/client/tests/test_wire.py" = { twins = 1 }
 "tests/scripts/test_contract_client.py" = { helpers = 1 }
 "tests/scripts/test_hearing_client.py" = { helpers = 1 }
 "tests/scripts/test_hearing_client_served.py" = { helpers = 1 }
@@ -29,7 +28,6 @@
 "tests/test_admission_gate.py" = { helpers = 1 }
 "tests/test_admission_gate_finals.py" = { helpers = 1 }
 "tests/test_card.py" = { helpers = 1 }
-"tests/test_config.py" = { twins = 1 }
 "tests/test_fetch_voice.py" = { helpers = 1 }
 "tests/test_provider_process.py" = { helpers = 2 }
 "tests/test_provider_process_start.py" = { helpers = 1 }

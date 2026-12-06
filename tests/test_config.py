@@ -17,6 +17,7 @@ from speech_service.service import Runtime
 from tests.support.fakes_support import SPEAK_SAMPLE_RATE
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from pathlib import Path
 
 
@@ -182,25 +183,31 @@ def test_settings_refuse_a_port_that_is_not_a_tcp_port(
         Settings()
 
 
-def test_every_piper_voice_is_offered_by_default(
+@pytest.mark.parametrize(
+    ("provider_root", "offered_voices"),
+    [
+        pytest.param(
+            False, PIPER_VOICES, id="every-piper-voice-without-a-provider-root"
+        ),
+        pytest.param(True, CATALOGUE, id="every-catalogue-voice-with-a-provider-root"),
+    ],
+)
+def test_the_voices_offered_by_default_follow_the_provider_root(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    *,
+    provider_root: bool,
+    offered_voices: Iterable[VoiceId],
 ) -> None:
-    """WIRE-107: every piper voice is offered by default."""
-    monkeypatch.delenv("SPEECH_PROVIDER_ROOT", raising=False)
-    offered = Runtime.from_settings(Settings()).health().speaking.voices
-
-    assert list(offered) == [voice.value for voice in PIPER_VOICES]
-
-
-def test_every_catalogue_voice_is_offered_by_default_with_a_provider_root(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """WIRE-107: every catalogue voice is offered by default with a provider root."""
-    monkeypatch.setenv("SPEECH_PROVIDER_ROOT", str(tmp_path))
+    """WIRE-107: every voice the provider root allows is offered by default."""
+    if provider_root:
+        monkeypatch.setenv("SPEECH_PROVIDER_ROOT", str(tmp_path))
+    else:
+        monkeypatch.delenv("SPEECH_PROVIDER_ROOT", raising=False)
 
     offered = Runtime.from_settings(Settings()).health().speaking.voices
 
-    assert list(offered) == [voice.value for voice in CATALOGUE]
+    assert list(offered) == [voice.value for voice in offered_voices]
 
 
 @pytest.mark.parametrize("value", ["", " "])
