@@ -10,10 +10,9 @@ from typing import TYPE_CHECKING
 from speech_client.hearing import (
     Closed,
     HearingSession,
-    Refused,
     SessionTokens,
 )
-from speech_client.outcomes import OverCap, PastDeadline, Unreachable
+from speech_client.outcomes import OverCap, PastDeadline, Refused, Unreachable
 from speech_client.realtime_wire import (
     SessionCreated,
     SessionUpdated,

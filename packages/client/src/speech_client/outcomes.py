@@ -1,7 +1,7 @@
 """The outcomes the bounded calls share: what went wrong on the wire or the clock.
 
 `speak`, `fetch_health` and the hearing session each return their own success
-and refusal records and these, so a caller matches one closed union per call:
+records and these, so a caller matches one closed union per call:
 
 - `Cut`: the connection was up and the answer ended, closed or was reset
   before it was whole.
@@ -11,9 +11,14 @@ and refusal records and these, so a caller matches one closed union per call:
 - `Unreachable`: the name did not resolve, no address accepted the connection, or
   the service did not open the session within the opening bound.
 
-`Busy` (the 429 and the wait the service asks for; the app decides to retry) is
-shared by `speak` and the hearing session only, which ends with it at its first
-opening; `busy_wait` reads it from a response.
+`Refused` and `Busy` are the two answers of a refusal body, which `refusal_outcome`
+reads from a response in one place for `speak`, the voice preference and the
+hearing session's upgrade; a refusal off the wire is `Malformed`.
+
+- `Refused`: a refusal of the wire, with its status, code and param.
+- `Busy`: the 429 and the wait the service asks for; the app decides to retry.
+  The hearing session ends with it at its first opening; `busy_wait` reads it
+  from a response.
 
 A timeout is `PastDeadline` before anything else, except the hearing session's
 opening bound, which is `Unreachable`; then a closed or reset
@@ -25,10 +30,20 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from speech_client.wire import REFUSAL_STATUS, RETRY_AFTER_HEADER, RefusalCode
+from pydantic import ValidationError
+
+from speech_client.wire import (
+    REFUSAL_STATUS,
+    RETRY_AFTER_HEADER,
+    Refusal,
+    RefusalCode,
+    RequestField,
+    refusal,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from http import HTTPStatus
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +69,28 @@ class Malformed:
 @dataclass(frozen=True, slots=True)
 class Unreachable:
     """The connection never came up, or the service never opened the session."""
+
+
+@dataclass(frozen=True, slots=True)
+class Refused:
+    """A refusal of the wire."""
+
+    refusal: Refusal
+
+    @property
+    def status(self) -> HTTPStatus:
+        """The HTTP status the service answered."""
+        return self.refusal.status
+
+    @property
+    def code(self) -> RefusalCode:
+        """Why the service refused."""
+        return self.refusal.error.code
+
+    @property
+    def param(self) -> RequestField | None:
+        """The request field at fault, if any."""
+        return self.refusal.error.param
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,3 +127,23 @@ def busy_wait(status: int, headers: Mapping[str, str]) -> BusyWait | None:
         )
         raise RetryAfterError(message)
     return BusyWait(retry_after_seconds=int(value))
+
+
+def refusal_outcome(
+    status: int, headers: Mapping[str, str], body: bytes
+) -> Refused | Busy | Malformed:
+    """The outcome of an answer that refuses, or `Malformed` when it breaks the wire.
+
+    The body must be a refusal exactly as the wire builds it for its code, the
+    status the one that code is answered with, and a `busy` must carry its wait.
+    """
+    try:
+        parsed = Refusal.model_validate_json(body)
+        wait = busy_wait(status, headers)
+    except ValidationError, RetryAfterError:
+        return Malformed()
+    if parsed.status != status or parsed != refusal(
+        parsed.error.code, parsed.error.param
+    ):
+        return Malformed()
+    return Refused(parsed) if wait is None else Busy(wait)

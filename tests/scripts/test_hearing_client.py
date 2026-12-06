@@ -8,12 +8,13 @@ from http import HTTPStatus
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
+import httpx2
 import pytest
 from websockets.asyncio.server import serve
 from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
 
-from speech_client.hearing import Refused
+from speech_client.outcomes import Refused
 from speech_client.realtime_wire import (
     DurationUsage,
     SessionCreated,
@@ -49,17 +50,20 @@ def unavailable_body() -> bytes:
         (
             HTTPStatus.SERVICE_UNAVAILABLE,
             refusal(RefusalCode.BUSY).model_dump_json().encode(),
-            RefusalCode.BUSY,
+            None,
         ),
         (HTTPStatus.SERVICE_UNAVAILABLE, b"", None),
         (HTTPStatus.SERVICE_UNAVAILABLE, b"not json", None),
         (HTTPStatus.OK, unavailable_body(), None),
     ],
+    ids=["contract", "code-of-another-status", "empty", "not-json", "ok"],
 )
-def test_only_a_503_with_the_contract_body_gives_a_refusal_code(
+def test_only_an_answer_that_is_a_refusal_of_the_wire_gives_a_refusal_code(
     status: HTTPStatus, body: bytes, code: RefusalCode | None
 ) -> None:
-    assert CLIENT.refusal_code(status, body) == code
+    answer = httpx2.Response(status, content=body)
+
+    assert CLIENT.refusal_code(answer) == code
 
 
 def test_a_refused_upgrade_gives_the_status_and_the_code_that_refused_it() -> None:
@@ -85,7 +89,7 @@ def test_a_refused_upgrade_gives_the_status_and_the_code_that_refused_it() -> No
 
     outcome = asyncio.run(scenario())
 
-    assert outcome == Refused(HTTPStatus.SERVICE_UNAVAILABLE, RefusalCode.UNAVAILABLE)
+    assert outcome == Refused(refusal(RefusalCode.UNAVAILABLE))
 
 
 async def never_handles(_: ServerConnection) -> None:

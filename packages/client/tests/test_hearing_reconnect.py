@@ -56,16 +56,16 @@ from speech_client.hearing import (
     ReconnectCause,
     Reconnected,
     ReconnectFailed,
-    Refused,
     accept_first_event,
 )
 from speech_client.outcomes import (
     Cut,
     Malformed,
     PastDeadline,
+    Refused,
 )
 from speech_client.realtime_wire import ServerEvent, SessionCreated, parse_server_event
-from speech_client.wire import DRAIN_CLOSE_CODE, RefusalCode
+from speech_client.wire import DRAIN_CLOSE_CODE, RefusalCode, refusal
 
 if TYPE_CHECKING:
     from websockets.asyncio.server import ServerConnection
@@ -277,23 +277,23 @@ def test_the_last_failed_attempt_ends_the_hearing_without_a_pause() -> None:
 
 
 @pytest.mark.parametrize(
-    ("refusal", "outcome"),
+    ("answer", "outcome"),
     [
         pytest.param(
             Refusal(RefusalCode.UNAUTHORIZED),
-            Refused(401, RefusalCode.UNAUTHORIZED),
+            Refused(refusal(RefusalCode.UNAUTHORIZED)),
             id="unauthorized",
         ),
-        pytest.param(Refusal(None), Refused(502, None), id="off-contract"),
+        pytest.param(Refusal(None), Malformed(), id="off-contract"),
         pytest.param(
             Refusal(RefusalCode.BUSY), Malformed(), id="busy-without-retry-after"
         ),
     ],
 )
 def test_any_other_refusal_of_an_attempt_ends_the_hearing_with_it(
-    refusal: Refusal, outcome: HearingOutcome
+    answer: Refusal, outcome: HearingOutcome
 ) -> None:
-    visits, ended = visits_and_outcome(drains, refusal, ends_in_order)
+    visits, ended = visits_and_outcome(drains, answer, ends_in_order)
 
     assert (visits, ended) == (2, outcome)
 

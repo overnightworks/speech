@@ -59,7 +59,6 @@ from typing import TYPE_CHECKING, Literal, overload
 from speech_client._speech_stream import (
     Finished,
     MarkedStreamItem,
-    Refused,
     SpeakOutcome,
     SpeakStreamItem,
     Spoken,
@@ -73,6 +72,7 @@ from speech_client.outcomes import (
     Malformed,
     OverCap,
     PastDeadline,
+    Refused,
     Unreachable,
 )
 from speech_client.wire import (

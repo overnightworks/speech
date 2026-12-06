@@ -10,12 +10,12 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import httpx2
-from pydantic import ValidationError
 
 import hearing_figures as figures
 from hearing_figures import LiveTurn
 from proof_minting import Minting, mint_pair
 from speech_client.hearing import HearingSession
+from speech_client.outcomes import Refused, refusal_outcome
 from speech_client.realtime_wire import (
     ErrorEvent,
     SpeechStopped,
@@ -27,7 +27,7 @@ from speech_client.wire import (
     MODEL,
     TRANSCRIPTIONS_PATH,
     Language,
-    Refusal,
+    RefusalCode,
     Transcription,
     TranscriptionRequest,
     token_headers,
@@ -62,14 +62,10 @@ def minted_headers(minting: Minting) -> dict[str, str]:
     return token_headers(workload_token=pair.workload, person_token=pair.person)
 
 
-def refusal_code(status: int, body: bytes) -> str | None:
-    """The error code of a 503 answer's contract body; `None` for any other answer."""
-    if status != HTTPStatus.SERVICE_UNAVAILABLE:
-        return None
-    try:
-        return Refusal.model_validate_json(body).error.code
-    except ValidationError:
-        return None
+def refusal_code(response: httpx2.Response) -> RefusalCode | None:
+    """The code of an answer that is a refusal of the wire; `None` for any other."""
+    outcome = refusal_outcome(response.status_code, response.headers, response.content)
+    return outcome.code if isinstance(outcome, Refused) else None
 
 
 def post_recording(service: Service, language: Language, pcm: bytes) -> httpx2.Response:
