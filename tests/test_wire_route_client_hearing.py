@@ -8,9 +8,9 @@ from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 from speech_client.hearing import (
+    CallerTokens,
     Closed,
     HearingSession,
-    SessionTokens,
 )
 from speech_client.outcomes import OverCap, PastDeadline, Refused, Unreachable
 from speech_client.realtime_wire import (
@@ -50,8 +50,8 @@ def _session(
 ) -> HearingSession:
     pair = valid_pair()
 
-    async def tokens() -> SessionTokens:
-        return SessionTokens(workload_token or pair.workload, pair.person)
+    async def tokens() -> CallerTokens:
+        return CallerTokens(workload_token or pair.workload, pair.person)
 
     return HearingSession(
         base_url,

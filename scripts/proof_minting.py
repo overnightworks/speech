@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Final
 
 import jwt
 
-from speech_client.hearing import SessionTokens
+from speech_client.hearing import CallerTokens
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -49,9 +49,9 @@ class TokenPair:
     workload: str = field(repr=False)
     person: str = field(repr=False)
 
-    async def tokens(self) -> SessionTokens:  # NOSONAR(S7503) async by contract
+    async def tokens(self) -> CallerTokens:  # NOSONAR(S7503) async by contract
         """This pair as the token source of a hearing session."""
-        return SessionTokens(self.workload, self.person)
+        return CallerTokens(self.workload, self.person)
 
 
 def mint_pair(minting: Minting, clock: Callable[[], float] = time.time) -> TokenPair:

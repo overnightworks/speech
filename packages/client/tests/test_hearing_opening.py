@@ -33,7 +33,7 @@ from packages.client.tests.support.hearing_support import (
 )
 from packages.client.tests.support.reconnect_support import WHOLE_RUN_SECONDS
 from packages.client.tests.support.scripted_hearing_support import Visit, scripted
-from speech_client.hearing import Closed, SessionTokens
+from speech_client.hearing import CallerTokens, Closed
 from speech_client.outcomes import OverCap, Unreachable
 
 if TYPE_CHECKING:
@@ -204,12 +204,12 @@ async def no_token() -> None:
     ],
 )
 def test_an_opening_that_settles_after_the_session_ended_leaves_its_outcome(
-    late_answer: Callable[[], Awaitable[SessionTokens | None]], *, connects: bool
+    late_answer: Callable[[], Awaitable[CallerTokens | None]], *, connects: bool
 ) -> None:
     async def scenario() -> tuple[HearingOutcome | None, list[int | None]]:
         asked = asyncio.Event()
 
-        async def answers_only_once_cancelled() -> SessionTokens | None:
+        async def answers_only_once_cancelled() -> CallerTokens | None:
             asked.set()
             with contextlib.suppress(asyncio.CancelledError):
                 await asyncio.Event().wait()

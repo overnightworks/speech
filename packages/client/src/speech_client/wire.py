@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import base64
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Annotated, Final, Literal
@@ -462,6 +462,14 @@ def speech_request_body(  # noqa: PLR0913 - one parameter for each field of the 
         instructions=instructions,
     )
     return request.model_dump_json().encode()
+
+
+@dataclass(frozen=True, slots=True)
+class CallerTokens:
+    """The app's token and the person's; neither is shown in a repr."""
+
+    workload_token: str = field(repr=False)
+    person_token: str = field(repr=False)
 
 
 def token_headers(*, workload_token: str, person_token: str) -> dict[str, str]:
