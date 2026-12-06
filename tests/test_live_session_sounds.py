@@ -30,6 +30,7 @@ from tests.support.live_support import (
     update,
 )
 from tests.support.sound_support import (
+    LAUGH,
     WAIT_SECONDS,
     FakeSoundModel,
     loaded_taggers,
@@ -43,7 +44,6 @@ if TYPE_CHECKING:
 
 # Two seconds and a little more: the first hop is due, the second is not.
 FIRST_HOP = audio(2.2, 0)
-LAUGH = {"Laughter": 0.4}
 SECOND_HOP_START_MS = 500
 
 

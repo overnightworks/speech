@@ -120,14 +120,24 @@ def _type_of(event: type[BaseModel]) -> str:
     return name
 
 
+def level_pcm(count: int, level: int = SPEECH_LEVEL) -> bytes:
+    """The raw PCM16 at 24 kHz of `count` samples of one level."""
+    return struct.pack("<h", level) * count
+
+
+def tone_pcm(seconds: float, level: int = SPEECH_LEVEL) -> bytes:
+    """The raw PCM16 at 24 kHz of a constant level `seconds` long."""
+    return level_pcm(int(seconds * INPUT_RATE), level)
+
+
 def samples(count: int, level: int = SPEECH_LEVEL) -> str:
     """The base64 PCM16 at 24 kHz of `count` samples of one level."""
-    return base64.b64encode(struct.pack("<h", level) * count).decode()
+    return base64.b64encode(level_pcm(count, level)).decode()
 
 
 def audio(seconds: float, level: int = SPEECH_LEVEL) -> str:
     """The base64 PCM16 at 24 kHz of a constant level `seconds` long."""
-    return samples(int(seconds * INPUT_RATE), level)
+    return base64.b64encode(tone_pcm(seconds, level)).decode()
 
 
 def windows(count: int, level: int = SPEECH_LEVEL) -> str:

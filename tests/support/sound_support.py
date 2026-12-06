@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
 WAIT_SECONDS = 5.0
 FRAMES = 3
+LAUGH = {"Laughter": 0.4}
 LABELS = (
     "Speech",
     "Laughter",
