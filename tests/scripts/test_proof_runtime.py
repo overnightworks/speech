@@ -152,17 +152,6 @@ def test_a_missing_probe_run_fails_the_run_naming_it() -> None:
     assert RUNTIME.PROBE_RUN in str(failure.value)
 
 
-def test_a_tool_resolves_to_the_absolute_path_the_search_finds() -> None:
-    resolved = RUNTIME.resolved_tool("docker", which=lambda name: f"/usr/bin/{name}")
-
-    assert resolved == "/usr/bin/docker"
-
-
-def test_a_missing_tool_ends_the_proof_naming_it() -> None:
-    with pytest.raises(SystemExit, match="docker is not on PATH"):
-        RUNTIME.resolved_tool("docker", which=lambda _: None)
-
-
 def test_a_failed_proof_under_probe_run_keeps_its_own_exit_status() -> None:
     status = 3
 

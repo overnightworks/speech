@@ -47,6 +47,7 @@ class FakeDocker:
             '  case "$word" in image|down|logs) name=$word; break;; esac\n'
             "done\n"
             'echo "$name broke" >&2\n'
+            'echo "${name:-none} out"\n'
             'case " $FAKE_DOCKER_FAILING " in *" ${name:-none} "*) exit 1;; esac\n',
             directory,
         )
@@ -243,7 +244,7 @@ def test_a_service_started_with_an_override_keeps_the_log_and_the_proofs_files(
     stack = image_stack.start_with(session, override)
 
     assert stack.files == (*session.compose.files, override)
-    assert len(session.logs) == 1
+    assert session.logs == ["logs out\n"]
     assert "--force-recreate" in fake_docker.lines[-1]
     assert fake_docker.lines[-1][-1] == image_stack.SERVICE
 

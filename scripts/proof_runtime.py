@@ -294,9 +294,9 @@ def proof_voice(offered: frozenset[VoiceId]) -> VoiceId:
     )
 
 
-def resolved_tool(name: str, which: Callable[[str], str | None] = shutil.which) -> str:
+def resolved_tool(name: str) -> str:
     """The absolute path of the tool `name`; without it the proof does not run."""
-    path = which(name)
+    path = shutil.which(name)
     if path is None:
         message = f"{name} is not on PATH; the proof does not run without it"
         raise SystemExit(message)
