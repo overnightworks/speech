@@ -1,8 +1,0 @@
-claim_id = "59674c5be9ef431a969313506add49e4"
-agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
-role = "builder"
-base = "e3980c09b79accb3a47b8f21ca9706e1c16e3264"
-branch = "claude/issue-849-speaking-records"
-scope = ["docs/wire.md", "packages/client/src/speech_client/_speech_stream.py", "packages/client/src/speech_client/speak.py", "packages/client/src/speech_client/voice_preference.py", "packages/client/src/speech_client/wire.py", "packages/client/tests/support/scripted_service_support.py", "packages/client/tests/test_speak.py", "packages/client/tests/test_speak_events.py", "packages/client/tests/test_voice_preference.py", "packages/client/tests/test_wire.py", "scripts/contract_client.py", "scripts/image_stack.py", "scripts/proof_runtime.py", "scripts/prove_hearing.py", "tests/scripts/test_contract_client.py", "tests/scripts/test_image_stack.py", "tests/scripts/test_proof_runtime.py", "tests/scripts/test_prove_hearing.py", "tests/support/browser_support.py", "tests/support/identity_support.py", "tests/support/speak_support.py", "tests/test_wire_route_client_speak.py", "tests/test_wire_route_client_speak_sse.py"]
-opened_commit = "d19522cfecdb33e7e8f37650a4963c70143d97df"
-whole_reason = "The speaking calls' signatures change once: the client modules, every caller in scripts and test support, their tests and the wire sentences naming the shape move in one commit, or the client and its callers do not import together."
