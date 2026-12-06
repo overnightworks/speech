@@ -318,11 +318,16 @@ class SessionFailedError(Exception):
 
 
 async def session_final(live_turn: Callable[[], Awaitable[LiveTurn]]) -> float:
-    """The next turn's final; a turn that exits the command fails only its session."""
+    """The next turn's final; a turn that fails with a message fails only its session.
+
+    A turn that asks the command to exit, with a status and no message, still does.
+    """
     try:
         return final_after_speech_stopped(await live_turn())
     except SystemExit as failed:
-        raise SessionFailedError(str(failed.code)) from failed
+        if not isinstance(failed.code, str):
+            raise
+        raise SessionFailedError(failed.code) from failed
 
 
 async def session_turns(

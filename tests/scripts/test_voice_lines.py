@@ -485,14 +485,17 @@ def concurrent_arguments(**changes: object) -> SimpleNamespace:
 
 
 def scripted_turns(*finals_per_turn: float | str) -> Callable[[], Awaitable[LiveTurn]]:
-    """Live turns that end after the given seconds; a string is a failed session."""
+    """Live turns that end after the given seconds.
+
+    A string is a failed session, an integer an exit request.
+    """
     values = iter(finals_per_turn)
 
     async def turn() -> LiveTurn:
         value = next(values)
-        if isinstance(value, str):
-            raise SystemExit(value)
-        return live_turn(1.0, 1.0 + value)
+        if isinstance(value, float):
+            return live_turn(1.0, 1.0 + value)
+        raise SystemExit(value)
 
     return turn
 
@@ -508,6 +511,13 @@ def test_concurrent_sessions_report_each_sessions_warm_finals_and_hold_the_line(
         result["sessions"] == [{"warmups": [2.0], "live_final_seconds": [2.0, 2.0]}] * 2
     )
     assert result["met"] is True
+
+
+def test_a_turn_that_asks_to_exit_ends_the_command_and_fails_no_session() -> None:
+    with pytest.raises(SystemExit) as raised:
+        LINES.measure_sessions(concurrent_arguments(), scripted_turns(2.0, 0))
+
+    assert raised.value.code == 0
 
 
 def test_a_session_refused_busy_misses_the_line_and_is_named() -> None:
