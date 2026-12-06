@@ -1,0 +1,7 @@
+claim_id = "b759029fb76f4447a81377ff7a4cb2d1"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "5c81be1bc9d4f1d58d9912bfd61fbaca291fec30"
+branch = "claude/issue-838-test-twins"
+scope = ["packages/client/tests/test_wire.py", "quality/baseline.toml", "tests/test_config.py"]
+opened_commit = "68d39acebfd3501db939397f951409af41c3a7d9"
