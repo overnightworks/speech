@@ -41,18 +41,24 @@ def _requirement_name(requirement: str) -> str:
 
 
 def _host_pins(project: dict[str, Any]) -> tuple[str, ...]:
-    """The dev-group URL requirements that a runtime dependency names without a URL."""
-    by_name_only = {
+    """The Git pins of the dependencies the distribution declares by name only."""
+    sources = {
+        _requirement_name(name): source
+        for name, source in project.get("tool", {})
+        .get("uv", {})
+        .get("sources", {})
+        .items()
+        if "git" in source
+    }
+    by_name_only = (
         _requirement_name(requirement)
         for requirement in project["project"].get("dependencies", [])
         if "@" not in requirement
-    }
+    )
     return tuple(
-        requirement
-        for requirement in project.get("dependency-groups", {}).get("dev", [])
-        if isinstance(requirement, str)
-        and "@" in requirement
-        and _requirement_name(requirement) in by_name_only
+        f"{name} @ git+{sources[name]['git']}@{sources[name]['rev']}"
+        for name in by_name_only
+        if name in sources
     )
 
 
