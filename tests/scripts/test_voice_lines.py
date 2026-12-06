@@ -514,8 +514,11 @@ def test_concurrent_sessions_report_each_sessions_warm_finals_and_hold_the_line(
 
 
 def test_a_turn_that_asks_to_exit_ends_the_command_and_fails_no_session() -> None:
+    arguments = concurrent_arguments()
+    turn = scripted_turns(2.0, 0)
+
     with pytest.raises(SystemExit) as raised:
-        LINES.measure_sessions(concurrent_arguments(), scripted_turns(2.0, 0))
+        LINES.measure_sessions(arguments, turn)
 
     assert raised.value.code == 0
 
