@@ -80,15 +80,14 @@ class TurnEndedBy(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class TurnEnd:
-    """A turn's 16 kHz audio, where it lay in the session and how much of it was speech.
+    """A turn's 16 kHz audio, where it ended in the session and its speech share.
 
-    The audio starts a pre-roll before the speech; the milliseconds count the
+    The audio starts a pre-roll before the speech; `end_ms` counts the
     session's audio, the dropped audio between turns included. `silence_ms` is
     the silence that ended the turn, `0` for a turn another end cut.
     """
 
     pcm: bytes
-    start_ms: int
     end_ms: int
     voiced_seconds: float
     ended_by: TurnEndedBy
@@ -439,7 +438,6 @@ class HearingSession:
         return [
             TurnEnd(
                 pcm,
-                start // _SAMPLES_PER_MILLISECOND,
                 end // _SAMPLES_PER_MILLISECOND,
                 voiced_seconds,
                 ended_by,

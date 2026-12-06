@@ -157,8 +157,8 @@ def test_a_turn_starts_a_pre_roll_before_its_speech_and_drops_older_audio() -> N
 
     (ended,) = ends(session.add(speech(30) + quiet(SILENT_WINDOWS)))
 
-    assert ended.start_ms == pytest.approx(speech_ms - PRE_ROLL_MS, abs=1)
     held = len(ended.pcm) / BYTES_PER_SECOND
+    assert ended.end_ms - held * 1000 == pytest.approx(speech_ms - PRE_ROLL_MS, abs=1)
     assert held == pytest.approx(
         PRE_ROLL_SECONDS + (30 + SILENT_WINDOWS) * WINDOW_SECONDS, abs=WINDOW_SECONDS
     )
@@ -174,7 +174,8 @@ def test_a_turn_after_a_gap_counts_its_place_in_the_session_audio() -> None:
 
     first_end_ms = round((30 + SILENT_WINDOWS) * WINDOW_SECONDS * 1000)
     speech_ms = first_end_ms + round(200 * WINDOW_SECONDS * 1000)
-    assert ended.start_ms == pytest.approx(speech_ms - PRE_ROLL_MS, abs=1)
+    held_ms = len(ended.pcm) / BYTES_PER_SECOND * 1000
+    assert ended.end_ms - held_ms == pytest.approx(speech_ms - PRE_ROLL_MS, abs=1)
     assert ended.end_ms == pytest.approx(
         speech_ms + (30 + SILENT_WINDOWS) * WINDOW_SECONDS * 1000, abs=1
     )
@@ -201,11 +202,12 @@ def test_audio_that_crosses_the_cap_ends_the_turn_at_the_cap_and_opens_the_next(
 
     (ended,) = ends(events)
     assert len(ended.pcm) == round(MAX_TURN_SECONDS * BYTES_PER_SECOND)
-    assert ended.end_ms - ended.start_ms == round(MAX_TURN_SECONDS * 1000)
+    assert ended.end_ms == round(MAX_TURN_SECONDS * 1000)
     assert ended.ended_by is TurnEndedBy.CAP
     rest = session.commit()
     assert isinstance(rest, TurnEnd)
-    assert rest.start_ms == ended.end_ms
+    rest_ms = len(rest.pcm) / BYTES_PER_SECOND * 1000
+    assert rest.end_ms - rest_ms == pytest.approx(ended.end_ms, abs=1)
     assert len(rest.pcm) / BYTES_PER_SECOND == pytest.approx(1.0, abs=WINDOW_SECONDS)
 
 
@@ -283,7 +285,6 @@ def test_a_commit_ends_the_open_turn_at_once_for_the_client() -> None:
 
     assert ended == TurnEnd(
         pcm=speech(20),
-        start_ms=0,
         end_ms=round(20 * WINDOW_SECONDS * 1000),
         voiced_seconds=pytest.approx(20 * WINDOW_SECONDS),
         ended_by=TurnEndedBy.CLIENT,
@@ -308,4 +309,5 @@ def test_a_turn_ended_by_the_client_leaves_the_next_to_start_at_its_end() -> Non
 
     assert isinstance(first, TurnEnd)
     assert isinstance(second, TurnEnd)
-    assert second.start_ms == first.end_ms
+    second_ms = len(second.pcm) / BYTES_PER_SECOND * 1000
+    assert second.end_ms - second_ms == pytest.approx(first.end_ms, abs=1)
