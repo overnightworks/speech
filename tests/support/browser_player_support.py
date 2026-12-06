@@ -318,24 +318,26 @@ class SteppedStage(Stage):
             seconds * self.stepping.sample_rate / self.stepping.quantum_frames
         )
 
-    async def render(self, quanta: int) -> dict[str, int]:
+    async def render(
+        self, quanta: int, within_seconds: float = WAIT_SECONDS
+    ) -> dict[str, int]:
         """Render `quanta` render quanta and leave the page's timers where they were.
 
         Returns the frames the context has rendered so far. The page is as late as a
         loaded one: its timers run with the next step. It ends its step once the ear's
         reports have arrived, whatever they say, so a repeated or missing report shows
         as a marker and never stalls the step; a page that does not answer in
-        `WAIT_SECONDS` fails it, naming the step.
+        `within_seconds` fails it, naming the step.
         """
         try:
             return await asyncio.wait_for(
                 self.page.evaluate("quanta => window.playerPage.step(quanta)", quanta),
-                WAIT_SECONDS,
+                within_seconds,
             )
         except TimeoutError as overrun:
             message = (
                 f"the page did not end a step of {quanta} render quanta within "
-                f"{WAIT_SECONDS} s; its state is in the cell's failure record"
+                f"{within_seconds} s; its state is in the cell's failure record"
             )
             raise TimeoutError(message) from overrun
 

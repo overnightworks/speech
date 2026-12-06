@@ -24,7 +24,8 @@ from tests.support.browser_support import AppSide
 if TYPE_CHECKING:
     from playwright.async_api import Page
 
-# What the page showed a cell that heard a sound and paused it.
+# What the page showed a cell that heard a sound and paused it: the page's
+# `snapshot()` as the pause cell returned it, recorded again when its shape changes.
 PAUSED_SOUND = Path(__file__).parent / "fixtures" / "browser" / "paused_sound.json"
 
 
@@ -94,15 +95,12 @@ def test_a_cell_that_opened_two_stages_keeps_the_recording_of_each(
     assert take_recordings() == []
 
 
-def test_a_step_the_page_does_not_end_fails_naming_the_step(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(browser_player_support, "WAIT_SECONDS", 0.01)
+def test_a_step_the_page_does_not_end_fails_naming_the_step(tmp_path: Path) -> None:
     stage = SteppedStage(
         AppSide.new(), cast("Page", StalledPage()), "", Recording(tmp_path)
     )
 
-    rendering = stage.render(7)
+    rendering = stage.render(7, within_seconds=0.01)
 
     with pytest.raises(TimeoutError, match="step of 7 render quanta"):
         asyncio.run(rendering)
