@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from speech_client.testing import FakeSpeechService, OffWireRequest
+from speech_client.testing import FakeSpeechService, OffWireRequestError
 from speech_client.wire import SPEECH_PATH
 
 if TYPE_CHECKING:
@@ -59,7 +59,7 @@ def test_a_request_the_wire_does_not_allow_is_answered_400_and_fails_the_exit(
 
     assert answered == (HTTPStatus.BAD_REQUEST, b"")
     (defect,) = failed.value.exceptions
-    assert isinstance(defect, OffWireRequest)
+    assert isinstance(defect, OffWireRequestError)
     assert all(name in str(defect) for name in named)
     assert PLANTED_HEADER_VALUE not in str(defect)
     address = urlsplit(fake.origin)

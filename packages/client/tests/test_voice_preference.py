@@ -1,4 +1,4 @@
-"""The speaking call with an ordered voice preference against a scripted service."""
+"""The speaking call with an ordered voice preference, against the fake service."""
 
 from __future__ import annotations
 
@@ -7,14 +7,16 @@ from typing import TYPE_CHECKING
 import pytest
 from pydantic import ValidationError
 
-from packages.client.tests.support.scripted_service_support import (
-    SAMPLE_RATE,
-    WAV,
-    scripted_service,
-)
 from speech_client import voice_preference
 from speech_client.outcomes import Cut, Malformed, OverCap, PastDeadline, Unreachable
 from speech_client.speak import Finished, Refused
+from speech_client.testing import (
+    SAMPLE_RATE,
+    AudioAnswer,
+    FakeSpeechService,
+    RefusalAnswer,
+    health_offering,
+)
 from speech_client.voice_preference import (
     CallerTokens,
     SpeakingBounds,
@@ -25,7 +27,7 @@ from speech_client.voice_preference import (
 from speech_client.wire import HEALTH_PATH, Language, RefusalCode, VoiceId, refusal
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from packages.client.tests.support.listener_support import RawListener
     from speech_client.voice_preference import PreferenceStreamItem
@@ -35,9 +37,15 @@ CAP_BYTES = 1024 * 1024
 TONE = "calm"
 PAST = DEADLINE_SECONDS + 1
 UNAVAILABLE = refusal(RefusalCode.UNAVAILABLE, "voice")
+UNAVAILABLE_ANSWER = RefusalAnswer(UNAVAILABLE)
+AUDIO = b"".join(AudioAnswer().parts)
 
 
 TOKENS = CallerTokens("workload-token", "person-token")
+
+
+def _asked_voices(fake: FakeSpeechService) -> tuple[VoiceId, ...]:
+    return tuple(asked.request.voice for asked in fake.speech_requests)
 
 
 def _speech(
@@ -66,36 +74,40 @@ def _stream(
 
 
 def test_the_first_voice_of_the_preference_that_is_offered_ready_speaks() -> None:
-    offered = {VoiceId.KERSTIN: True, VoiceId.THORSTEN: True, VoiceId.RYAN: True}
-    with scripted_service(offered) as (base_url, service):
-        first, *chunks, end = _stream(base_url, [VoiceId.RYAN, VoiceId.THORSTEN])
+    offered = (VoiceId.KERSTIN, VoiceId.THORSTEN, VoiceId.RYAN)
+    with FakeSpeechService() as fake:
+        fake.answer_health(health_offering(offered))
+        first, *chunks, end = _stream(fake.origin, [VoiceId.RYAN, VoiceId.THORSTEN])
 
     assert first == VoiceChosen(VoiceId.RYAN, instructions_left_out=False)
-    assert b"".join(chunks) == WAV
+    assert b"".join(chunks) == AUDIO
     assert end == Finished(4 / SAMPLE_RATE)
-    assert [asked["voice"] for asked in service.asked] == [VoiceId.RYAN]
+    assert _asked_voices(fake) == (VoiceId.RYAN,)
 
 
 @pytest.mark.parametrize(
-    ("preference", "offered", "language", "spoke"),
+    ("preference", "ready", "unready", "language", "spoke"),
     [
         pytest.param(
             [VoiceId.RYAN, VoiceId.THORSTEN],
-            {VoiceId.THORSTEN: True},
+            [VoiceId.THORSTEN],
+            [],
             Language.DE,
             VoiceId.THORSTEN,
             id="not-offered",
         ),
         pytest.param(
             [VoiceId.RYAN, VoiceId.THORSTEN],
-            {VoiceId.RYAN: False, VoiceId.THORSTEN: True},
+            [VoiceId.THORSTEN],
+            [VoiceId.RYAN],
             Language.DE,
             VoiceId.THORSTEN,
             id="not-ready",
         ),
         pytest.param(
             [VoiceId.THORSTEN, VoiceId.NORMAN],
-            {VoiceId.THORSTEN: True, VoiceId.NORMAN: True},
+            [VoiceId.THORSTEN, VoiceId.NORMAN],
+            [],
             Language.EN,
             VoiceId.NORMAN,
             id="not-in-the-language",
@@ -104,12 +116,14 @@ def test_the_first_voice_of_the_preference_that_is_offered_ready_speaks() -> Non
 )
 def test_a_voice_not_offered_ready_in_the_language_is_skipped(
     preference: list[VoiceId],
-    offered: dict[VoiceId, bool],
+    ready: list[VoiceId],
+    unready: list[VoiceId],
     language: Language,
     spoke: VoiceId,
 ) -> None:
-    with scripted_service(offered) as (base_url, _):
-        first, *_rest = _stream(base_url, preference, language=language)
+    with FakeSpeechService() as fake:
+        fake.answer_health(health_offering(ready, unready=unready))
+        first, *_rest = _stream(fake.origin, preference, language=language)
 
     assert isinstance(first, VoiceChosen)
     assert first.voice == spoke
@@ -122,19 +136,22 @@ def test_a_voice_not_offered_ready_in_the_language_is_skipped(
 def test_instructions_go_only_to_a_voice_that_takes_them(
     voice: VoiceId, *, instructions_left_out: bool
 ) -> None:
-    with scripted_service({voice: True}) as (base_url, service):
+    with FakeSpeechService() as fake:
+        fake.answer_health(health_offering([voice]))
         first, *_rest = _stream(
-            base_url, [voice], language=Language.DE, instructions=TONE
+            fake.origin, [voice], language=Language.DE, instructions=TONE
         )
 
     assert isinstance(first, VoiceChosen)
     assert first.instructions_left_out is instructions_left_out
-    assert ("instructions" in service.asked[0]) is not instructions_left_out
+    (asked,) = fake.speech_requests
+    assert (asked.request.instructions is None) is instructions_left_out
 
 
 def test_instructions_never_given_are_not_reported_left_out() -> None:
-    with scripted_service({VoiceId.THORSTEN: True}) as (base_url, _):
-        first, *_rest = _stream(base_url, [VoiceId.THORSTEN])
+    with FakeSpeechService() as fake:
+        fake.answer_health(health_offering([VoiceId.THORSTEN]))
+        first, *_rest = _stream(fake.origin, [VoiceId.THORSTEN])
 
     assert isinstance(first, VoiceChosen)
     assert not first.instructions_left_out
@@ -144,48 +161,38 @@ def test_a_voice_that_turns_unavailable_mid_call_hands_over_to_the_next_offered(
     None
 ):
     """The switch also takes Thorsten away: only a fresh health read shows it."""
-    offered = {VoiceId.RYAN: True, VoiceId.THORSTEN: True, VoiceId.KERSTIN: True}
+    everyone = health_offering([VoiceId.RYAN, VoiceId.THORSTEN, VoiceId.KERSTIN])
     preference = [VoiceId.RYAN, VoiceId.THORSTEN, VoiceId.KERSTIN]
 
-    def switch(voice: VoiceId) -> None:
-        if voice is VoiceId.RYAN:
-            del offered[VoiceId.RYAN], offered[VoiceId.THORSTEN]
-
-    with scripted_service(offered) as (base_url, service):
-        service.unavailable_on_speak.add(VoiceId.RYAN)
-        service.on_speak = switch
-        first, *chunks, end = _stream(base_url, preference, instructions=TONE)
+    with FakeSpeechService() as fake:
+        fake.answer_health(everyone, health_offering([VoiceId.KERSTIN]))
+        fake.answer_speech(UNAVAILABLE_ANSWER, AudioAnswer())
+        first, *chunks, end = _stream(fake.origin, preference, instructions=TONE)
 
     assert first == VoiceChosen(VoiceId.KERSTIN, instructions_left_out=True)
-    assert b"".join(chunks) == WAV
+    assert b"".join(chunks) == AUDIO
     assert isinstance(end, Finished)
-    assert [asked["voice"] for asked in service.asked] == [
-        VoiceId.RYAN,
-        VoiceId.KERSTIN,
-    ]
+    assert _asked_voices(fake) == (VoiceId.RYAN, VoiceId.KERSTIN)
 
 
 def test_a_voice_that_turned_unavailable_is_not_asked_again() -> None:
-    offered = {VoiceId.RYAN: True, VoiceId.THORSTEN: True}
-    with scripted_service(offered) as (base_url, service):
-        service.unavailable_on_speak.update(offered)
-        items = _stream(base_url, [VoiceId.RYAN, VoiceId.THORSTEN])
+    with FakeSpeechService() as fake:
+        fake.answer_speech(UNAVAILABLE_ANSWER)
+        items = _stream(fake.origin, [VoiceId.RYAN, VoiceId.THORSTEN])
 
     assert items == [Refused(UNAVAILABLE)]
-    assert [asked["voice"] for asked in service.asked] == [
-        VoiceId.RYAN,
-        VoiceId.THORSTEN,
-    ]
+    assert _asked_voices(fake) == (VoiceId.RYAN, VoiceId.THORSTEN)
 
 
 def test_no_voice_of_the_preference_offered_is_the_refusal_alone_without_a_speak() -> (
     None
 ):
-    with scripted_service({VoiceId.KERSTIN: True}) as (base_url, service):
-        items = _stream(base_url, [VoiceId.RYAN, VoiceId.THORSTEN])
+    with FakeSpeechService() as fake:
+        fake.answer_health(health_offering([VoiceId.KERSTIN]))
+        items = _stream(fake.origin, [VoiceId.RYAN, VoiceId.THORSTEN])
 
     assert items == [Refused(UNAVAILABLE)]
-    assert service.asked == []
+    assert fake.speech_requests == ()
 
 
 def test_a_service_nothing_listens_on_is_unreachable(refused_url: str) -> None:
@@ -219,16 +226,16 @@ def test_a_health_that_breaks_the_wire_is_malformed(
 
 
 class _Clock:
-    """A clock a test moves past the deadline when the service does something."""
+    """A clock a test moves past the deadline when the fake has taken a request."""
 
     def __init__(self) -> None:
-        self.now = 0.0
+        self.passed: Callable[[], bool] = lambda: False
 
     def __call__(self) -> float:
-        return self.now
+        return PAST if self.passed() else 0.0
 
-    def pass_the_deadline(self, *_ignored: object) -> None:
-        self.now = PAST
+    def pass_the_deadline(self) -> None:
+        self.passed = lambda: True
 
 
 @pytest.fixture
@@ -240,34 +247,36 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> _Clock:
 
 
 @pytest.mark.parametrize(
-    ("passes_on", "asked"),
+    ("requests_taken", "asked"),
     [
-        pytest.param("health", [], id="after-the-health-read"),
-        pytest.param("speak", [VoiceId.RYAN], id="after-a-speak"),
+        pytest.param(lambda fake: fake.health_requests, (), id="after-the-health-read"),
+        pytest.param(
+            lambda fake: fake.speech_requests,
+            (VoiceId.RYAN,),
+            id="after-a-speak",
+        ),
     ],
 )
 def test_the_reads_and_speaks_share_one_deadline(
-    clock: _Clock, passes_on: str, asked: list[VoiceId]
+    clock: _Clock,
+    requests_taken: Callable[[FakeSpeechService], tuple[object, ...]],
+    asked: tuple[VoiceId, ...],
 ) -> None:
-    offered = {VoiceId.RYAN: True, VoiceId.THORSTEN: True}
-    with scripted_service(offered) as (base_url, service):
-        service.unavailable_on_speak.add(VoiceId.RYAN)
-        if passes_on == "health":
-            service.on_health = clock.pass_the_deadline
-        else:
-            service.on_speak = clock.pass_the_deadline
-        items = _stream(base_url, [VoiceId.RYAN, VoiceId.THORSTEN])
+    with FakeSpeechService() as fake:
+        fake.answer_speech(UNAVAILABLE_ANSWER)
+        clock.passed = lambda: len(requests_taken(fake)) == 1
+        items = _stream(fake.origin, [VoiceId.RYAN, VoiceId.THORSTEN])
 
     assert items == [PastDeadline()]
-    assert [VoiceId(request["voice"]) for request in service.asked] == asked
+    assert _asked_voices(fake) == asked
 
 
 def test_a_deadline_passed_after_the_voice_is_chosen_ends_before_the_audio(
     clock: _Clock,
 ) -> None:
-    with scripted_service({VoiceId.RYAN: True}) as (base_url, _):
+    with FakeSpeechService() as fake:
         stream = speak_stream_with_preference(
-            SpeakingBounds(base_url, DEADLINE_SECONDS, CAP_BYTES),
+            SpeakingBounds(fake.origin, DEADLINE_SECONDS, CAP_BYTES),
             _speech([VoiceId.RYAN]),
             TOKENS,
         )
@@ -292,15 +301,16 @@ def test_a_bound_at_or_below_zero_raises_even_when_no_voice_is_offered(
     deadline_seconds: float, cap_bytes: int
 ) -> None:
     speech = _speech([VoiceId.THORSTEN])
-    with scripted_service({}) as (base_url, _):
-        bounds = SpeakingBounds(base_url, deadline_seconds, cap_bytes)
+    with FakeSpeechService() as fake:
+        fake.answer_health(health_offering(()))
+        bounds = SpeakingBounds(fake.origin, deadline_seconds, cap_bytes)
         with pytest.raises(ValueError, match=r"above 0"):
             speak_stream_with_preference(bounds, speech, TOKENS)
 
 
 def test_an_audio_over_the_cap_ends_the_stream_as_over_cap() -> None:
-    with scripted_service({VoiceId.THORSTEN: True}) as (base_url, _):
-        items = _stream(base_url, [VoiceId.THORSTEN], cap_bytes=1)
+    with FakeSpeechService() as fake:
+        items = _stream(fake.origin, [VoiceId.THORSTEN], cap_bytes=1)
 
     assert items[-1] == OverCap()
 
@@ -325,12 +335,11 @@ def test_a_defect_of_the_request_raises_before_the_network() -> None:
 def test_the_stream_ends_as_the_failure_after_a_chunk_and_tries_no_other_voice() -> (
     None
 ):
-    offered = {VoiceId.RYAN: True, VoiceId.THORSTEN: True}
-    with scripted_service(offered) as (base_url, service):
-        service.cut_after_first_chunk.add(VoiceId.RYAN)
-        first, *chunks, end = _stream(base_url, [VoiceId.RYAN, VoiceId.THORSTEN])
+    with FakeSpeechService() as fake:
+        fake.answer_speech(AudioAnswer(cut=True))
+        first, *chunks, end = _stream(fake.origin, [VoiceId.RYAN, VoiceId.THORSTEN])
 
     assert first == VoiceChosen(VoiceId.RYAN, instructions_left_out=False)
-    assert b"".join(chunks) == WAV
+    assert b"".join(chunks) == AUDIO
     assert end == Cut()
-    assert [asked["voice"] for asked in service.asked] == [VoiceId.RYAN]
+    assert _asked_voices(fake) == (VoiceId.RYAN,)

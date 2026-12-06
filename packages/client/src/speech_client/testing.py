@@ -1,0 +1,393 @@
+"""A loopback fake of the speech service, for an app's tests of its speaking calls.
+
+`FakeSpeechService` is a context manager. On entry it serves one origin on
+127.0.0.1, on a thread and event loop of its own. `answer_health` and
+`answer_speech` queue the answers still to come: each request takes the next,
+and the last answers every request after it. `health_requests` and
+`speech_requests` hold what was asked, each speak parsed as the wire's
+`SpeechRequest`. Every answer is built from the client's own owners (`wav_head`,
+`wire`), so the fake follows the wire where it moves. The module imports no test
+framework, keeps no module-level state, listens only on 127.0.0.1 and logs
+nothing.
+
+Lifecycle and failures:
+
+- A request is recorded before the first byte of its answer is written. Records
+  are snapshots.
+- A request the wire does not allow (an unknown method or path, a speech body
+  that is no `SpeechRequest`) is answered `400` with an empty body. The exit
+  raises it as an `OffWireRequestError`, naming the method and path or the
+  fields at fault, never a header value or body text.
+- The exit stops the fake first, then raises every defect it took as one
+  `ExceptionGroup`; a test body's own error is chained as its context.
+- The stop cancels the connections still running, aborts the open ones without
+  waiting for a peer, closes the server and joins the thread within
+  `_STOP_SECONDS`: a stuck loop raises `TimeoutError` at the exit.
+- A client that leaves mid-request or mid-answer is no defect. Any other error
+  on the fake's thread stays on its connection's task and reaches the exit.
+
+The HTTP is hand-written HTTP/1.1 over asyncio streams, one request per
+connection. `http.server` is rejected because it cannot share one origin with a
+WebSocket upgrade, and FastAPI or uvicorn because they would be a new dependency
+of the published client.
+
+Not served: answers the wire does not allow (each app keeps a raw listener for
+them) and the live hearing session. An `opus` request is answered with the
+parts verbatim under `audio/ogg`: the fake builds no Ogg, so a test that asks for
+`opus` queues its own Ogg Opus parts, which carry the mark.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import contextlib
+import threading
+from collections import deque
+from dataclasses import dataclass, field
+from functools import partial
+from http import HTTPStatus
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Final, Self
+
+from pydantic import ValidationError
+
+from speech_client.wav_head import wav_header
+from speech_client.wire import (
+    CONTENT_TYPE_HEADER,
+    HEALTH_PATH,
+    RETRY_AFTER_HEADER,
+    SPEECH_PATH,
+    VOICES,
+    AudioEventType,
+    CatalogueVoice,
+    Health,
+    HearingHealth,
+    Refusal,
+    SentenceMarks,
+    SpeakingHealth,
+    SpeechRequest,
+    StreamFormat,
+    VoiceHealth,
+    VoiceId,
+    audio_event,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable, Iterable, Mapping
+
+SAMPLE_RATE: Final = 22_050
+_LOOPBACK: Final = "127.0.0.1"
+_STOP_SECONDS: Final = 5.0
+_HEARING_MODEL: Final = "whisper"
+_JSON: Final = "application/json"
+_FOUR_SAMPLES: Final = b"\x01\x00" * 4
+_LAST_CHUNK: Final = b"0\r\n\r\n"
+
+
+class OffWireRequestError(Exception):
+    """One request the wire does not allow; the exit raises them as one group."""
+
+
+@dataclass(frozen=True, slots=True)
+class HealthAsked:
+    """One health read: its headers, names in lower case."""
+
+    headers: Mapping[str, str]
+
+
+@dataclass(frozen=True, slots=True)
+class SpeechAsked:
+    """One speak: its headers, names in lower case, and its parsed body."""
+
+    headers: Mapping[str, str]
+    request: SpeechRequest
+
+
+@dataclass(frozen=True, slots=True)
+class AudioAnswer:
+    """A chunked 200 of `parts`, sent verbatim, one chunk or event per part.
+
+    A raw request is answered under its `response_format`'s media type. An
+    `sse` request is answered with one audio event per part, one marks event of
+    `marks`, then `done`. `cut` ends the answer without its end: no `done` and
+    no last chunk. The default parts are a WAV, right only for `wav`.
+    """
+
+    parts: tuple[bytes, ...] = (wav_header(SAMPLE_RATE), _FOUR_SAMPLES)
+    marks: SentenceMarks = field(default_factory=SentenceMarks)
+    cut: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class RefusalAnswer:
+    """The wire's refusal, with its status and, when given, `Retry-After`."""
+
+    refusal: Refusal
+    retry_after_seconds: int | None = None
+
+
+type SpeechAnswer = AudioAnswer | RefusalAnswer
+type _Sender = Callable[[asyncio.StreamWriter], Awaitable[None]]
+
+
+def _voice_health(
+    voice: VoiceId, *, ready: bool, sample_rate: int
+) -> tuple[str, VoiceHealth]:
+    catalogue: CatalogueVoice = VOICES[voice]
+    return voice.value, VoiceHealth(
+        model=catalogue.model,
+        name=catalogue.name,
+        languages=catalogue.languages,
+        takes_instructions=catalogue.takes_instructions,
+        ready=ready,
+        sample_rate=sample_rate,
+    )
+
+
+def health_offering(
+    ready: Iterable[VoiceId],
+    *,
+    unready: Iterable[VoiceId] = (),
+    sample_rate: int = SAMPLE_RATE,
+) -> Health:
+    """The health of a service that offers `ready` voices and `unready` ones."""
+    offered = {**dict.fromkeys(ready, True), **dict.fromkeys(unready, False)}
+    return Health(
+        speaking=SpeakingHealth(
+            ready=True,
+            voices=dict(
+                _voice_health(voice, ready=is_ready, sample_rate=sample_rate)
+                for voice, is_ready in offered.items()
+            ),
+        ),
+        hearing=HearingHealth(model=_HEARING_MODEL, ready=True),
+        card_memory_mb=0,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _Request:
+    method: str
+    path: str
+    headers: Mapping[str, str]
+    body: bytes
+
+
+async def _read_request(reader: asyncio.StreamReader) -> _Request:
+    text = (await reader.readuntil(b"\r\n\r\n")).decode("latin-1")
+    request_line, *header_lines = text.removesuffix("\r\n\r\n").split("\r\n")
+    method, _, target = request_line.partition(" ")
+    path, _, _version = target.partition(" ")
+    headers = {
+        name.lower(): value.strip()
+        for name, _, value in (line.partition(":") for line in header_lines)
+    }
+    body = await reader.readexactly(int(headers.get("content-length", "0")))
+    return _Request(method, path, MappingProxyType(headers), body)
+
+
+def _speech_request(body: bytes) -> SpeechRequest:
+    try:
+        return SpeechRequest.model_validate_json(body)
+    except ValidationError as error:
+        fields = "; ".join(
+            f"{'.'.join(map(str, problem['loc']))} {problem['type']}"
+            for problem in error.errors()
+        )
+        message = f"POST {SPEECH_PATH} body: {fields}"
+        raise OffWireRequestError(message) from None
+
+
+def _head(status: HTTPStatus, *headers: tuple[str, str]) -> bytes:
+    lines = [
+        f"HTTP/1.1 {status.value} {status.phrase}",
+        *(f"{name}: {value}" for name, value in headers),
+        "Connection: close",
+        "",
+        "",
+    ]
+    return "\r\n".join(lines).encode("latin-1")
+
+
+async def _send_whole(
+    writer: asyncio.StreamWriter,
+    status: HTTPStatus,
+    body: bytes,
+    *headers: tuple[str, str],
+) -> None:
+    writer.write(_head(status, ("Content-Length", str(len(body))), *headers) + body)
+    await writer.drain()
+
+
+async def _send_health(health: Health, writer: asyncio.StreamWriter) -> None:
+    await _send_whole(
+        writer,
+        HTTPStatus.OK,
+        health.model_dump_json().encode(),
+        (CONTENT_TYPE_HEADER, _JSON),
+    )
+
+
+async def _send_refusal(answer: RefusalAnswer, writer: asyncio.StreamWriter) -> None:
+    retry_after = (
+        ()
+        if answer.retry_after_seconds is None
+        else ((RETRY_AFTER_HEADER, str(answer.retry_after_seconds)),)
+    )
+    await _send_whole(
+        writer,
+        answer.refusal.status,
+        answer.refusal.model_dump_json().encode(),
+        (CONTENT_TYPE_HEADER, _JSON),
+        *retry_after,
+    )
+
+
+def _pieces(answer: AudioAnswer, speech: SpeechRequest) -> tuple[bytes, ...]:
+    if speech.stream_format is StreamFormat.AUDIO:
+        return answer.parts
+    events = (
+        *(
+            audio_event(
+                AudioEventType.DELTA, audio=base64.b64encode(part).decode("ascii")
+            )
+            for part in answer.parts
+        ),
+        audio_event(AudioEventType.MARKS, **answer.marks.model_dump(mode="json")),
+    )
+    return events if answer.cut else (*events, audio_event(AudioEventType.DONE))
+
+
+async def _send_audio(
+    answer: AudioAnswer, speech: SpeechRequest, writer: asyncio.StreamWriter
+) -> None:
+    writer.write(
+        _head(
+            HTTPStatus.OK,
+            (CONTENT_TYPE_HEADER, speech.media_type),
+            ("Transfer-Encoding", "chunked"),
+        )
+    )
+    for piece in _pieces(answer, speech):
+        writer.write(b"%x\r\n%b\r\n" % (len(piece), piece))
+        await writer.drain()
+    if not answer.cut:
+        writer.write(_LAST_CHUNK)
+        await writer.drain()
+
+
+def _take[Answer](answers: deque[Answer]) -> Answer:
+    """The next answer; the last one stays and answers every request after it."""
+    return answers.popleft() if len(answers) > 1 else answers[0]
+
+
+class FakeSpeechService:
+    """The speech service on a loopback origin, for as long as the context holds."""
+
+    origin: str
+
+    def __init__(self) -> None:
+        """Offer every voice of the catalogue as ready and answer a WAV."""
+        self._lock = threading.Lock()
+        self._health_answers = deque([health_offering(VOICES)])
+        self._speech_answers: deque[SpeechAnswer] = deque([AudioAnswer()])
+        self._health_requests: list[HealthAsked] = []
+        self._speech_requests: list[SpeechAsked] = []
+        self._tasks: set[asyncio.Task[None]] = set()
+
+    def answer_health(self, first: Health, *rest: Health) -> None:
+        """Answer the health reads still to come with these, in order."""
+        with self._lock:
+            self._health_answers = deque([first, *rest])
+
+    def answer_speech(self, first: SpeechAnswer, *rest: SpeechAnswer) -> None:
+        """Answer the speaks still to come with these, in order."""
+        with self._lock:
+            self._speech_answers = deque([first, *rest])
+
+    @property
+    def health_requests(self) -> tuple[HealthAsked, ...]:
+        """The health reads taken so far."""
+        with self._lock:
+            return tuple(self._health_requests)
+
+    @property
+    def speech_requests(self) -> tuple[SpeechAsked, ...]:
+        """The speaks taken so far."""
+        with self._lock:
+            return tuple(self._speech_requests)
+
+    def __enter__(self) -> Self:
+        """Serve on a thread of its own and set `origin`."""
+        self._loop = asyncio.new_event_loop()
+        self._thread = threading.Thread(
+            target=self._loop.run_forever, name="fake-speech-service", daemon=True
+        )
+        self._thread.start()
+        self._server = asyncio.run_coroutine_threadsafe(
+            asyncio.start_server(self._accept, _LOOPBACK, 0), self._loop
+        ).result(timeout=_STOP_SECONDS)
+        port = self._server.sockets[0].getsockname()[1]
+        self.origin = f"http://{_LOOPBACK}:{port}"
+        return self
+
+    def __exit__(self, *_error: object) -> None:
+        """Stop, then raise what the fake took off the wire."""
+        failures = asyncio.run_coroutine_threadsafe(self._stop(), self._loop).result(
+            timeout=_STOP_SECONDS
+        )
+        self._loop.call_soon_threadsafe(self._loop.stop)
+        self._thread.join(timeout=_STOP_SECONDS)
+        self._loop.close()
+        if failures:
+            message = "the fake speech service took requests it cannot answer"
+            raise ExceptionGroup(message, failures)
+
+    async def _stop(self) -> list[Exception]:
+        self._server.close()
+        self._server.abort_clients()
+        tasks = list(self._tasks)
+        for task in tasks:
+            task.cancel()
+        outcomes = await asyncio.gather(*tasks, return_exceptions=True)
+        await self._server.wait_closed()
+        return [outcome for outcome in outcomes if isinstance(outcome, Exception)]
+
+    def _accept(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        self._tasks.add(asyncio.create_task(self._serve(reader, writer)))
+
+    async def _serve(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        try:
+            with contextlib.suppress(ConnectionError, asyncio.IncompleteReadError):
+                request = await _read_request(reader)
+                try:
+                    send = self._accepted(request)
+                except OffWireRequestError:
+                    await _send_whole(writer, HTTPStatus.BAD_REQUEST, b"")
+                    raise
+                await send(writer)
+        finally:
+            writer.close()
+
+    def _accepted(self, request: _Request) -> _Sender:
+        """Record `request` and pick its answer, or raise `OffWireRequestError`."""
+        route = (request.method, request.path)
+        if route == ("GET", HEALTH_PATH):
+            with self._lock:
+                self._health_requests.append(HealthAsked(request.headers))
+                return partial(_send_health, _take(self._health_answers))
+        if route == ("POST", SPEECH_PATH):
+            speech = _speech_request(request.body)
+            with self._lock:
+                self._speech_requests.append(SpeechAsked(request.headers, speech))
+                answer = _take(self._speech_answers)
+            if isinstance(answer, RefusalAnswer):
+                return partial(_send_refusal, answer)
+            return partial(_send_audio, answer, speech)
+        message = f"{request.method} {request.path}"
+        raise OffWireRequestError(message)

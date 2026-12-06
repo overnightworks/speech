@@ -1,4 +1,9 @@
-"""The speaking call against a raw listener: what the real service never sends."""
+"""The speaking call against the fake service and a raw listener.
+
+The fake answers what the wire allows: a refusal, a busy with its wait, the
+request recorded, audio in any chunking and a stream cut after audio. Every other
+case is a raw listener's: an answer the real service never sends.
+"""
 
 from __future__ import annotations
 
@@ -16,7 +21,6 @@ from pydantic import ValidationError
 
 from packages.client.tests.support.elapsed_support import well_before
 from packages.client.tests.support.http_support import chunk, head
-from packages.client.tests.support.scripted_service_support import SAMPLE_RATE, wav_of
 from speech_client import hearing as hearing_module
 from speech_client import speak as speak_module
 from speech_client import utterances as utterances_module
@@ -35,6 +39,13 @@ from speech_client.speak import (
     speak,
     speak_stream,
 )
+from speech_client.testing import (
+    SAMPLE_RATE,
+    AudioAnswer,
+    FakeSpeechService,
+    RefusalAnswer,
+)
+from speech_client.wav_head import wav_header
 from speech_client.wire import (
     RETRY_AFTER_HEADER,
     SPEECH_PATH,
@@ -147,7 +158,7 @@ def test_an_origin_that_is_not_plain_http_without_a_path_raises(
 
 _WAV_HEAD = head("200 OK", "Content-Type: audio/wav", "Transfer-Encoding: chunked")
 _OGG_HEAD = head("200 OK", "Content-Type: audio/ogg", "Transfer-Encoding: chunked")
-_WAV_BODY = wav_of(b"\x01\x00" * 4)
+_WAV_BODY = b"".join(AudioAnswer().parts)
 _OGG_BODY = b"OggS\0\0\0\0"
 
 
@@ -395,27 +406,22 @@ def test_an_answer_that_breaks_the_wire_is_malformed(
 
 
 @pytest.mark.parametrize(
-    ("status", "code", "param"),
+    ("code", "param"),
     [
         pytest.param(
-            "422 Unprocessable Entity",
             RefusalCode.INVALID_REQUEST,
             "voice",
             id="refusal-naming-the-field-at-fault",
         ),
-        pytest.param(
-            "401 Unauthorized", RefusalCode.UNAUTHORIZED, None, id="refusal-of-no-field"
-        ),
+        pytest.param(RefusalCode.UNAUTHORIZED, None, id="refusal-of-no-field"),
     ],
 )
 def test_a_refusal_of_the_wire_tells_its_status_code_and_field(
-    status: str,
-    code: RefusalCode,
-    param: RequestField | None,
-    raw_listener: RawListener,
+    code: RefusalCode, param: RequestField | None
 ) -> None:
-    with raw_listener(_refusal_response(status, code, param=param)) as (base_url, _):
-        outcome = _speak(_bounds(base_url))
+    with FakeSpeechService() as fake:
+        fake.answer_speech(RefusalAnswer(refusal(code, param)))
+        outcome = _speak(_bounds(fake.origin))
 
     assert isinstance(outcome, Refused)
     assert (outcome.status, outcome.code, outcome.param) == (
@@ -589,24 +595,19 @@ def test_a_request_the_voice_refuses_fails_before_the_network(
     assert requests == []
 
 
-def test_the_request_is_the_wires_body_and_headers(raw_listener: RawListener) -> None:
-    with raw_listener(_WAV_HEAD + chunk(_WAV_BODY) + chunk(b"")) as (
-        base_url,
-        requests,
-    ):
-        outcome = _speak(_bounds(base_url))
+def test_the_request_is_the_wires_body_and_headers() -> None:
+    with FakeSpeechService() as fake:
+        outcome = _speak(_bounds(fake.origin))
 
     assert outcome == Spoken(_WAV_BODY)
-    (request,) = requests
-    head, _, body = request.partition(b"\r\n\r\n")
-    lines = head.decode().split("\r\n")
-    assert lines[0] == f"POST {SPEECH_PATH} HTTP/1.1"
-    assert body == speech_request_body(SPEECH, ResponseFormat.WAV)
-    sent = {line.partition(": ")[0]: line.partition(": ")[2] for line in lines[1:]}
+    (asked,) = fake.speech_requests
+    assert asked.request.model_dump_json().encode() == speech_request_body(
+        SPEECH, ResponseFormat.WAV
+    )
     expected = speech_request_headers(
         workload_token=WORKLOAD_TOKEN, person_token=PERSON_TOKEN
     )
-    assert all(sent[name] == value for name, value in expected.items())
+    assert all(asked.headers[name.lower()] == value for name, value in expected.items())
 
 
 def _stream_spoken(base_url: str, traceparent: str | None) -> object:
@@ -663,35 +664,38 @@ def test_a_speaking_call_sends_the_callers_traceparent_over_the_ambient_one_or_n
     assert _sent_header_values(request, "tracestate") == []
 
 
-def test_a_429_with_a_whole_second_wait_is_busy(raw_listener: RawListener) -> None:
-    raw = _refusal_response(
-        "429 Too Many Requests", RefusalCode.BUSY, f"{RETRY_AFTER_HEADER}: 7"
-    )
+def test_a_429_with_a_whole_second_wait_is_busy() -> None:
+    busy = RefusalAnswer(refusal(RefusalCode.BUSY), retry_after_seconds=7)
 
-    with raw_listener(raw) as (base_url, _):
-        outcome = _speak(_bounds(base_url))
+    with FakeSpeechService() as fake:
+        fake.answer_speech(busy)
+        outcome = _speak(_bounds(fake.origin))
 
     assert isinstance(outcome, Busy)
-    assert outcome.wait.retry_after_seconds == 7  # noqa: PLR2004 - the header's value
+    assert outcome.wait.retry_after_seconds == busy.retry_after_seconds
+
+
+def _streamed_from(base_url: str) -> list[SpeakStreamItem]:
+    return list(speak_stream(_bounds(base_url), SPEECH, TOKENS))
 
 
 def _streamed(raw: bytes, raw_listener: RawListener) -> list[SpeakStreamItem]:
     with raw_listener(raw) as (base_url, _):
-        return list(speak_stream(_bounds(base_url), SPEECH, TOKENS))
+        return _streamed_from(base_url)
 
 
 @pytest.mark.parametrize("piece_bytes", [1, 7, 1000])
 def test_the_stream_ends_with_the_exact_seconds_whatever_the_chunking(
-    piece_bytes: int, raw_listener: RawListener
+    piece_bytes: int,
 ) -> None:
     """The length is counted from the PCM bytes, however the head is split."""
     pcm = b"\x01\x00" * 4410
-    wav = wav_of(pcm)
-    chunks = b"".join(
-        chunk(wav[at : at + piece_bytes]) for at in range(0, len(wav), piece_bytes)
-    )
+    wav = wav_header(SAMPLE_RATE) + pcm
+    parts = tuple(wav[at : at + piece_bytes] for at in range(0, len(wav), piece_bytes))
 
-    *pieces, end = _streamed(_WAV_HEAD + chunks + chunk(b""), raw_listener)
+    with FakeSpeechService() as fake:
+        fake.answer_speech(AudioAnswer(parts))
+        *pieces, end = _streamed_from(fake.origin)
 
     assert b"".join(pieces) == wav
     assert end == Finished(len(pcm) // 2 / SAMPLE_RATE)
@@ -701,7 +705,8 @@ def test_a_wav_without_audio_data_is_malformed_in_the_stream_and_the_blocking_ca
     raw_listener: RawListener,
 ) -> None:
     """Both calls take the same terminal check: the blocking one is the stream's end."""
-    raw = _WAV_HEAD + chunk(wav_of(b"", with_data=False)) + chunk(b"")
+    wav = wav_header(SAMPLE_RATE)
+    raw = _WAV_HEAD + chunk(wav[: wav.rindex(b"data")]) + chunk(b"")
 
     streamed = _streamed(raw, raw_listener)
     with raw_listener(raw) as (base_url, _):
@@ -726,7 +731,7 @@ def test_a_deadline_that_passes_while_the_stream_is_held_ends_it_past_the_deadli
 ) -> None:
     """The rest is buffered and needs no socket read, yet the stream does not finish."""
     now = 0.0
-    wav = wav_of(b"\x01\x00" * 100)
+    wav = wav_header(SAMPLE_RATE) + b"\x01\x00" * 100
     raw = _WAV_HEAD + chunk(wav) + chunk(b"\x01\x00" * 100) + chunk(b"")
 
     def pieces(connection: HTTPConnection) -> Iterator[bytes]:
@@ -748,12 +753,12 @@ def test_a_deadline_that_passes_while_the_stream_is_held_ends_it_past_the_deadli
     assert rest == [PastDeadline()]
 
 
-def test_a_stream_cut_off_after_audio_ends_cut_not_finished(
-    raw_listener: RawListener,
-) -> None:
+def test_a_stream_cut_off_after_audio_ends_cut_not_finished() -> None:
     """WIRE-90: the chunks that came stay, and the end is the failure."""
-    wav = wav_of(b"\x01\x00" * 100)
+    wav = wav_header(SAMPLE_RATE) + b"\x01\x00" * 100
 
-    items = _streamed(_WAV_HEAD + chunk(wav), raw_listener)
+    with FakeSpeechService() as fake:
+        fake.answer_speech(AudioAnswer((wav,), cut=True))
+        items = _streamed_from(fake.origin)
 
     assert items == [wav, Cut()]
