@@ -29,7 +29,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
-    "@types/audioworklet": "^0.0.102",
+    "@types/audioworklet": "^0.0.103",
     "@vitest/coverage-v8": "^5.1.2",
     "monocart-coverage-reports": "^3.3.1",
     "typescript": "^7.0.2",
