@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import re
 import threading
 from pathlib import Path
@@ -25,6 +24,7 @@ from speech_service.service import Runtime, RuntimeDependencies
 from tests.support.detector_support import LevelDetector
 from tests.support.fakes_support import FakeSpeaking, sine_pcm
 from tests.support.identity_support import valid_callers, valid_headers
+from tests.support.poll_support import wait_until_on_loop
 from tests.support.speak_support import SpeakCall, speak_scope
 from wav_audio import pcm_from_wav
 
@@ -253,9 +253,11 @@ def hearing_gate_is_free(runtime: Runtime) -> bool:
 
 async def hearing_gate_is_taken(runtime: Runtime) -> None:
     """Return once a request holds the hearing gate; its decode is then submitted."""
-    async with asyncio.timeout(WAIT_SECONDS):
-        while hearing_gate_is_free(runtime):  # noqa: ASYNC110 - the gate has no event to await
-            await asyncio.sleep(0)
+    await wait_until_on_loop(
+        lambda: not hearing_gate_is_free(runtime),
+        within=WAIT_SECONDS,
+        waited_for="a request to hold the hearing gate",
+    )
 
 
 def write_snapshot(

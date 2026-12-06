@@ -14,6 +14,8 @@ from packages.client.tests.support.elapsed_support import (
 )
 from packages.client.tests.support.hearing_support import (
     HEARD_DELTA,
+    SessionScenario,
+    holding_scenario,
     session_to,
 )
 from packages.client.tests.support.reconnect_support import (
@@ -22,6 +24,7 @@ from packages.client.tests.support.reconnect_support import (
     CHUNK_MS,
     UNAVAILABLE,
     WHOLE_RUN_SECONDS,
+    HearScenario,
     Tokens,
     collected,
     hear,
@@ -76,7 +79,13 @@ def test_one_byte_over_the_held_limit_ends_the_hearing_while_the_source_runs() -
         tokens = Tokens(2)
         async with scripted(drains, ends_in_order) as (port, _):
             session = session_to(
-                port, SESSION_DEADLINE_SECONDS, 3, SESSION_DEADLINE_SECONDS, tokens
+                port,
+                SessionScenario(
+                    deadline_seconds=SESSION_DEADLINE_SECONDS,
+                    held_limit_bytes=3,
+                    opening_seconds=SESSION_DEADLINE_SECONDS,
+                    token_source=tokens,
+                ),
             )
             async with session:
                 await tokens.reached(2)
@@ -111,7 +120,10 @@ def test_one_byte_over_the_held_limit_ends_the_hearing_during_a_pause() -> None:
 
     async def scenario() -> tuple[HearingOutcome | None, float]:
         async with scripted(drains, UNAVAILABLE) as (port, _):
-            session = session_to(port, 30, 1, 5)
+            session = session_to(
+                port,
+                holding_scenario(1),
+            )
             async with session:
                 async with asyncio.timeout(WHOLE_RUN_SECONDS):
                     await pausing.wait()
@@ -149,7 +161,10 @@ def test_the_needed_hold_is_held_through_a_reconnect_and_one_byte_more_is_not(
     async def scenario() -> tuple[HearingOutcome | None, list[Visit]]:
         tokens = Tokens(2)
         async with scripted(drains, reads(2)) as (port, visits):
-            session = session_to(port, 30, NEEDED_HOLD_BYTES, 5, tokens)
+            session = session_to(
+                port,
+                holding_scenario(NEEDED_HOLD_BYTES, tokens),
+            )
             async with session:
                 await tokens.reached(2)
                 session.send(bytes(NEEDED_HOLD_BYTES - 1))
@@ -175,7 +190,10 @@ def test_audio_held_while_reconnecting_reaches_the_new_session_in_order_once() -
             port,
             visits,
         ):
-            session = session_to(port, 30, 10, 5, tokens)
+            session = session_to(
+                port,
+                holding_scenario(10, tokens),
+            )
             async with session:
                 session.send(b"a")
                 session.send(b"b")
@@ -196,7 +214,10 @@ async def _positions_of(
 ) -> list[int]:
     tokens = Tokens(2)
     async with scripted(first, second) as (port, _):
-        session = session_to(port, 30, sum(chunk_sizes) + 1, 5, tokens)
+        session = session_to(
+            port,
+            holding_scenario(sum(chunk_sizes) + 1, tokens),
+        )
         async with session:
             for size in chunk_sizes:
                 session.send(bytes(size))
@@ -258,7 +279,10 @@ def test_an_event_after_a_reconnect_is_on_the_hearings_timeline(
     async def scenario() -> list[object]:
         tokens = Tokens(2)
         async with scripted(first, second) as (port, _):
-            session = session_to(port, 30, 3 * len(CHUNK) + 1, 5, tokens)
+            session = session_to(
+                port,
+                holding_scenario(3 * len(CHUNK) + 1, tokens),
+            )
             async with session:
                 for _ in range(3):
                     session.send(CHUNK)
@@ -285,7 +309,10 @@ def test_positions_stay_on_one_timeline_across_two_reconnects() -> None:
         second = reads(2, closes_with=DRAIN_CLOSE_CODE, says=(speech_started("x", 50),))
         third = says(speech_started("y", 10), then_close=1000)
         async with scripted(first, second, third) as (port, _):
-            session = session_to(port, 30, 100_000, 5, tokens)
+            session = session_to(
+                port,
+                holding_scenario(100_000, tokens),
+            )
             async with session:
                 reading = asyncio.create_task(collected(session))
                 for _ in range(3):
@@ -356,7 +383,10 @@ def test_reconnected_spans_the_audio_after_the_last_delivered_turn(
                     session.send(CHUNK)
 
             return (
-                await hear(port, held_limit_bytes=chunks * len(CHUNK), before=send)
+                await hear(
+                    port,
+                    HearScenario(held_limit_bytes=chunks * len(CHUNK), before=send),
+                )
             )[0]
 
     events = asyncio.run(scenario())

@@ -32,6 +32,7 @@ from packages.client.tests.support.hearing_support import (
     OPENING_MARGIN,
     PERSON_TOKEN,
     WORKLOAD_TOKEN,
+    SessionScenario,
     fixed_tokens,
     held_open,
     leaves,
@@ -320,7 +321,10 @@ def test_the_session_bounds_free_a_caller_leaving_a_service_ignoring_the_close(
     async def scenario() -> tuple[HearingOutcome | None, float]:
         async with stalled_service(says_first) as (port, opened):
             session = session_to(
-                port, deadline_seconds, opening_seconds=opening_seconds
+                port,
+                SessionScenario(
+                    deadline_seconds=deadline_seconds, opening_seconds=opening_seconds
+                ),
             )
             async with session:
                 await opened.wait()
@@ -340,7 +344,9 @@ def test_a_caller_cancelled_while_leaving_a_stalled_service_is_not_held_by_it() 
             started = time.monotonic()
             with contextlib.suppress(TimeoutError):
                 async with asyncio.timeout(0.3):
-                    async with session_to(port, 30, opening_seconds=30):
+                    async with session_to(
+                        port, SessionScenario(deadline_seconds=30, opening_seconds=30)
+                    ):
                         await opened.wait()
             return time.monotonic() - started
 
@@ -365,7 +371,7 @@ def test_a_send_after_the_held_limit_is_passed_never_reaches_the_peer() -> None:
 
         async with serve(records, LOOPBACK, 0) as server:
             port = server.sockets[0].getsockname()[1]
-            async with session_to(port, held_limit_bytes=2) as session:
+            async with session_to(port, SessionScenario(held_limit_bytes=2)) as session:
                 session.send(b"a")
                 async with asyncio.timeout(5):
                     await first_audio.wait()
@@ -451,7 +457,7 @@ def test_a_cancel_at_any_moment_after_an_orderly_end_returns_at_once(
     end: Callable[[HearingSession], Awaitable[None]], yields_before_cancel: int
 ) -> None:
     async def hearing(port: int, ended: asyncio.Event) -> None:
-        async with session_to(port, 30) as session:
+        async with session_to(port, SessionScenario(deadline_seconds=30)) as session:
             await ended.wait()
             await end(session)
 
@@ -474,7 +480,7 @@ def test_a_cancel_during_the_close_of_a_service_ignoring_it_ends_the_connection(
         peers: list[socket.socket] = []
 
         async def hearing(port: int, ended: asyncio.Event) -> None:
-            async with session_to(port, 30):
+            async with session_to(port, SessionScenario(deadline_seconds=30)):
                 await ended.wait()
 
         async with stalled_service(peers=peers) as (port, opened):
@@ -584,7 +590,9 @@ def test_a_session_settling_under_many_cancels_raises_a_short_traceback() -> Non
             raise asyncio.CancelledError
 
         async with stalled_service() as (port, _):
-            session = session_to(port, token_source=token_source_slow_to_cancel)
+            session = session_to(
+                port, SessionScenario(token_source=token_source_slow_to_cancel)
+            )
             caller = asyncio.create_task(held_open(session))
             await started.wait()
             caller.cancel()
@@ -682,7 +690,7 @@ def test_a_leave_whose_cancel_the_callers_code_turned_into_another_error_aborts(
     async def hearing(port: int, opened: asyncio.Event) -> None:
         async with (
             asyncio.timeout(0.3),
-            session_to(port, 30, opening_seconds=30),
+            session_to(port, SessionScenario(deadline_seconds=30, opening_seconds=30)),
         ):
             await opened.wait()
             await callers_code()

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from packages.client.tests.support.hearing_support import (
-    fixed_tokens,
+    SessionScenario,
     session_to,
 )
 from packages.client.tests.support.scripted_hearing_support import (
@@ -30,7 +31,7 @@ if TYPE_CHECKING:
     from websockets.asyncio.server import ServerConnection
 
     from packages.client.tests.support.scripted_hearing_support import Script
-    from speech_client.hearing import HearingOutcome, HearingSession, TokenSource
+    from speech_client.hearing import HearingOutcome, HearingSession
 
 
 BOUND = ReconnectBound(attempts=3, pause_seconds=0.05, within_seconds=3)
@@ -68,48 +69,45 @@ class Tokens:
         self._released[call].set()
 
 
-async def hear(  # noqa: PLR0913 - one keyword per thing a scenario varies
-    port: int,
-    *,
-    token_source: TokenSource = fixed_tokens,
-    deadline_seconds: float = WHOLE_RUN_SECONDS,
-    opening_seconds: float = 1,
-    held_limit_bytes: int = 1,
-    before: Callable[[HearingSession], None] = lambda _: None,
-    traceparent: str | None = None,
+@dataclass(frozen=True)
+class HearScenario(SessionScenario):
+    """What a reconnect scenario varies; it runs long and hears its opening in 1 s."""
+
+    deadline_seconds: float = WHOLE_RUN_SECONDS
+    opening_seconds: float = 1
+    before: Callable[[HearingSession], None] = lambda _: None
+
+
+async def hear(
+    port: int, scenario: HearScenario = HearScenario()
 ) -> tuple[list[ServerEvent | Reconnected], HearingOutcome | None]:
-    session = session_to(
-        port,
-        deadline_seconds,
-        held_limit_bytes,
-        opening_seconds,
-        token_source,
-        traceparent=traceparent,
-    )
+    session = session_to(port, scenario)
     async with session:
-        before(session)
+        scenario.before(session)
         async with asyncio.timeout(WHOLE_RUN_SECONDS):
             events = [event async for event in session.events()]
     return events, session.outcome
 
 
-def outcome_of(*scripts: Script, **inputs: object) -> HearingOutcome | None:
-    async def scenario() -> HearingOutcome | None:
+def outcome_of(
+    *scripts: Script, scenario: HearScenario = HearScenario()
+) -> HearingOutcome | None:
+    async def run() -> HearingOutcome | None:
         async with scripted(*scripts) as (port, _):
-            return (await hear(port, **inputs))[1]
+            return (await hear(port, scenario))[1]
 
-    return asyncio.run(scenario())
+    return asyncio.run(run())
 
 
 def visits_and_outcome(
-    *scripts: Script, **inputs: object
+    *scripts: Script, scenario: HearScenario = HearScenario()
 ) -> tuple[int, HearingOutcome | None]:
-    async def scenario() -> tuple[int, HearingOutcome | None]:
+    async def run() -> tuple[int, HearingOutcome | None]:
         async with scripted(*scripts) as (port, visits):
-            outcome = (await hear(port, **inputs))[1]
+            outcome = (await hear(port, scenario))[1]
             return len(visits), outcome
 
-    return asyncio.run(scenario())
+    return asyncio.run(run())
 
 
 def skip_ahead(seconds: float) -> None:

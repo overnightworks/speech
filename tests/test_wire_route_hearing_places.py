@@ -23,6 +23,7 @@ from tests.support.hear_support import (
     multipart_body,
     recording,
 )
+from tests.support.poll_support import wait_until_on_loop
 from tests.support.speak_support import SpeakCall, assert_call_refusal
 
 if TYPE_CHECKING:
@@ -299,11 +300,20 @@ def test_an_upload_whose_wait_runs_out_hands_its_place_on_and_is_busy() -> None:
     assert len(engine.heard) == 1
 
 
-async def _place_frees(runtime: Runtime) -> None:
-    async with asyncio.timeout(WAIT_SECONDS):
-        while (place := runtime.hearing.keep_recording(1)) is None:  # noqa: ASYNC110 - a place has no event to await
-            await asyncio.sleep(0)
+def _a_place_is_free(runtime: Runtime) -> bool:
+    place = runtime.hearing.keep_recording(1)
+    if place is None:
+        return False
     place.close()
+    return True
+
+
+async def _place_frees(runtime: Runtime) -> None:
+    await wait_until_on_loop(
+        lambda: _a_place_is_free(runtime),
+        within=WAIT_SECONDS,
+        waited_for="a hearing place to free",
+    )
 
 
 def test_an_upload_ending_after_its_wait_is_busy_though_its_timer_has_not_run() -> None:

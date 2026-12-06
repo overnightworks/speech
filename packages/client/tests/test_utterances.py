@@ -27,6 +27,8 @@ from packages.client.tests.support.utterances_support import (
     Bounds,
     Browser,
     Recorder,
+    UtteranceDetails,
+    UtteranceScenario,
     binary_message,
     completed,
     delta,
@@ -116,7 +118,10 @@ def test_one_session_goes_to_the_origin_with_both_tokens_and_the_languages() -> 
         arrived.append((dict(connection.request.headers), await connection.recv()))
 
     outcome = asyncio.run(
-        hear(functools.partial(service_saying, records), languages=languages)
+        hear(
+            functools.partial(service_saying, records),
+            scenario=UtteranceScenario(languages=languages),
+        )
     )
 
     (headers, first), *_ = arrived
@@ -141,7 +146,12 @@ def test_the_session_asks_for_sounds_only_when_the_app_passes_on_sound(
     async def records(connection: ServerConnection) -> None:
         arrived.append(await connection.recv())
 
-    asyncio.run(hear(functools.partial(service_saying, records), sounds=asked))
+    asyncio.run(
+        hear(
+            functools.partial(service_saying, records),
+            scenario=UtteranceScenario(sounds=asked),
+        )
+    )
 
     (first,) = arrived
     asked_for = parse_client_event(first).session.audio.input.sound_detection
@@ -158,7 +168,7 @@ def test_the_texts_of_the_browser_reach_on_text_in_order() -> None:
         hear(
             hearing(stays_open=True),
             Browser((text_message(), second, DISCONNECT)),
-            on_text=texts.append,
+            scenario=UtteranceScenario(on_text=texts.append),
         )
     )
 
@@ -178,7 +188,7 @@ def test_a_sound_reaches_on_sound_in_event_order_with_its_positions() -> None:
             ),
             None,
             recorder,
-            sounds=True,
+            scenario=UtteranceScenario(sounds=True),
         )
     )
 
@@ -239,7 +249,9 @@ def test_an_empty_transcript_reaches_nobody_and_the_next_one_still_does() -> Non
         hear(hearing(completed("a", ""), completed("b", "weiter")), None, recorder)
     )
 
-    assert recorder.got == [utterance_of("weiter", item_id="b")]
+    assert recorder.got == [
+        utterance_of("weiter", details=UtteranceDetails(item_id="b"))
+    ]
 
 
 @pytest.mark.parametrize(
@@ -247,17 +259,17 @@ def test_an_empty_transcript_reaches_nobody_and_the_next_one_still_does() -> Non
     [
         pytest.param(
             [started("a", 100), stopped("a", 900), completed("a", "x")],
-            [utterance_of("x", start=100, end=900)],
+            [utterance_of("x", details=UtteranceDetails(start=100, end=900))],
             id="both-positions",
         ),
         pytest.param(
             [stopped("a", 900), completed("a", "x")],
-            [utterance_of("x", end=900)],
+            [utterance_of("x", details=UtteranceDetails(end=900))],
             id="no-speech-started",
         ),
         pytest.param(
             [started("a", 100), completed("a", "x")],
-            [utterance_of("x", start=100)],
+            [utterance_of("x", details=UtteranceDetails(start=100))],
             id="no-speech-stopped",
         ),
         pytest.param([completed("a", "x")], [utterance_of("x")], id="no-position"),
@@ -271,8 +283,10 @@ def test_an_empty_transcript_reaches_nobody_and_the_next_one_still_does() -> Non
                 completed("a", "first"),
             ],
             [
-                utterance_of("second", start=500, end=900, item_id="b"),
-                utterance_of("first", start=100, end=400),
+                utterance_of(
+                    "second", details=UtteranceDetails(start=500, end=900, item_id="b")
+                ),
+                utterance_of("first", details=UtteranceDetails(start=100, end=400)),
             ],
             id="two-items-interleaved",
         ),
@@ -283,7 +297,10 @@ def test_an_empty_transcript_reaches_nobody_and_the_next_one_still_does() -> Non
                 completed("a", "first"),
                 completed("a", "again"),
             ],
-            [utterance_of("first", start=100, end=400), utterance_of("again")],
+            [
+                utterance_of("first", details=UtteranceDetails(start=100, end=400)),
+                utterance_of("again"),
+            ],
             id="nothing-kept-once-an-item-completed",
         ),
         pytest.param(
@@ -351,7 +368,7 @@ def test_without_on_partial_nothing_of_a_delta_reaches_the_app() -> None:
             hearing(delta("a", "gu"), delta("a", "ten"), completed("a", "guten")),
             None,
             recorder,
-            partials=False,
+            scenario=UtteranceScenario(partials=False),
         )
     )
 
@@ -519,7 +536,7 @@ def test_every_other_end_is_the_relays_outcome_and_closes_the_browser_with_its_c
 ) -> None:
     browser = Browser(messages)
 
-    heard = asyncio.run(hear(peer, browser, bounds=bounds))
+    heard = asyncio.run(hear(peer, browser, scenario=UtteranceScenario(bounds=bounds)))
 
     assert heard == outcome
     assert browser.closed_with == ([] if close is None else [close])
@@ -663,7 +680,7 @@ def test_a_reconnect_without_on_reconnected_forgets_the_old_items() -> None:
             functools.partial(_playing, first, second),
             None,
             recorder,
-            reconnects=False,
+            scenario=UtteranceScenario(reconnects=False),
         )
     )
 
@@ -688,7 +705,9 @@ def test_a_source_without_tokens_closes_the_browser_in_order() -> None:
     async def lapsed() -> None:
         return None
 
-    outcome = asyncio.run(hear(hearing(), browser, token_source=lapsed))
+    outcome = asyncio.run(
+        hear(hearing(), browser, scenario=UtteranceScenario(token_source=lapsed))
+    )
 
     assert outcome == NoToken()
     assert browser.closed_with == [HopClose.NORMAL]
@@ -702,7 +721,9 @@ def test_a_token_source_failure_is_raised_and_the_browser_is_left_to_the_app() -
         raise failure
 
     with pytest.raises(OSError, match="token exchange") as raised:
-        asyncio.run(hear(hearing(), browser, token_source=raises))
+        asyncio.run(
+            hear(hearing(), browser, scenario=UtteranceScenario(token_source=raises))
+        )
 
     assert raised.value is failure
     assert browser.closed_with == []

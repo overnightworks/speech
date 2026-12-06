@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import os
 import socket
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from websockets.asyncio.server import serve
@@ -72,26 +73,43 @@ async def passes_the_limit(session: HearingSession) -> None:
     session.send(b"ab")
 
 
-def session_to(  # noqa: PLR0913 - one keyword per thing a scenario varies
-    port: int,
-    deadline_seconds: float = 5,
-    held_limit_bytes: int = 1,
-    opening_seconds: float = OPENING_SECONDS,
-    token_source: TokenSource = fixed_tokens,
-    *,
-    traceparent: str | None = None,
-    sustained_speech: SustainedSpeech | None = None,
+@dataclass(frozen=True)
+class SessionScenario:
+    """What a scenario varies about the session it opens."""
+
+    deadline_seconds: float = 5
+    held_limit_bytes: int = 1
+    opening_seconds: float = OPENING_SECONDS
+    token_source: TokenSource = fixed_tokens
+    traceparent: str | None = None
+    sustained_speech: SustainedSpeech | None = None
+
+
+def holding_scenario(
+    held_limit_bytes: int, token_source: TokenSource = fixed_tokens
+) -> SessionScenario:
+    """A session with a long deadline that holds up to `held_limit_bytes`."""
+    return SessionScenario(
+        deadline_seconds=30,
+        held_limit_bytes=held_limit_bytes,
+        opening_seconds=5,
+        token_source=token_source,
+    )
+
+
+def session_to(
+    port: int, scenario: SessionScenario = SessionScenario()
 ) -> HearingSession:
     return HearingSession(
         HearingBounds(
             f"http://{LOOPBACK}:{port}",
-            deadline_seconds,
-            held_limit_bytes,
-            opening_seconds,
+            scenario.deadline_seconds,
+            scenario.held_limit_bytes,
+            scenario.opening_seconds,
         ),
-        HearingOpening(token_source, (Language.DE,)),
-        traceparent=traceparent,
-        sustained_speech=sustained_speech,
+        HearingOpening(scenario.token_source, (Language.DE,)),
+        traceparent=scenario.traceparent,
+        sustained_speech=scenario.sustained_speech,
     )
 
 
@@ -99,7 +117,10 @@ async def outcome_at(
     port: int, deadline_seconds: float = 5, opening_seconds: float = OPENING_SECONDS
 ) -> HearingOutcome | None:
     async with session_to(
-        port, deadline_seconds, opening_seconds=opening_seconds
+        port,
+        SessionScenario(
+            deadline_seconds=deadline_seconds, opening_seconds=opening_seconds
+        ),
     ) as session:
         async with asyncio.timeout(deadline_seconds + 5):
             async for _ in session.events():

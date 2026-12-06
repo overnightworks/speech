@@ -22,6 +22,7 @@ from packages.client.tests.support.hearing_support import (
     CREATED_EVENT,
     LOOPBACK,
     OPENING_MARGIN,
+    SessionScenario,
     fixed_tokens,
     leaves,
     outcome_at,
@@ -90,7 +91,10 @@ def test_a_service_that_opened_in_time_may_stay_silent_past_the_bound() -> None:
 
         async with serve(says_created_then_waits, LOOPBACK, 0) as server:
             port = server.sockets[0].getsockname()[1]
-            session = session_to(port, 10, opening_seconds=OPENING_MARGIN)
+            session = session_to(
+                port,
+                SessionScenario(deadline_seconds=10, opening_seconds=OPENING_MARGIN),
+            )
             async with session:
                 async with asyncio.timeout(OPENING_MARGIN):
                     await anext(session.events())
@@ -117,7 +121,9 @@ def test_a_caller_timeout_during_the_wait_for_the_first_event_leaves_no_task() -
             async def stalled() -> None:
                 async with (
                     asyncio.timeout(0.2),
-                    session_to(port, 30, opening_seconds=10) as session,
+                    session_to(
+                        port, SessionScenario(deadline_seconds=30, opening_seconds=10)
+                    ) as session,
                 ):
                     await _takes_every_event_once_open(session, opened)
 
@@ -147,7 +153,12 @@ def test_audio_held_for_a_stalled_opening_never_reaches_the_peer() -> None:
         async with serve(never_says_created, LOOPBACK, 0) as server:
             port = server.sockets[0].getsockname()[1]
             session = session_to(
-                port, 30, held_limit_bytes=10, opening_seconds=OPENING_SHORT
+                port,
+                SessionScenario(
+                    deadline_seconds=30,
+                    held_limit_bytes=10,
+                    opening_seconds=OPENING_SHORT,
+                ),
             )
             async with session:
                 session.send(b"a")
@@ -165,7 +176,7 @@ def test_audio_held_for_a_stalled_opening_never_reaches_the_peer() -> None:
 @pytest.mark.parametrize("opening_seconds", [0, -1])
 def test_an_opening_bound_of_zero_or_less_raises(opening_seconds: float) -> None:
     with pytest.raises(ValueError, match="opening_seconds"):
-        session_to(1, opening_seconds=opening_seconds)
+        session_to(1, SessionScenario(opening_seconds=opening_seconds))
 
 
 @pytest.mark.parametrize(
@@ -180,7 +191,9 @@ def test_an_end_before_the_connection_opens_ends_the_session_at_once(
 ) -> None:
     async def scenario() -> tuple[HearingOutcome | None, float]:
         async with await asyncio.start_server(silent_peer, LOOPBACK, 0) as server:
-            session = session_to(server.sockets[0].getsockname()[1], 30)
+            session = session_to(
+                server.sockets[0].getsockname()[1], SessionScenario(deadline_seconds=30)
+            )
             started = time.monotonic()
             async with session:
                 await end(session)
@@ -226,7 +239,15 @@ def test_an_opening_that_settles_after_the_session_ended_leaves_its_outcome(
             closed.set()
 
         async with scripted(waits_for_the_client_to_go) as (port, _):
-            session = session_to(port, 30, 1, 5, answers_only_once_cancelled)
+            session = session_to(
+                port,
+                SessionScenario(
+                    deadline_seconds=30,
+                    held_limit_bytes=1,
+                    opening_seconds=5,
+                    token_source=answers_only_once_cancelled,
+                ),
+            )
             async with session:
                 await asked.wait()
                 session.send(b"over the held limit")
@@ -255,7 +276,10 @@ def test_a_caller_timeout_during_a_stalled_opening_leaves_no_task_behind() -> No
             async def stalled() -> None:
                 async with (
                     asyncio.timeout(0.2),
-                    session_to(server.sockets[0].getsockname()[1], 30) as session,
+                    session_to(
+                        server.sockets[0].getsockname()[1],
+                        SessionScenario(deadline_seconds=30),
+                    ) as session,
                 ):
                     await takes_every_event(session)
 
