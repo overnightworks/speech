@@ -24,6 +24,7 @@ from packages.client.tests.support.hearing_support import (
     SessionScenario,
     fixed_tokens,
     holding_scenario,
+    origin_on,
     serving,
     serving_in_loop,
     session_to,
@@ -242,7 +243,7 @@ def test_an_unreachable_service_counts_every_attempt_and_ends_reconnect_failed()
 
         async with serve(drains_and_goes, LOOPBACK, 0) as server:
             port = server.sockets[0].getsockname()[1]
-            return (await hear(f"http://{LOOPBACK}:{port}"))[1]
+            return (await hear(origin_on(port)))[1]
 
     assert asyncio.run(scenario()) == ReconnectFailed()
 
