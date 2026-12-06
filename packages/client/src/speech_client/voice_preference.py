@@ -7,10 +7,9 @@ speaking when the service offers fewer voices, for example after a switch from
 the GPU image to the small one. It streams the WAV as `speak_stream` does
 (`speech_client.speak`) and yields, in this order:
 
-- `VoiceChosen`: the voice that speaks and whether the `instructions` were left
-  out. They go only to a voice that takes them (WIRE-142); for any other voice
-  they are left out and the item says so. It comes just before the first chunk,
-  so a consumer knows the voice before any audio.
+- `VoiceChosen`: the voice that speaks. The `instructions` go only to a voice
+  that takes them (WIRE-142); for any other voice they are left out. It comes
+  just before the first chunk, so a consumer knows the voice before any audio.
 - the `bytes` chunks of the WAV, and with `stream_format` `StreamFormat.SSE`
   each sentence's `SentenceMarks` after its audio (`speech_client.speak`).
 - `Finished` with the exact seconds of audio, or a failure: `Refused`, `Busy`,
@@ -117,10 +116,9 @@ class SpeechWithPreference:
 
 @dataclass(frozen=True, slots=True)
 class VoiceChosen:
-    """The voice that speaks and whether `instructions` were left out."""
+    """The voice that speaks."""
 
     voice: VoiceId
-    instructions_left_out: bool
 
 
 type PreferenceStreamItem = VoiceChosen | bytes | Finished | StreamFailure
@@ -268,11 +266,7 @@ def _choose(
         first = next(chunks)
         if isinstance(first, bytes | SentenceMarks):
             return _Speaking(
-                VoiceChosen(
-                    voice,
-                    instructions_left_out=speech.instructions is not None
-                    and voice_speech.instructions is None,
-                ),
+                VoiceChosen(voice),
                 first,
                 chunks,
                 lambda: _seconds_left(service.deadline_seconds, began),

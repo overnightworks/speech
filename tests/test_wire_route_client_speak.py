@@ -301,14 +301,14 @@ def test_a_request_beyond_the_waiting_places_is_told_busy_with_the_wait() -> Non
 
 
 @pytest.mark.parametrize(
-    ("offered", "spoke", "instructions_left_out"),
+    ("offered", "spoke"),
     [
-        ([VoiceId.RYAN, VoiceId.THORSTEN], VoiceId.RYAN, False),
-        ([VoiceId.THORSTEN], VoiceId.THORSTEN, True),
+        ([VoiceId.RYAN, VoiceId.THORSTEN], VoiceId.RYAN),
+        ([VoiceId.THORSTEN], VoiceId.THORSTEN),
     ],
 )
 def test_a_preference_names_the_first_voice_the_service_offers_before_the_audio(
-    offered: list[VoiceId], spoke: VoiceId, *, instructions_left_out: bool
+    offered: list[VoiceId], spoke: VoiceId
 ) -> None:
     """WIRE-125, WIRE-142: the service offers fewer voices; the tone is not refused."""
     runtime = Runtime(
@@ -337,7 +337,7 @@ def test_a_preference_names_the_first_voice_the_service_offers_before_the_audio(
 
     first, *chunks, end = asyncio.run(scenario())
 
-    assert first == VoiceChosen(spoke, instructions_left_out=instructions_left_out)
+    assert first == VoiceChosen(spoke)
     assert chunks
     assert isinstance(end, Finished)
 
@@ -421,7 +421,7 @@ def test_a_streamed_preference_hands_over_the_first_audio_while_the_voice_render
 
     first_came_early, chosen, rest = asyncio.run(scenario())
 
-    assert chosen == VoiceChosen(VoiceId.THORSTEN, instructions_left_out=False)
+    assert chosen == VoiceChosen(VoiceId.THORSTEN)
     assert first_came_early
     assert isinstance(rest[-1], Finished)
 
