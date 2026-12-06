@@ -264,13 +264,13 @@ def test_the_wait_for_speaking_alone_retries_a_health_that_is_not_up_yet(
     class Session:
         def __init__(self) -> None:
             self.answers = [
-                PROVE.ProofFailure("down"),
+                PROVE.ProofFailureError("down"),
                 {"speaking": {"ready": True}, "hearing": {"ready": False}},
             ]
 
         def health(self) -> dict[str, dict[str, bool]]:
             answer = self.answers.pop(0)
-            if isinstance(answer, PROVE.ProofFailure):
+            if isinstance(answer, PROVE.ProofFailureError):
                 raise answer
             return answer
 

@@ -81,7 +81,7 @@ from image_stack import (
     STOP_TIMEOUT_SECONDS,
     UNCAPPED_MIB,
     Compose,
-    ProofFailure,
+    ProofFailureError,
     Session,
     Teardown,
     container_of,
@@ -531,7 +531,7 @@ def wait_until_speaking_alone(session: Session) -> None:
         try:
             if is_speaking_alone(session.health()):
                 return
-        except ProofFailure:
+        except ProofFailureError:
             pass
         time.sleep(1)
     message = "the service never showed speaking ready with hearing not ready"

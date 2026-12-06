@@ -56,7 +56,7 @@ if TYPE_CHECKING:
     from speech_service.config import CallerConfig
 
 
-class ProofFailure(SystemExit):
+class ProofFailureError(Exception):
     """A proof step that failed; a wait for the service to come up may retry it."""
 
 
@@ -133,7 +133,7 @@ class Compose:
             message = (
                 f"compose {arguments[0]} failed: {completed.stderr.strip()[-600:]}"
             )
-            raise ProofFailure(message)
+            raise ProofFailureError(message)
         return completed
 
     def up(self, *services: str, recreate: bool = False) -> None:
@@ -150,7 +150,7 @@ def docker(*arguments: str, stdin: str | None = None) -> str:
     completed = run_tool("docker", *arguments, stdin=stdin)
     if completed.returncode != 0:
         message = f"docker {arguments[0]} failed: {completed.stderr.strip()[-600:]}"
-        raise ProofFailure(message)
+        raise ProofFailureError(message)
     return completed.stdout
 
 
@@ -197,7 +197,7 @@ def send(
     answer = json.loads(run_in(compose, caller, "caller.py", specification))
     if "error" in answer:
         message = f"no answer from {url}: {answer['error']}"
-        raise ProofFailure(message)
+        raise ProofFailureError(message)
     return Reply(answer["status"], base64.b64decode(answer["body"]), answer["headers"])
 
 

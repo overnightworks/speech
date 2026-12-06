@@ -281,7 +281,7 @@ def test_a_docker_command_that_fails_ends_the_proof_naming_it(
     install_tool("docker", "#!/bin/sh\necho 'no daemon' >&2\nexit 1\n")
 
     with pytest.raises(
-        image_stack.ProofFailure, match="docker image failed: no daemon"
+        image_stack.ProofFailureError, match="docker image failed: no daemon"
     ):
         image_stack.image_environment("image-under-proof")
 
@@ -306,7 +306,7 @@ def test_a_compose_command_that_fails_ends_the_proof_naming_it(
     compose = image_stack.Compose((image_stack.PROOF_COMPOSE,), {}, "run")
 
     with pytest.raises(
-        image_stack.ProofFailure, match="compose logs failed: logs broke"
+        image_stack.ProofFailureError, match="compose logs failed: logs broke"
     ):
         compose.run("logs")
 
@@ -317,7 +317,9 @@ def test_a_request_with_no_answer_ends_the_proof_naming_its_url(
     install_tool("docker", '#!/bin/sh\necho \'{"error": "refused"}\'\n')
     compose = image_stack.Compose((image_stack.PROOF_COMPOSE,), {}, "run")
 
-    with pytest.raises(image_stack.ProofFailure, match=r"no answer from .*: refused"):
+    with pytest.raises(
+        image_stack.ProofFailureError, match=r"no answer from .*: refused"
+    ):
         image_stack.send(compose, "caller", "http://service.invalid", {}, None)
 
 
