@@ -755,17 +755,19 @@ def build_then_drive(
         remove(project)
 
 
-def prove_or_exit() -> None:
-    """Run the proof; a step failure ends it with its message, not a traceback."""
+def end_with_failure_message(step: Callable[[], None]) -> None:
+    """Run a proof step; a failed step ends it with its message, not a traceback."""
     try:
-        prove()
+        step()
     except ProofFailureError as failure:
         raise SystemExit(str(failure)) from None
 
 
 def main() -> None:
     """Run the image proof, driving it through the fleet's `probe-run` form."""
-    enter_proof(build_then_drive, lambda _arguments: prove_or_exit())
+    end_with_failure_message(
+        lambda: enter_proof(build_then_drive, lambda _arguments: prove())
+    )
 
 
 if __name__ == "__main__":

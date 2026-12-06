@@ -282,17 +282,25 @@ def test_the_wait_for_speaking_alone_retries_a_health_that_is_not_up_yet(
     assert session.answers == []
 
 
-def test_a_failed_proof_step_ends_the_proof_with_its_message(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def failing_proof() -> None:
-        message = "compose up failed: unhealthy"
+def test_a_failed_image_build_ends_the_proof_with_its_message() -> None:
+    removed: list[str] = []
+
+    def failing_build(_project: str) -> None:
+        message = "docker build failed: no space left"
         raise PROVE.ProofFailureError(message)
 
-    monkeypatch.setattr(PROVE, "prove", failing_proof)
+    with pytest.raises(SystemExit, match="docker build failed: no space left"):
+        PROVE.end_with_failure_message(
+            lambda: PROVE.build_then_drive(
+                [],
+                failing_build,
+                removed.append,
+                lambda *_, **__: 0,
+                lambda _: "/bin/probe-run",
+            )
+        )
 
-    with pytest.raises(SystemExit, match="compose up failed: unhealthy"):
-        PROVE.prove_or_exit()
+    assert len(removed) == 1
 
 
 def test_a_health_that_never_shows_speaking_alone_fails_after_the_wait(
