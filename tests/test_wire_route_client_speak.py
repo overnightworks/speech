@@ -28,10 +28,8 @@ from speech_client.speak import (
     speak_stream,
 )
 from speech_client.voice_preference import (
-    SpokenWithPreference,
     VoiceChosen,
     speak_stream_with_preference,
-    speak_with_preference,
 )
 from speech_client.wire import (
     REFUSAL_STATUS,
@@ -64,10 +62,7 @@ if TYPE_CHECKING:
 
     from proof_minting import TokenPair
     from speech_client.speak import MarkedStreamItem, SpeakOutcome, SpeakStreamItem
-    from speech_client.voice_preference import (
-        PreferenceOutcome,
-        PreferenceStreamItem,
-    )
+    from speech_client.voice_preference import PreferenceStreamItem
 
 DEADLINE_SECONDS = 0.5
 CAP_BYTES = 1024 * 1024
@@ -317,24 +312,6 @@ def test_a_request_beyond_the_waiting_places_is_told_busy_with_the_wait() -> Non
     assert all(isinstance(outcome, Spoken) for outcome in later)
 
 
-def _speak_with_preference(
-    base_url: str, preference: list[VoiceId], instructions: str
-) -> PreferenceOutcome:
-    pair = valid_pair()
-    return speak_with_preference(
-        base_url,
-        "Hallo",
-        preference,
-        language=Language.DE,
-        instructions=instructions,
-        response_format=ResponseFormat.WAV,
-        workload_token=pair.workload,
-        person_token=pair.person,
-        deadline_seconds=GATE_TIMEOUT_SECONDS,
-        cap_bytes=CAP_BYTES,
-    )
-
-
 @pytest.mark.parametrize(
     ("offered", "spoke", "instructions_left_out"),
     [
@@ -342,38 +319,12 @@ def _speak_with_preference(
         ([VoiceId.THORSTEN], VoiceId.THORSTEN, True),
     ],
 )
-def test_a_preference_speaks_with_the_first_voice_the_service_offers(
+def test_a_preference_names_the_first_voice_the_service_offers_before_the_audio(
     offered: list[VoiceId], spoke: VoiceId, *, instructions_left_out: bool
 ) -> None:
     """WIRE-125, WIRE-142: the service offers fewer voices; the tone is not refused."""
     runtime = Runtime(
         {voice: FakeSpeaking() for voice in offered},
-        memory_probe=lambda: 0,
-        dependencies=RuntimeDependencies(catalogue=CATALOGUE),
-    )
-
-    async def scenario() -> PreferenceOutcome:
-        async with serving_over_tcp(runtime) as server:
-            return await asyncio.to_thread(
-                _speak_with_preference,
-                server.base_url,
-                [VoiceId.RYAN, VoiceId.THORSTEN],
-                "Sprich ruhig",
-            )
-
-    outcome = asyncio.run(scenario())
-
-    assert isinstance(outcome, SpokenWithPreference)
-    assert outcome.voice == spoke
-    assert outcome.instructions_left_out is instructions_left_out
-
-
-def test_a_streamed_preference_names_the_voice_before_the_audio_and_ends_finished() -> (
-    None
-):
-    """WIRE-125, WIRE-142: the stream chooses as the blocking call does."""
-    runtime = Runtime(
-        {VoiceId.THORSTEN: FakeSpeaking()},
         memory_probe=lambda: 0,
         dependencies=RuntimeDependencies(catalogue=CATALOGUE),
     )
@@ -400,7 +351,7 @@ def test_a_streamed_preference_names_the_voice_before_the_audio_and_ends_finishe
 
     first, *chunks, end = asyncio.run(scenario())
 
-    assert first == VoiceChosen(VoiceId.THORSTEN, instructions_left_out=True)
+    assert first == VoiceChosen(spoke, instructions_left_out=instructions_left_out)
     assert chunks
     assert isinstance(end, Finished)
 
