@@ -1,0 +1,7 @@
+claim_id = "0d4992bb13fa4041ae87a702bbf445a3"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "06d46a1d7ac2b1cbd09fde799f871339a1f532ad"
+branch = "claude/issue-853-missed-line-stderr"
+scope = ["scripts/voice_lines.py", "tests/scripts/test_voice_lines.py"]
+opened_commit = "2a4cd19aa33a6d1381e00ec4ba0d9f0b0f4f58b2"
