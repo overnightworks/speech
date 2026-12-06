@@ -320,3 +320,31 @@ def test_a_health_that_never_shows_speaking_alone_fails_after_the_wait(
         PROVE.wait_until_speaking_alone(session)
 
     assert session.asked == PROVE.ANSWER_WAIT_SECONDS
+
+
+def test_a_public_name_that_does_not_resolve_ends_the_proof_naming_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unresolvable(*_: object, **__: object) -> None:
+        raise PROVE.socket.gaierror
+
+    monkeypatch.setattr(PROVE.socket, "getaddrinfo", unresolvable)
+
+    with pytest.raises(SystemExit, match=re.escape(PROVE.PUBLIC_NAME)):
+        PROVE.public_addresses()
+
+
+def test_the_public_addresses_hold_the_host_resolved_address_and_the_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    resolved = "203.0.113.7"
+    monkeypatch.setattr(
+        PROVE.socket,
+        "getaddrinfo",
+        lambda *_, **__: [(PROVE.socket.AF_INET, 1, 6, "", (resolved, 443))],
+    )
+
+    assert PROVE.public_addresses() == (
+        f"{resolved}:443",
+        f"{PROVE.PUBLIC_NAME}:443",
+    )

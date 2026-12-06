@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import socket
 import sys
 import tempfile
 import threading
@@ -128,10 +129,9 @@ MISSING_MODEL_OVERRIDE: Final = FIXTURES / "compose.missing-model.yaml"
 # Half of the `Speech: image` CI timeout (15 minutes); proof cells follow the build.
 BUILD_LIMIT_SECONDS: Final = 450
 PROJECT_ENV: Final = "SPEECH_PROOF_PROJECT"
-PUBLIC_ADDRESSES: Final = (
-    "1.1.1.1:443",  # NOSONAR(S1313) dialled to show egress is refused
-    "huggingface.co:443",
-)
+# The name the service dials in operation, so its refusal is the one that matters.
+PUBLIC_NAME: Final = "huggingface.co"
+PUBLIC_PORT: Final = 443
 FORBIDDEN_EXECUTABLES: Final = ("git", "uv", "gcc", "cc")
 # What caller.py reports for a connection nothing listens on.
 REFUSED_CONNECTION: Final = "ConnectionRefusedError"
@@ -302,6 +302,23 @@ def cell_restart(session: Session) -> None:
     )
 
 
+def public_addresses() -> tuple[str, ...]:
+    """The public host's IPv4 address, resolved here, and its name, both with the port.
+
+    The container dials the address without a lookup, so a refused dial shows the
+    network is closed and not only DNS; the name shows the lookup fails too.
+    """
+    try:
+        found = socket.getaddrinfo(
+            PUBLIC_NAME, PUBLIC_PORT, family=socket.AF_INET, type=socket.SOCK_STREAM
+        )
+    except socket.gaierror as error:
+        message = f"the host cannot resolve {PUBLIC_NAME}: {error}"
+        raise SystemExit(message) from error
+    address = found[0][4][0]
+    return (f"{address}:{PUBLIC_PORT}", f"{PUBLIC_NAME}:{PUBLIC_PORT}")
+
+
 def reached(session: Session, addresses: list[str]) -> dict[str, bool]:
     """Which of `addresses` the service container can open a connection to."""
     output = session.compose.run(
@@ -319,12 +336,13 @@ def key_server_address(session: Session) -> str:
 def cell_no_egress(session: Session) -> None:
     """Cell 8: from the service the key server answers and public hosts do not."""
     key_server = key_server_address(session)
+    public = public_addresses()
     require_reach_of_key_server_alone(
-        reached(session, [key_server, *PUBLIC_ADDRESSES]), key_server
+        reached(session, [key_server, *public]), key_server
     )
     print(
         f"cell 8: held; from the service {key_server} answers and "
-        f"{', '.join(PUBLIC_ADDRESSES)} do not"
+        f"{', '.join(public)} do not"
     )
 
 
@@ -510,7 +528,7 @@ def cell_hearing_restart(session: Session, wav: bytes) -> None:
     session.heard.append(require_transcript(reply, SENTENCE))
     key_server = key_server_address(session)
     require_reach_of_key_server_alone(
-        reached(session, [key_server, *PUBLIC_ADDRESSES]), key_server
+        reached(session, [key_server, *public_addresses()]), key_server
     )
     require_sealed_container(sealed_state(session))
     print(
