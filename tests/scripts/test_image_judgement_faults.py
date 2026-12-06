@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 import image_judgement as judged
-from image_stack import Reply, SoundOutcome
+from image_records import Reply, SoundOutcome
 from prove_image import BUILD_LIMIT_SECONDS
 from speech_client.realtime_wire import SoundName
 from speech_client.utterances import HeardSound

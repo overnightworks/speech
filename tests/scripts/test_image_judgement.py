@@ -9,7 +9,8 @@ import pytest
 
 import image_judgement as judged
 from hearing_figures import to_wire_rate
-from image_stack import PROOF_TABLE, LiveOutcome, Reply, SoundOutcome
+from image_records import LiveOutcome, Reply, SoundOutcome
+from image_stack import PROOF_TABLE
 from proof_minting import mint_pair
 from shipped_catalogue import CATALOGUE, ON_DEMAND_VOICES, PIPER_VOICES
 from speech_client.realtime_wire import SoundName

@@ -48,13 +48,13 @@ import numpy as np
 import speaking_figures as figures
 from hearing_client import hear_file, hear_live
 from hearing_figures import LIVE_INPUT_RATE, LiveTurn, final_after_speech_stopped
-from prove_hearing import GERMAN_LONG_TURN, german_clip, hearing_service
-from prove_speech import (
+from proof_runtime import (
     SENTENCES,
     enter_proof,
     run_under_probe_run,
     speak_measured,
 )
+from prove_hearing import GERMAN_LONG_TURN, german_clip, hearing_service
 from shipped_catalogue import CATALOGUE, ON_DEMAND_VOICES, first_language
 from speech_client.wire import Language, VoiceId
 from speech_service.config import setting_variable

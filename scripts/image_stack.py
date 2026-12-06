@@ -7,7 +7,7 @@ import json
 import os
 import subprocess
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
@@ -23,8 +23,9 @@ from image_judgement import (
     require_marked_wav,
     seconds_to_healthy,
 )
+from image_records import LiveOutcome, Reply, SoundOutcome
 from proof_minting import TokenPair, mint_pair
-from prove_speech import SENTENCES
+from proof_runtime import SENTENCES
 from shipped_catalogue import first_language
 from speech_client.realtime_wire import SoundName
 from speech_client.utterances import HeardSound
@@ -84,15 +85,6 @@ def new_project() -> str:
 def caller_service(app: str) -> str:
     """The proof's caller container for `app`, on that app's network."""
     return f"caller-{app}"
-
-
-@dataclass(frozen=True)
-class Reply:
-    """One answer, or the lack of it, as the caller container saw it."""
-
-    status: int
-    body: bytes
-    headers: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -245,24 +237,6 @@ def live_frames(wav: bytes) -> list[str]:
     rate, pcm = pcm_from_wav(wav)
     frames = figures.frames_with_closing_silence(figures.to_wire_rate(pcm, rate))
     return [base64.b64encode(frame).decode("ascii") for frame in frames]
-
-
-@dataclass(frozen=True)
-class LiveOutcome:
-    """How a live turn ended: its final and partials, or the error that stopped it."""
-
-    final: str | None
-    partials: tuple[str, ...]
-    error: str | None
-    language: str | None = None
-
-
-@dataclass(frozen=True)
-class SoundOutcome:
-    """How a sound turn ended: the sounds it heard, or the error that stopped it."""
-
-    sounds: tuple[HeardSound, ...]
-    error: str | None
 
 
 @dataclass

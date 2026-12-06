@@ -14,7 +14,7 @@ from packaging.markers import Marker
 
 from hearing_figures import voiced_seconds, words
 from proof_minting import Minting
-from prove_speech import spoken_in_log
+from proof_runtime import spoken_in_log
 from shipped_catalogue import CATALOGUE, ON_DEMAND_VOICES, PIPER_VOICES
 from speech_client.outcomes import (
     Busy,
@@ -42,7 +42,7 @@ from wav_audio import pcm_from_wav, riff_chunks
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
-    from image_stack import LiveOutcome, Reply, SoundOutcome
+    from image_records import LiveOutcome, Reply, SoundOutcome
     from speech_service.config import CallerConfig
 
 FORBIDDEN_PATH_PARTS: Final = frozenset({".git", "tests", "providers"})
