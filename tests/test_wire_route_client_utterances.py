@@ -3,18 +3,15 @@
 from __future__ import annotations
 
 import asyncio
-import struct
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import pytest
-from fastapi import FastAPI, WebSocket
 from websockets.asyncio.client import connect
 
-from speech_client.hearing import HearingBounds, HearingOpening, HearingSession
+from speech_client.hearing import HearingOpening
 from speech_client.moments import SustainMoments
-from speech_client.realtime_wire import SessionCreated
 from speech_client.relay import HOP_FRAME_BYTES, AppEnded, HopClose
 from speech_client.utterances import (
     HearingCallbacks,
@@ -28,21 +25,28 @@ from speech_client.utterances import (
     hear_utterances,
 )
 from speech_client.wire import Language
+from tests.support.app_hop_support import (
+    a_new_session_opens,
+    app_hop,
+    hearing_bounds,
+    send_in_hop_frames,
+)
 from tests.support.elapsed_support import well_before
-from tests.support.hear_support import FakeHearing, hear_runtime
+from tests.support.hear_support import FakeHearing
 from tests.support.identity_support import valid_token_source
-from tests.support.live_support import INPUT_RATE, SPEECH_LEVEL
-from tests.support.tcp_server_support import close_code, serving_asgi, serving_over_tcp
+from tests.support.live_support import INPUT_RATE, level_pcm, tone_pcm
+from tests.support.tcp_server_support import close_code
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
+    from fastapi import WebSocket
     from websockets.asyncio.client import ClientConnection
 
     from speech_client.utterances import UtteranceOutcome
+    from tests.support.app_hop_support import RouteBody
 
 WAIT_SECONDS = 10
-HELD_LIMIT_BYTES = 1024 * 1024
 # The moment's cases span 13 whole 32 ms windows, which cover the service's 400 ms
 # default duration, and send frames of a size that is not a whole number of
 # milliseconds of the browser's 24 kHz audio.
@@ -74,19 +78,16 @@ class _Hop:
     heard: asyncio.Event = field(default_factory=asyncio.Event)
 
 
-def _app_host(
+def _route_body(
     service_url: str,
     hop: _Hop,
     *,
     sustained: bool,
     moments: SustainMoments | None = None,
-) -> FastAPI:
-    """A minimal app: the helper on a route, hearing both languages."""
-    host = FastAPI()
+) -> RouteBody:
+    """The helper on a route, hearing both languages."""
 
-    @host.websocket("/hear")
     async def hear(browser: WebSocket) -> None:
-        await browser.accept()
 
         async def take(utterance: Utterance) -> None:
             hop.utterances.append(utterance)
@@ -109,11 +110,7 @@ def _app_host(
         hop.outcome.set_result(
             await hear_utterances(
                 browser,
-                HearingBounds(
-                    service_url,
-                    deadline_seconds=WAIT_SECONDS,
-                    held_limit_bytes=HELD_LIMIT_BYTES,
-                ),
+                hearing_bounds(service_url),
                 HearingOpening(valid_token_source(), tuple(Language)),
                 HearingCallbacks(
                     on_utterance=take,
@@ -129,24 +126,12 @@ def _app_host(
             )
         )
 
-    return host
+    return hear
 
 
 async def _speak_then_fall_silent(browser: ClientConnection) -> None:
     """Send half a second of speech and a second of silence in hop frames."""
-    audio = struct.pack("<h", SPEECH_LEVEL) * (INPUT_RATE // 2) + bytes(INPUT_RATE * 2)
-    for start in range(0, len(audio), HOP_FRAME_BYTES):
-        await browser.send(audio[start : start + HOP_FRAME_BYTES])
-
-
-async def _service_takes_a_session(service_url: str) -> bool:
-    """Whether the service's one place is free: a new session is opened."""
-    async with HearingSession(
-        HearingBounds(service_url, deadline_seconds=WAIT_SECONDS, held_limit_bytes=1),
-        HearingOpening(valid_token_source(), (Language.EN,)),
-    ) as session:
-        first = await asyncio.wait_for(anext(session.events()), WAIT_SECONDS)
-    return isinstance(first, SessionCreated)
+    await send_in_hop_frames(browser, tone_pcm(0.5) + bytes(INPUT_RATE * 2))
 
 
 @asynccontextmanager
@@ -157,12 +142,12 @@ async def _browser_at_service(
     moments: SustainMoments | None = None,
 ) -> AsyncIterator[tuple[_Hop, str, str]]:
     """The real service, an app hearing through it, and the app's hop."""
-    async with serving_over_tcp(hear_runtime(engine)) as service:
-        hop = _Hop()
-        async with serving_asgi(
-            _app_host(service.base_url, hop, sustained=sustained, moments=moments)
-        ) as base_url:
-            yield hop, f"ws{base_url.removeprefix('http')}/hear", service.base_url
+    hop = _Hop()
+    async with app_hop(
+        engine,
+        lambda url: _route_body(url, hop, sustained=sustained, moments=moments),
+    ) as urls:
+        yield hop, *urls
 
 
 @pytest.mark.parametrize(
@@ -210,7 +195,7 @@ def test_the_apps_end_signal_ends_the_hearing_and_frees_the_service() -> None:
                 code = await asyncio.wait_for(
                     close_code(browser), well_before(WAIT_SECONDS)
                 )
-            freed = await _service_takes_a_session(service_url)
+            freed = await a_new_session_opens(service_url)
             return hop.utterances, outcome, code, freed
 
     utterances, outcome, code, freed = asyncio.run(scenario())
@@ -336,7 +321,7 @@ def test_speech_stopped_reaches_the_app_with_the_audio_end_before_the_utterance(
 
 
 async def _send_voice_frames(browser: ClientConnection) -> None:
-    voice = struct.pack("<h", SPEECH_LEVEL) * (ODD_FRAME_BYTES // 2)
+    voice = level_pcm(ODD_FRAME_BYTES // 2)
     for _ in range(VOICE_FRAMES):
         await browser.send(voice)
 

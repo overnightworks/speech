@@ -39,7 +39,7 @@ from tests.support.live_support import (
     started,
     update,
 )
-from tests.support.sound_support import FakeSoundModel, loaded_taggers
+from tests.support.sound_support import LAUGH, FakeSoundModel, loaded_taggers
 from tests.support.sustained_support import asking, voice
 
 SILENCE_WINDOWS = 16
@@ -334,7 +334,6 @@ def test_the_event_is_sent_while_a_decode_is_held() -> None:
     assert len(during) == 1
 
 
-LAUGH = {"Laughter": 0.4}
 # Two seconds and a little more of voice: the first sound hop is due.
 VOICED_WINDOWS_OF_A_HOP = 70
 
