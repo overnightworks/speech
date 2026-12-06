@@ -27,14 +27,14 @@ from speech_client.speak import (
 )
 from speech_client.wire import AudioEventType, StreamFormat, VoiceId, audio_event
 
-SPEECH = Speech("Hallo", VoiceId.THORSTEN)
-TOKENS = CallerTokens("workload-token", "person-token")
-
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from speech_client.speak import MarkedStreamItem
     from support.listener_support import RawListener
+
+SPEECH = Speech("Hallo", VoiceId.THORSTEN)
+TOKENS = CallerTokens("workload-token", "person-token")
 
 
 @dataclass(frozen=True)
