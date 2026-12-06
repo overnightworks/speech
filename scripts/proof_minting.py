@@ -7,9 +7,11 @@ module imports no `speech_service`, so a client loads it alone.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from dataclasses import dataclass, field
+from functools import partial
 from typing import TYPE_CHECKING, Final
 
 import jwt
@@ -74,12 +76,8 @@ def mint_pair(minting: Minting, clock: Callable[[], float] = time.time) -> Calle
 
 
 def minted_tokens(minting: Minting) -> TokenSource:
-    """A hearing's token source: tokens minted fresh at every opening."""
-
-    async def source() -> CallerTokens:
-        return mint_pair(minting)
-
-    return source
+    """A hearing's token source: tokens minted fresh at every opening, off the loop."""
+    return partial(asyncio.to_thread, mint_pair, minting)
 
 
 def load_minting(path: Path) -> Minting:
