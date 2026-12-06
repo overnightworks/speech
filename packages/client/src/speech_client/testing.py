@@ -23,7 +23,8 @@ Lifecycle and failures:
 - The stop cancels the connections still running, aborts the open ones without
   waiting for a peer, closes the server and joins the thread, each step within
   five seconds: a stuck loop raises `TimeoutError` at the exit.
-- A fake can be entered again after its exit; each entry serves a new origin.
+- A fake can be entered again after its exit; each entry serves a new origin,
+  while the records and the queued answers carry over from one entry to the next.
 - A client that leaves mid-request or mid-answer is no defect. Any other error
   on the fake's thread stays on its connection's task and reaches the exit.
 

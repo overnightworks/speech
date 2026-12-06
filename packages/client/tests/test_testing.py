@@ -95,21 +95,22 @@ def test_an_off_wire_request_whose_client_has_left_still_fails_the_exit(
 def test_the_exit_stops_the_fake_while_a_client_holds_an_unfinished_request() -> None:
     fake = FakeSpeechService()
 
-    with fake:
+    with socket.socket() as silent, fake:
         address = urlsplit(fake.origin)
-        silent = socket.create_connection((address.hostname, address.port))
+        silent.connect((address.hostname, address.port))
         silent.sendall(b"GET /health HTTP/1.1\r\n")
         _ask(fake.origin, "GET", HEALTH_PATH, None)
-
-    silent.close()
 
 
 def test_the_fake_listens_on_the_loopback_address_only() -> None:
     with FakeSpeechService() as fake:
         port = urlsplit(fake.origin).port
 
-        with pytest.raises(ConnectionRefusedError):
-            socket.create_connection((OTHER_LOOPBACK_ADDRESS, port))
+        with (
+            pytest.raises(ConnectionRefusedError),
+            socket.create_connection((OTHER_LOOPBACK_ADDRESS, port)),
+        ):
+            pass
 
 
 def test_a_fake_serves_again_when_entered_a_second_time() -> None:
