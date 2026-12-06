@@ -420,7 +420,7 @@ def missed_lines(capsys: pytest.CaptureFixture[str]) -> list[str]:
 
 
 @pytest.mark.parametrize("limit", [None, 5.0], ids=["no limit", "kept"])
-def test_a_command_that_misses_no_line_writes_nothing_to_stderr(
+def test_a_command_that_misses_no_line_writes_no_missed_line_report(
     capsys: pytest.CaptureFixture[str], limit: float | None
 ) -> None:
     fake = FakeService(Speaker([0.1] * 4))
@@ -469,7 +469,7 @@ def test_each_missed_line_of_concurrent_sessions_is_named_on_stderr(
         "missed line live_final_seconds",
     ]
     assert "busy" in reported[0]
-    assert "limit 3.0" in reported[1]
+    assert reported[1] == "missed line live_final_seconds: limit 3.0, measured 9.0"
 
 
 def test_a_gone_caller_ends_the_command_before_the_loaded_half(
@@ -606,8 +606,9 @@ def test_a_session_refused_busy_misses_the_line_and_is_named() -> None:
         (2.0, 3.5, False, 1.75),
         (0.0, 0.0, True, 0.0),
         (0.0, 1.0, False, math.inf),
+        (2.048764404250236, 2.5609555053127955, True, 1.25),
     ],
-    ids=["steady", "backlog", "instant", "backlog from instant"],
+    ids=["steady", "backlog", "instant", "backlog from instant", "at the limit"],
 )
 def test_finals_that_grow_from_the_first_warm_turn_to_the_last_are_a_backlog(
     first_final: float, last_final: float, growth: float, *, kept: bool

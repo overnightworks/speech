@@ -410,10 +410,11 @@ def concurrent_lines(
     ]
     lines = {"every_turn_final": Line(met=not failures, failures=failures)}
     complete = [session.finals for session in sessions if len(session.finals) == runs]
+    worst_growth = max((growth(finals) for finals in complete), default=0.0)
     lines["no_backlog"] = Line(
-        met=all(finals[-1] <= finals[0] * GROWTH_TOLERANCE for finals in complete),
+        met=worst_growth <= GROWTH_TOLERANCE,
         limit=GROWTH_TOLERANCE,
-        measured=max((growth(finals) for finals in complete), default=0.0),
+        measured=worst_growth,
     )
     if final_max is not None:
         lines["live_final_seconds"] = limit_line(
