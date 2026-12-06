@@ -188,73 +188,73 @@ def test_a_package_json_without_a_version_fails_loud(tree: Path) -> None:
 
 
 LOGLINE_PIN = "overnightworks-logline @ git+https://example.test/logline@v0.4.0"
+LOGLINE_SOURCE = (
+    'overnightworks-logline = { git = "https://example.test/logline", rev = "v0.4.0",'
+    ' group = "dev" }'
+)
 
 
 def _declare_dependencies(
-    root: Path,
-    directory: str,
-    dependencies: list[str],
-    dev: list[str] | list[str | dict[str, str]],
+    root: Path, directory: str, dependencies: list[str], sources: list[str]
 ) -> None:
     pyproject = root / directory / "pyproject.toml"
-    entries = ", ".join(
-        json.dumps(entry)
-        if isinstance(entry, str)
-        else "{ "
-        + ", ".join(f"{key} = {json.dumps(value)}" for key, value in entry.items())
-        + " }"
-        for entry in dev
-    )
-    pyproject.write_text(
-        pyproject.read_text() + f"\n[dependency-groups]\ndev = [{entries}]\n"
-    )
     text = pyproject.read_text().replace(
         f'version = "{RELEASE}"\n',
         f'version = "{RELEASE}"\ndependencies = {json.dumps(dependencies)}\n',
         1,
     )
-    pyproject.write_text(text)
-
-
-def test_a_dependency_declared_by_name_carries_its_dev_group_pin(tree: Path) -> None:
-    _declare_dependencies(
-        tree,
-        "libs/client",
-        ["overnightworks-logline>=0.4,<0.5", "pydantic>=2"],
-        [LOGLINE_PIN, "pytest>=8"],
-    )
-
-    pins = {row.name: row.host_pins for row in release_rows(tree)}
-    assert pins["the-client"] == (LOGLINE_PIN,)
-    assert pins["the-contract"] == ()
-
-
-def test_a_dev_requirement_no_runtime_dependency_names_is_no_host_pin(
-    tree: Path,
-) -> None:
-    _declare_dependencies(tree, "libs/client", ["pydantic>=2"], [LOGLINE_PIN])
-
-    assert {row.name: row.host_pins for row in release_rows(tree)}["the-client"] == ()
+    pyproject.write_text(text + "\n[tool.uv.sources]\n" + "\n".join(sources) + "\n")
 
 
 @pytest.mark.parametrize(
-    ("dependencies", "dev"),
+    ("dependencies", "sources", "expected"),
     [
         pytest.param(
+            ["overnightworks-logline>=0.4,<0.5", "pydantic>=2"],
+            [LOGLINE_SOURCE],
+            (LOGLINE_PIN,),
+            id="a name-only dependency carries the pin of its Git source",
+        ),
+        pytest.param(
+            ["Overnightworks_Logline>=0.4,<0.5"],
+            [LOGLINE_SOURCE],
+            (LOGLINE_PIN,),
+            id="the dependency and its source match by normalised name",
+        ),
+        pytest.param(
+            ["overnightworks-logline>=0.4,<0.5", "pydantic>=2"],
+            [],
+            (),
+            id="a name-only dependency without a source stays a registry dependency",
+        ),
+        pytest.param(
+            ["pydantic>=2"],
+            [LOGLINE_SOURCE],
+            (),
+            id="a Git source no runtime dependency names is no host pin",
+        ),
+        pytest.param(
             [LOGLINE_PIN],
-            [LOGLINE_PIN],
+            [LOGLINE_SOURCE],
+            (),
             id="a runtime dependency that already carries a URL",
         ),
         pytest.param(
-            ["overnightworks-logline>=0.4,<0.5"],
-            [{"include-group": "pins"}],
-            id="an include-group entry in the dev group",
+            ["overnightworks-contract>=0.4,<0.5"],
+            ['overnightworks-contract = { path = "../contract" }'],
+            (),
+            id="a source that is not a Git entry",
         ),
     ],
 )
-def test_a_dependency_with_its_own_url_or_an_include_group_is_no_host_pin(
-    tree: Path, dependencies: list[str], dev: list[str | dict[str, str]]
+def test_a_name_only_dependency_is_pinned_by_its_git_source(
+    tree: Path,
+    dependencies: list[str],
+    sources: list[str],
+    expected: tuple[str, ...],
 ) -> None:
-    _declare_dependencies(tree, "libs/client", dependencies, dev)
+    _declare_dependencies(tree, "libs/client", dependencies, sources)
 
-    assert {row.name: row.host_pins for row in release_rows(tree)}["the-client"] == ()
+    pins = {row.name: row.host_pins for row in release_rows(tree)}
+    assert pins["the-client"] == expected
+    assert pins["the-contract"] == ()
