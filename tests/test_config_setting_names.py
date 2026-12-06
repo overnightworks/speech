@@ -22,7 +22,7 @@ VARIABLE: Final = re.compile(r"(?<![A-Za-z0-9_])SPEECH_[A-Z0-9_]+")
 # Variables that are no `Settings` field, each with the file that owns it.
 OWN_VARIABLES: Final = {
     "SPEECH_PROOF_PROJECT": "scripts/prove_image.py",
-    "SPEECH_PROOF_UNDER_PROBE_RUN": "scripts/prove_speech.py",
+    "SPEECH_PROOF_UNDER_PROBE_RUN": "scripts/proof_runtime.py",
     "SPEECH_BROWSER_COVERAGE_DIR": "tests/support/page_coverage_support.py",
     "SPEECH_BROWSER_FAILURE_DIR": "tests/support/browser_player_support.py",
     "SPEECH_BROWSER_CPU_THROTTLE": "tests/support/browser_support.py",

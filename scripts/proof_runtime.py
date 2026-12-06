@@ -1,0 +1,582 @@
+"""The runtime the proofs share: start and stop the service, read its health.
+
+It also measures the card. Every proof script starts the speech service,
+waits for it, speaks to it and re-runs itself under `probe-run` through this
+module; none imports another proof.
+"""
+
+# ruff: noqa: T201 - the proofs print their stage lines as the command line output
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import functools
+import http.client
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING, Final
+from urllib.parse import urlsplit
+
+from speech_provider_contract.process import with_parent_death
+
+from hearing_client import Service
+from proof_identity import ProofIdentity, proof_identity
+from proof_minting import Minting, load_minting, mint_pair
+from shipped_catalogue import (
+    CATALOGUE,
+    ON_DEMAND_VOICES,
+    PIPER_VOICES,
+    first_language,
+)
+from speech_client.health import fetch_health
+from speech_client.wire import (
+    SPEECH_PATH,
+    Health,
+    Language,
+    ResponseFormat,
+    VoiceId,
+    speech_request_body,
+    speech_request_headers,
+)
+from speech_service.config import setting_variable
+from speech_service.onnxruntime_telemetry import disable_onnxruntime_telemetry
+from speech_service.provider_process import (
+    HEALTH_DEADLINE_SECONDS as PROVIDER_DEADLINE_SECONDS,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import (
+        Callable,
+        Collection,
+        Iterable,
+        Iterator,
+        Mapping,
+        Sequence,
+    )
+    from types import FrameType
+    from typing import IO
+
+    from speech_client.health import HealthOutcome
+
+SENTENCE = (
+    "Die Kamera zeigt den Vortragenden, während im Hintergrund "
+    "die nächste Folie automatisch vorbereitet wird."
+)
+SECOND = "Die nächste Folie bitte."
+ENGLISH_SENTENCE = (
+    "The camera shows the speaker, while in the background "
+    "the next slide is being prepared automatically."
+)
+SENTENCES: Final = {Language.DE: SENTENCE, Language.EN: ENGLISH_SENTENCE}
+ENGLISH_SECOND = "The next slide, please."
+MARKED_SENTENCES: Final = 2
+MARKED_TEXTS: Final = {
+    Language.DE: f"{SENTENCE} {SECOND}",
+    Language.EN: f"{ENGLISH_SENTENCE} {ENGLISH_SECOND}",
+}
+PROBE_RUN = "probe-run"
+UNDER_PROBE_RUN_ENV = "SPEECH_PROOF_UNDER_PROBE_RUN"
+# The cap and the kill grace are the numbers the proofs own inside the fleet
+# probe-run form; together they stay within 1830 s. The grace covers the teardown
+# `speech_server` runs after TERM: terminate, wait up to 10 s, then kill and wait
+# up to 5 s, so 15 s at worst, with the providers stopped through the server.
+# The hearing proof adds the card holder it stops after its server: up to 10 s
+# more, so 25 s at worst.
+# The proof speaks the GPU voice SPEECH_VOICES names, else the first Piper voice.
+# A CPU Piper run needs only a small fraction of the cap, and the
+# server exits within the grace after the proof body ends.
+CAP_SECONDS = 1800
+KILL_GRACE_SECONDS = 30
+TERMINATE_GRACE_SECONDS = 10
+KILL_WAIT_SECONDS = 5
+SPEAK_TIMEOUT_SECONDS = 120
+CONCURRENT_EXTRA_WAIT_SECONDS = 8.0
+READY_TIMEOUT_SECONDS = float(PROVIDER_DEADLINE_SECONDS)
+HEALTH_DEADLINE_SECONDS = 5.0
+HEALTH_CAP_BYTES = 64 * 1024
+PIPER_FIRST_BYTE_LIMIT_S = 0.5
+PIPER_PROOF_VOICE: Final = PIPER_VOICES[0]
+LOOPBACK_HOST = "127.0.0.1"
+PROVIDER_ROOT = Path(__file__).resolve().parents[1] / "providers"
+PROOF_TEXTS: Final = (ENGLISH_SENTENCE, *MARKED_TEXTS.values())
+
+
+def fleet_command(arguments: list[str], script: Path) -> list[str]:
+    """`script` under the fleet's one form for driving a probe stack."""
+    return [
+        PROBE_RUN,
+        "-k",
+        str(KILL_GRACE_SECONDS),
+        str(CAP_SECONDS),
+        sys.executable,
+        str(script),
+        *arguments,
+    ]
+
+
+def run_under_probe_run(
+    arguments: list[str],
+    script: Path,
+    run: Callable[..., subprocess.CompletedProcess[bytes]] = subprocess.run,
+    which: Callable[[str], str | None] = shutil.which,
+    environment: Mapping[str, str] | None = None,
+) -> int:
+    """Run the proof under `probe-run`; without it the proof does not start."""
+    if which(PROBE_RUN) is None:
+        message = (
+            f"{PROBE_RUN} is not on PATH; install the fleet's probe-run,"
+            " the proof does not run without it"
+        )
+        raise SystemExit(message)
+    child_environment = {**os.environ, **(environment or {}), UNDER_PROBE_RUN_ENV: "1"}
+    command = fleet_command(arguments, script)
+    return run(command, env=child_environment, check=False).returncode
+
+
+def prove_under_probe_run(prove: Callable[[], None]) -> None:
+    """Turn TERM into an exit and run the proof body `probe-run` started."""
+    exit_on_terminate()
+    disable_onnxruntime_telemetry()
+    prove()
+
+
+def _exit_on_signal(received: int, _frame: FrameType | None) -> None:
+    raise SystemExit(128 + received)
+
+
+def exit_on_terminate() -> None:
+    """Turn the cap's TERM into an ordinary exit, so the teardown `finally` runs."""
+    signal.signal(signal.SIGTERM, _exit_on_signal)
+
+
+def read_health(base_url: str) -> HealthOutcome:
+    """Fetch the service's health within the proof's own deadline and cap."""
+    return fetch_health(
+        base_url,
+        deadline_seconds=HEALTH_DEADLINE_SECONDS,
+        cap_bytes=HEALTH_CAP_BYTES,
+    )
+
+
+def require_running(exit_status: Callable[[], int | None], last: Health | None) -> None:
+    """End a wait at once when the server exited: a failed load exits it.
+
+    Health has no failure state, and `unavailable` also shows during a normal
+    load, so the exit of the process is the one final signal.
+    """
+    status = exit_status()
+    if status is not None:
+        detail = "" if last is None else f": {last}"
+        message = f"the service exited with status {status} before it was ready{detail}"
+        raise SystemExit(message)
+
+
+def wait_for_speaking_ready(
+    base_url: str,
+    exit_status: Callable[[], int | None],
+    fetch: Callable[[str], HealthOutcome] = read_health,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> Health:
+    """Poll health until speaking is ready; end the stage on exit or timeout."""
+    deadline = clock() + READY_TIMEOUT_SECONDS
+    last: Health | None = None
+    while clock() < deadline:
+        require_running(exit_status, last)
+        answer = fetch(base_url)
+        if isinstance(answer, Health):
+            last = answer
+            print(
+                "health",
+                f"speaking_ready={answer.speaking.ready}",
+                f"card_memory_mb={answer.card_memory_mb}",
+            )
+            if answer.speaking.ready:
+                return answer
+        sleep(0.5)
+    detail = "" if last is None else f": {last}"
+    message = f"speaking not ready within {READY_TIMEOUT_SECONDS}s{detail}"
+    raise SystemExit(message)
+
+
+def measured_on(
+    clock: Callable[[], float],
+) -> Callable[..., tuple[bytes, float, float]]:
+    """A speak that reads its times from `clock`.
+
+    It speaks one request in `language` or the voice's first and returns the whole
+    WAV, time to first audio and total time.
+
+    The headers leave before synthesis, so the first audio is the first body
+    byte. A body the service aborted raises `IncompleteRead` in `http.client`,
+    and the proof fails rather than keep the partial WAV.
+    """
+
+    def speak_measured(
+        base_url: str,
+        text: str,
+        voice: VoiceId,
+        minting: Minting,
+        *,
+        language: Language | None = None,
+    ) -> tuple[bytes, float, float]:
+        pair = mint_pair(minting)
+        address = urlsplit(base_url)
+        connection = http.client.HTTPConnection(
+            address.hostname, address.port, timeout=SPEAK_TIMEOUT_SECONDS
+        )
+        try:
+            start = clock()
+            connection.request(
+                "POST",
+                SPEECH_PATH,
+                speech_request_body(
+                    text, voice, ResponseFormat.WAV, language or first_language(voice)
+                ),
+                speech_request_headers(
+                    workload_token=pair.workload, person_token=pair.person
+                ),
+            )
+            response = connection.getresponse()
+            if response.status != http.client.OK:
+                message = f"speak HTTP status: {response.status}"
+                raise SystemExit(message)
+            first = response.read(1)
+            first_byte_at = clock()
+            body = first + response.read()
+            end = clock()
+        except http.client.IncompleteRead:
+            message = "speak body ended before it was complete"
+            raise SystemExit(message) from None
+        finally:
+            connection.close()
+        if not first:
+            message = "speak returned no bytes"
+            raise SystemExit(message)
+        return body, first_byte_at - start, end - start
+
+    return speak_measured
+
+
+speak_measured = measured_on(time.perf_counter)
+
+
+def proof_voice(offered: frozenset[VoiceId]) -> VoiceId:
+    """The voice a proof speaks: the GPU voice the offer names, else a Piper voice."""
+    return min(
+        (voice for voice in offered if voice in ON_DEMAND_VOICES),
+        default=PIPER_PROOF_VOICE,
+    )
+
+
+def query_nvidia(*arguments: str) -> str:
+    """Run `nvidia-smi` with `arguments`; a note starting `unavailable:` on failure."""
+    nvidia = shutil.which("nvidia-smi")
+    if nvidia is None:
+        return "unavailable: nvidia-smi not found"
+    try:
+        completed = subprocess.run(  # noqa: S603 - argv is the resolved nvidia-smi and fixed arguments with no shell
+            [nvidia, *arguments],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        return f"unavailable: {error}"
+    return completed.stdout.strip()
+
+
+def nvidia_memory() -> str:
+    """The card's used and total memory as one line."""
+    return query_nvidia("--query-gpu=memory.used,memory.total", "--format=csv,noheader")
+
+
+def nvidia_compute_pids() -> str:
+    """The process ids that compute on the card on one line, `none`, or a note."""
+    pids = query_nvidia("--query-compute-apps=pid", "--format=csv,noheader")
+    if pids.startswith("unavailable:"):
+        return pids
+    return " ".join(pids.split()) or "none"
+
+
+def peak_rss_mib(status: str) -> float:
+    """Read `VmHWM`, the process's peak resident set, from /proc/<pid>/status."""
+    for line in status.splitlines():
+        if line.startswith("VmHWM:"):
+            return int(line.split()[1]) / 1024
+    message = "no VmHWM in the process status"
+    raise SystemExit(message)
+
+
+@dataclass(frozen=True)
+class RunningSpeech:
+    """A started speech service: its pid, first health, texts it must not log."""
+
+    pid: int
+    health: Health
+    ready_seconds: float
+    spoken_texts: list[str] = field(default_factory=list)
+
+    def peak_rss_mib(self) -> float:
+        """The service process's peak resident set in MiB."""
+        status = Path(f"/proc/{self.pid}/status")
+        return peak_rss_mib(status.read_text(encoding="utf-8"))
+
+
+def start_with_parent_death(
+    command: list[str], *, parent_pid: int | None = None, **options: object
+) -> subprocess.Popen[str]:
+    """Start `command` under `setpriv` so the kernel sends it TERM with its parent.
+
+    Call this from the thread that lives as long as the proof, never from a worker
+    thread, or the child dies when that worker returns. A proof killed outright
+    then leaves no child holding the card. `parent_pid` is this process by default.
+    """
+    return subprocess.Popen(  # noqa: S603 - argv is setpriv with the caller's own command
+        with_parent_death(
+            command,
+            os.getpid() if parent_pid is None else parent_pid,
+            signal.SIGTERM,
+        ),
+        **options,
+    )
+
+
+@contextlib.contextmanager
+def speech_server(
+    base_url: str,
+    env: dict[str, str],
+    work_directory: Path,
+    start: Callable[..., subprocess.Popen[str]] = start_with_parent_death,
+    wait_ready: Callable[
+        [str, Callable[[], int | None]], Health
+    ] = wait_for_speaking_ready,
+) -> Iterator[RunningSpeech]:
+    """Start speech, wait until it is ready, and stop it on the way out.
+
+    The log must hold neither of the proof's own sentences nor any text the
+    caller adds to `spoken_texts`. It goes to a file, so a service that logs more
+    than a pipe holds is never blocked by the proof, which reads it after the stop.
+    """
+    with tempfile.TemporaryFile("w+", encoding="utf-8") as log_file:
+        server = start(
+            [sys.executable, "-m", "speech_service"],
+            cwd=work_directory,
+            env=env,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        yield from _run_and_stop(server, base_url, wait_ready, log_file)
+
+
+def _exits_within(process: subprocess.Popen[str], seconds: float) -> bool:
+    try:
+        process.wait(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        return False
+    return True
+
+
+def stop_process(
+    process: subprocess.Popen[str],
+    *,
+    grace_seconds: float = TERMINATE_GRACE_SECONDS,
+) -> None:
+    """Terminate `process`, wait `grace_seconds`, then kill it and wait for the kill."""
+    process.terminate()
+    if not _exits_within(process, grace_seconds):
+        process.kill()
+        process.wait(timeout=KILL_WAIT_SECONDS)
+
+
+def _run_and_stop(
+    server: subprocess.Popen[str],
+    base_url: str,
+    wait_ready: Callable[[str, Callable[[], int | None]], Health],
+    log_file: IO[str],
+) -> Iterator[RunningSpeech]:
+    proof_failed = True
+    running: RunningSpeech | None = None
+    try:
+        started = time.monotonic()
+        health = wait_ready(base_url, server.poll)
+        running = RunningSpeech(server.pid, health, time.monotonic() - started)
+        yield running
+        proof_failed = False
+    finally:
+        stop_process(server)
+        log_file.seek(0)
+        log = log_file.read()
+        if log:
+            print("server_log_tail:")
+            print(log[-4000:])
+        print("server_exit", server.returncode)
+        texts = [SENTENCE, SECOND, *(running.spoken_texts if running else [])]
+        if proof_failed:
+            _report_log_text(log, texts)
+        else:
+            _require_log_without_text(log, texts)
+
+
+def spoken_in_log(log: str, texts: Iterable[str]) -> list[str]:
+    """The non-blank texts that the service log holds."""
+    return [text for text in texts if text.strip() and text in log]
+
+
+def _leak_message(log: str, texts: Iterable[str]) -> str | None:
+    leaked = spoken_in_log(log, texts)
+    if leaked:
+        return f"the service log holds {len(leaked)} spoken text(s)"
+    return None
+
+
+def _report_log_text(log: str, texts: Iterable[str]) -> None:
+    """Print a leak without hiding the failure that is already propagating."""
+    message = _leak_message(log, texts)
+    if message:
+        print(message)
+
+
+def _require_log_without_text(log: str, texts: Iterable[str]) -> None:
+    message = _leak_message(log, texts)
+    if message:
+        raise SystemExit(message)
+
+
+def free_local_port() -> int:
+    """A TCP port on 127.0.0.1 that nothing listens on right now."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind((LOOPBACK_HOST, 0))
+        return probe.getsockname()[1]
+
+
+def offer_setting(offered: Collection[VoiceId]) -> str:
+    """The `SPEECH_VOICES` value that offers `offered`, in catalogue order."""
+    return ",".join(name for name in CATALOGUE if name in offered)
+
+
+def speech_environment(
+    port: int,
+    offered: Collection[VoiceId],
+    identity: ProofIdentity,
+    device: str | None = None,
+    hearing_model: str | None = None,
+) -> dict[str, str]:
+    """Return the process environment binding the loopback port, offering `offered`.
+
+    `device` defaults to `SPEECH_DEVICE` from the caller's environment, else
+    `cuda`; `hearing_model` is left unset when absent. With a hearing model, sound
+    events start off unless the caller exported `SPEECH_SOUND_EVENTS`.
+    """
+    env = os.environ.copy()
+    env[setting_variable("config_file")] = str(identity.configuration_path)
+    env["SSL_CERT_FILE"] = str(identity.ca_path)
+    env[setting_variable("host")] = LOOPBACK_HOST
+    env[setting_variable("port")] = str(port)
+    env.setdefault(setting_variable("provider_root"), str(PROVIDER_ROOT))
+    env[setting_variable("device")] = device or os.environ.get(
+        setting_variable("device"), "cuda"
+    )
+    if env[setting_variable("device")] == "cpu":
+        env["CUDA_VISIBLE_DEVICES"] = ""
+    env[setting_variable("voices")] = offer_setting(offered)
+    if hearing_model is not None:
+        env[setting_variable("hearing_model")] = hearing_model
+        env.setdefault(setting_variable("sound_events"), "false")
+    env[setting_variable("busy_wait_seconds")] = str(
+        PIPER_FIRST_BYTE_LIMIT_S + CONCURRENT_EXTRA_WAIT_SECONDS
+    )
+    env.setdefault("HF_HUB_OFFLINE", "1")
+    env.setdefault("TRANSFORMERS_OFFLINE", "1")
+    return env
+
+
+def parse_arguments(arguments: list[str]) -> argparse.Namespace:
+    """Read the command line before anything starts; `--help` and typos exit here."""
+    parser = argparse.ArgumentParser(
+        description="Stage proof of the speech service under probe-run.",
+        allow_abbrev=False,
+    )
+    return parser.parse_args(arguments)
+
+
+type WaitReady = Callable[[str, Callable[[], int | None]], Health]
+
+
+def speaking_ready_wait(_base_url: str, _minting: Minting) -> WaitReady:
+    """The wait that ends once speaking is ready."""
+    return wait_for_speaking_ready
+
+
+@dataclass(frozen=True)
+class Start:
+    """What one proof's service start differs in; the rest is the one start."""
+
+    offered: Collection[VoiceId]
+    device: str | None = None
+    hearing_model: str | None = None
+    wait: Callable[[str, Minting], WaitReady] = speaking_ready_wait
+    spoken_texts: Sequence[str] = ()
+
+
+@dataclass(frozen=True)
+class Started:
+    """A started service and what the steps after the start need of it."""
+
+    service: Service
+    environment: dict[str, str]
+    work_directory: Path
+    minting_path: Path
+
+
+@contextlib.contextmanager
+def started_speech(start: Start) -> Iterator[Started]:
+    """Start the service on its own port and identity; end it and its files on exit."""
+    work_directory = Path(tempfile.mkdtemp(prefix="speech-"))
+    port = free_local_port()
+    base_url = f"http://{LOOPBACK_HOST}:{port}"  # NOSONAR(S5332) loopback
+    try:
+        with proof_identity(work_directory) as identity:
+            minting = load_minting(identity.minting_path)
+            environment = speech_environment(
+                port, start.offered, identity, start.device, start.hearing_model
+            )
+            with speech_server(
+                base_url,
+                environment,
+                work_directory,
+                wait_ready=start.wait(base_url, minting),
+            ) as running:
+                running.spoken_texts.extend(start.spoken_texts)
+                yield Started(
+                    Service(base_url, minting, running),
+                    environment,
+                    work_directory,
+                    identity.minting_path,
+                )
+    finally:
+        shutil.rmtree(work_directory)
+
+
+def enter_proof(
+    reexec: Callable[[list[str]], int],
+    prove: Callable[[argparse.Namespace], None],
+    parse: Callable[[list[str]], argparse.Namespace] = parse_arguments,
+) -> None:
+    """Parse the command line; run `reexec` outside `probe-run`, `prove` inside it."""
+    arguments = sys.argv[1:]
+    parsed = parse(arguments)
+    sys.stdout.reconfigure(line_buffering=True)
+    if UNDER_PROBE_RUN_ENV not in os.environ:
+        raise SystemExit(reexec(arguments))
+    prove_under_probe_run(functools.partial(prove, parsed))

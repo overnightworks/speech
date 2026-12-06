@@ -12,7 +12,7 @@ from tests.support.script_support import script_module
 if TYPE_CHECKING:
     from pathlib import Path
 
-PROVE = script_module("prove_speech")
+RUNTIME = script_module("proof_runtime")
 USED_MIB = 1234
 
 
@@ -21,7 +21,7 @@ def test_the_cards_memory_is_its_used_and_total_on_one_line(
 ) -> None:
     FakeNvidiaSmi(tmp_path, monkeypatch).use(USED_MIB)
 
-    assert PROVE.nvidia_memory() == f"{USED_MIB}, {TOTAL_MIB}"
+    assert RUNTIME.nvidia_memory() == f"{USED_MIB}, {TOTAL_MIB}"
 
 
 @pytest.mark.parametrize(
@@ -34,7 +34,7 @@ def test_the_processes_computing_on_the_card_are_listed_on_one_line(
 ) -> None:
     FakeNvidiaSmi(tmp_path, monkeypatch).print_raw(reading)
 
-    assert PROVE.nvidia_compute_pids() == expected
+    assert RUNTIME.nvidia_compute_pids() == expected
 
 
 def test_a_card_that_cannot_be_read_is_a_note_not_a_failure(
@@ -42,7 +42,7 @@ def test_a_card_that_cannot_be_read_is_a_note_not_a_failure(
 ) -> None:
     FakeNvidiaSmi(tmp_path, monkeypatch).fail()
 
-    assert PROVE.nvidia_compute_pids().startswith("unavailable:")
+    assert RUNTIME.nvidia_compute_pids().startswith("unavailable:")
 
 
 def test_a_machine_without_nvidia_smi_says_so(
@@ -50,4 +50,4 @@ def test_a_machine_without_nvidia_smi_says_so(
 ) -> None:
     monkeypatch.setenv("PATH", str(tmp_path))
 
-    assert PROVE.nvidia_compute_pids() == "unavailable: nvidia-smi not found"
+    assert RUNTIME.nvidia_compute_pids() == "unavailable: nvidia-smi not found"

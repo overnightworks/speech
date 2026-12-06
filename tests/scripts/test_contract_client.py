@@ -47,6 +47,7 @@ ARGUMENT_ERROR_EXIT_CODE = 2
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 CLIENT = script_module("contract_client")
 PROVE = script_module("prove_speech")
+RUNTIME = script_module("proof_runtime")
 
 
 def contract_speak(base_url: str, text: str, voice: VoiceId, minting: Minting) -> bytes:
@@ -81,12 +82,12 @@ def test_both_proof_scripts_reach_a_running_speech_over_tcp(
         callers = callers_trusting(identity.configuration_path, minting)
         async with serving_over_tcp(runtime, callers) as server:
             return (
-                await asyncio.to_thread(PROVE.read_health, server.base_url),
+                await asyncio.to_thread(RUNTIME.read_health, server.base_url),
                 await asyncio.to_thread(
                     contract_speak, server.base_url, "Hallo", PIPER_VOICES[0], minting
                 ),
                 await asyncio.to_thread(
-                    PROVE.speak_measured,
+                    RUNTIME.speak_measured,
                     server.base_url,
                     "Hallo",
                     PIPER_VOICES[0],
@@ -135,7 +136,7 @@ def speak_against_the_service(
     [
         pytest.param(contract_speak, "speak ended as Cut", id="contract client"),
         pytest.param(
-            PROVE.speak_measured,
+            RUNTIME.speak_measured,
             "speak body ended before it was complete",
             id="measured speak",
         ),
@@ -165,7 +166,7 @@ def test_a_proof_client_rejects_a_body_the_service_aborted(
     [
         pytest.param(contract_speak, "speak ended as Refused", id="contract client"),
         pytest.param(
-            PROVE.speak_measured, "speak HTTP status: 401", id="measured speak"
+            RUNTIME.speak_measured, "speak HTTP status: 401", id="measured speak"
         ),
         pytest.param(sse_speak, "sse speak HTTP status: 401", id="sse speak"),
     ],
@@ -279,7 +280,7 @@ def test_the_measured_speak_fails_on_an_empty_answer(minting: Minting) -> None:
         _recording_speech_service(answer=b"") as (base_url, _requests),
         pytest.raises(SystemExit, match="speak returned no bytes"),
     ):
-        PROVE.speak_measured(base_url, "Hallo", PIPER_VOICES[0], minting)
+        RUNTIME.speak_measured(base_url, "Hallo", PIPER_VOICES[0], minting)
 
 
 def test_the_sse_speak_fails_on_an_answer_that_is_no_event_stream(
@@ -348,7 +349,7 @@ def _unverified_subject(token: str) -> str:
     return jwt.decode(token, options={"verify_signature": False})["sub"]
 
 
-@pytest.mark.parametrize("speak", [contract_speak, PROVE.speak_measured])
+@pytest.mark.parametrize("speak", [contract_speak, RUNTIME.speak_measured])
 def test_each_speaking_script_sends_the_workload_token_and_the_persons_bearer(
     minting: Minting, speak: Callable[..., object]
 ) -> None:
@@ -402,8 +403,8 @@ def test_the_measured_speak_names_the_language_it_is_given_else_the_voices_first
     minting: Minting, voice: VoiceId, language: Language
 ) -> None:
     with _recording_speech_service() as (base_url, requests):
-        PROVE.speak_measured(base_url, "Hallo", voice, minting, language=language)
-        PROVE.speak_measured(base_url, "Hallo", voice, minting)
+        RUNTIME.speak_measured(base_url, "Hallo", voice, minting, language=language)
+        RUNTIME.speak_measured(base_url, "Hallo", voice, minting)
 
     named, default = (
         SpeechRequest.model_validate_json(request.body).spoken_language

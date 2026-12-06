@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
 import hearing_figures as figures
-from prove_speech import (
+from proof_runtime import (
     query_nvidia,
     start_with_parent_death,
     stop_process,

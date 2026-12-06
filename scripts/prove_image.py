@@ -69,6 +69,7 @@ from image_judgement import (
     require_voiced_floor,
     without_mark,
 )
+from image_records import LiveOutcome, Reply
 from image_stack import (
     FIXTURES,
     HEARING_LANGUAGE,
@@ -80,8 +81,6 @@ from image_stack import (
     STOP_TIMEOUT_SECONDS,
     UNCAPPED_MIB,
     Compose,
-    LiveOutcome,
-    Reply,
     Session,
     Teardown,
     container_of,
@@ -98,7 +97,7 @@ from image_stack import (
 )
 from proof_identity import fetch_key_set, issue_certificates, proof_identity
 from proof_minting import load_minting
-from prove_speech import (
+from proof_runtime import (
     PROBE_RUN,
     SENTENCE,
     SENTENCES,

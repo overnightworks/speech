@@ -36,7 +36,7 @@ from speech_client.wire import (
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Sequence
 
-    from prove_speech import (
+    from proof_runtime import (
         RunningSpeech,
     )
     from speech_client.hearing import HearingOutcome

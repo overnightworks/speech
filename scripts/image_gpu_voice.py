@@ -30,7 +30,7 @@ from image_stack import (
     speak_marked,
     start_with,
 )
-from prove_speech import SENTENCE
+from proof_runtime import SENTENCE
 from shipped_catalogue import PIPER_VOICES
 from speech_client.wire import Health, RefusalCode, RequestField
 

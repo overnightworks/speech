@@ -14,7 +14,7 @@ import pytest
 import image_stack
 from image_judgement import proof_caller
 from image_stack import REPOSITORY
-from prove_speech import SENTENCES
+from proof_runtime import SENTENCES
 from shipped_catalogue import CATALOGUE, first_language
 from speech_client.wire import SpeechRequest
 from speech_service.config import load_caller_config

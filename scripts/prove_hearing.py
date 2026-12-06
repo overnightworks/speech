@@ -50,7 +50,7 @@ from hearing_client import (
 )
 from hearing_figures import LiveTurn
 from proof_minting import Minting, mint_pair
-from prove_speech import (
+from proof_runtime import (
     PIPER_PROOF_VOICE,
     READY_TIMEOUT_SECONDS,
     Start,
@@ -96,7 +96,7 @@ if TYPE_CHECKING:
 
     from piper import PiperVoice
 
-    from prove_speech import WaitReady
+    from proof_runtime import WaitReady
     from speech_client.health import HealthOutcome
     from speech_client.hearing import HearingOutcome
 
