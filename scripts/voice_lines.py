@@ -123,10 +123,6 @@ class HostSample:
     load_end: float
     cpu_busy_share: float
 
-    def document(self) -> dict[str, object]:
-        """The sample as the command prints it."""
-        return asdict(self)
-
 
 @dataclass(frozen=True)
 class Run:
