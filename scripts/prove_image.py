@@ -16,7 +16,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import threading
@@ -81,6 +80,7 @@ from image_stack import (
     STOP_TIMEOUT_SECONDS,
     UNCAPPED_MIB,
     Compose,
+    ProofFailureError,
     Session,
     Teardown,
     container_of,
@@ -102,6 +102,7 @@ from proof_runtime import (
     SENTENCE,
     SENTENCES,
     enter_proof,
+    run_tool,
     run_under_probe_run,
 )
 from shipped_catalogue import CATALOGUE
@@ -168,11 +169,13 @@ def _project_name(path: str) -> str:
 
 
 def _locked_set() -> set[str]:
-    export = subprocess.run(
-        ["uv", "export", "--locked", "--no-dev", "--no-hashes"],  # noqa: S607 - the repository's own tool
-        cwd=REPOSITORY,
-        capture_output=True,
-        text=True,
+    export = run_tool(
+        "uv",
+        "export",
+        "--locked",
+        "--no-dev",
+        "--no-hashes",
+        work_directory=REPOSITORY,
         check=True,
     ).stdout
     return locked_distributions(export, _project_name)
@@ -525,7 +528,7 @@ def wait_until_speaking_alone(session: Session) -> None:
         try:
             if is_speaking_alone(session.health()):
                 return
-        except SystemExit:  # NOSONAR(S5754) retried until up
+        except ProofFailureError:
             pass
         time.sleep(1)
     message = "the service never showed speaking ready with hearing not ready"
@@ -749,9 +752,19 @@ def build_then_drive(
         remove(project)
 
 
+def end_with_failure_message(step: Callable[[], None]) -> None:
+    """Run a proof step; a failed step ends it with its message, not a traceback."""
+    try:
+        step()
+    except ProofFailureError as failure:
+        raise SystemExit(str(failure)) from None
+
+
 def main() -> None:
     """Run the image proof, driving it through the fleet's `probe-run` form."""
-    enter_proof(build_then_drive, lambda _arguments: prove())
+    end_with_failure_message(
+        lambda: enter_proof(build_then_drive, lambda _arguments: prove())
+    )
 
 
 if __name__ == "__main__":

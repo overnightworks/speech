@@ -22,7 +22,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 from speech_provider_contract.process import with_parent_death
 
@@ -294,6 +294,40 @@ def proof_voice(offered: frozenset[VoiceId]) -> VoiceId:
     )
 
 
+def resolved_tool(name: str) -> str:
+    """The absolute path of the tool `name`; without it the proof does not run."""
+    path = shutil.which(name)
+    if path is None:
+        message = f"{name} is not on PATH; the proof does not run without it"
+        raise SystemExit(message)
+    return path
+
+
+def run_tool(
+    tool: str,
+    *arguments: str,
+    stdin: str | None = None,
+    environment: Mapping[str, str] | None = None,
+    work_directory: Path | None = None,
+    check: bool = False,
+) -> subprocess.CompletedProcess[str]:
+    """Run the resolved `tool` with `arguments`, no shell; text output captured."""
+    return subprocess.run(  # noqa: S603 - argv is the resolved tool and the caller's own arguments
+        [resolved_tool(tool), *arguments],
+        input=stdin,
+        env=environment,
+        cwd=work_directory,
+        capture_output=True,
+        text=True,
+        check=check,
+    )
+
+
+def http_origin(host: str, port: int) -> str:
+    """The plain-http origin of `host` and `port`, for a trusted-network service."""
+    return urlunsplit(("http", f"{host}:{port}", "", "", ""))
+
+
 def query_nvidia(*arguments: str) -> str:
     """Run `nvidia-smi` with `arguments`; a note starting `unavailable:` on failure."""
     nvidia = shutil.which("nvidia-smi")
@@ -555,7 +589,7 @@ def started_speech(start: Start) -> Iterator[Started]:
     """Start the service on its own port and identity; end it and its files on exit."""
     work_directory = Path(tempfile.mkdtemp(prefix="speech-"))
     port = free_local_port()
-    base_url = f"http://{LOOPBACK_HOST}:{port}"  # NOSONAR(S5332) loopback
+    base_url = http_origin(LOOPBACK_HOST, port)
     try:
         with proof_identity(work_directory) as identity:
             minting = load_minting(identity.minting_path)

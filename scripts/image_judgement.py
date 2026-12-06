@@ -56,6 +56,10 @@ DURATION_PART: Final = re.compile(r"(\d+)([hms])")
 DURATION_SECONDS: Final = {"h": 3600, "m": 60, "s": 1}
 
 
+class ProofFailureError(Exception):
+    """A proof step that failed; a wait for the service to come up may retry it."""
+
+
 @dataclass(frozen=True)
 class ProofCaller:
     """What the proof's caller table says about one caller the proof speaks as."""
@@ -229,13 +233,14 @@ def require_refusal(
 
 
 def require_fails(action: Callable[[], object], what: str, *, naming: str) -> None:
-    """Fail unless `action` ends the proof's way, with a SystemExit naming `naming`."""
+    """Fail unless `action` ends the proof's way, with a failure naming `naming`."""
     try:
         action()
-    except SystemExit as stopped:
-        if naming in str(stopped.code):
+    except (SystemExit, ProofFailureError) as stopped:
+        reason = stopped.code if isinstance(stopped, SystemExit) else stopped
+        if naming in str(reason):
             return
-        message = f"the proof failed on {what}, but not as {naming}: {stopped.code}"
+        message = f"the proof failed on {what}, but not as {naming}: {reason}"
         raise SystemExit(message) from None
     message = f"the proof did not fail on {what}"
     raise SystemExit(message)

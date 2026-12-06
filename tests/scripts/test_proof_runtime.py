@@ -366,18 +366,19 @@ def test_an_entry_outside_probe_run_exits_with_the_status_of_its_reexec(
 
 
 @pytest.fixture
-def fake_probe_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def fake_probe_run(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    install_tool: Callable[..., Path],
+) -> Path:
     """A `probe-run` first on PATH that records its command line and exits 5."""
     bin_directory = tmp_path / "bin"
     bin_directory.mkdir()
     record = tmp_path / "probe-run-argv"
-    fake = bin_directory / RUNTIME.PROBE_RUN
-    fake.write_text(
-        f'#!/bin/sh\nprintf "%s\\n" "$@" > "{record}"\nexit {FAKE_PROBE_RUN_STATUS}\n',
-        encoding="utf-8",
+    script = (
+        f'#!/bin/sh\nprintf "%s\\n" "$@" > "{record}"\nexit {FAKE_PROBE_RUN_STATUS}\n'
     )
-    fake.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{bin_directory}{os.pathsep}{os.environ['PATH']}")
+    install_tool(RUNTIME.PROBE_RUN, script, bin_directory)
     monkeypatch.delenv(RUNTIME.UNDER_PROBE_RUN_ENV, raising=False)
     return record
 
@@ -710,3 +711,33 @@ def test_prove_binds_the_service_to_the_loopback_port_it_picked(
 
     assert environment["SPEECH_HOST"] == "127.0.0.1"
     assert environment["SPEECH_PORT"] == str(port)
+
+
+def test_a_tool_runs_with_its_input_environment_and_work_directory(
+    tmp_path: Path, install_tool: Callable[..., Path]
+) -> None:
+    install_tool(
+        "echoing-tool", '#!/bin/sh\ncat\necho "|$PROOF_TOOL_SETTING|$(pwd)|$1"\n'
+    )
+    work = tmp_path / "work"
+    work.mkdir()
+
+    completed = RUNTIME.run_tool(
+        "echoing-tool",
+        "argument",
+        stdin="given",
+        environment={**os.environ, "PROOF_TOOL_SETTING": "set"},
+        work_directory=work,
+    )
+
+    assert completed.stdout == f"given|set|{work.resolve()}|argument\n"
+
+
+def test_a_tool_that_fails_raises_when_it_is_told_to_check(
+    install_tool: Callable[..., Path],
+) -> None:
+    install_tool("failing-tool", "#!/bin/sh\nexit 3\n")
+
+    assert RUNTIME.run_tool("failing-tool").returncode != 0
+    with pytest.raises(subprocess.CalledProcessError):
+        RUNTIME.run_tool("failing-tool", check=True)
