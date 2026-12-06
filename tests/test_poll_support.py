@@ -10,6 +10,7 @@ import pytest
 from tests.support.poll_support import (
     poll,
     poll_async,
+    poll_on_loop,
     wait_until,
     wait_until_async,
     wait_until_on_loop,
@@ -53,6 +54,14 @@ def _async_poll(
     return asyncio.run(poll_async(condition, within=within, interval=interval))
 
 
+def _loop_poll(
+    condition: Callable[[], bool],
+    within: float = WITHIN_SECONDS,
+    interval: float = INTERVAL_SECONDS,
+) -> bool:
+    return asyncio.run(poll_on_loop(condition, within=within, interval=interval))
+
+
 def _sync_wait(condition: Callable[[], bool]) -> bool:
     wait_until(
         condition,
@@ -87,14 +96,18 @@ def _async_wait(condition: Callable[[], bool]) -> bool:
     return True
 
 
-@pytest.mark.parametrize("wait", [_sync_poll, _async_poll], ids=["sync", "async"])
+@pytest.mark.parametrize(
+    "wait", [_sync_poll, _async_poll, _loop_poll], ids=["sync", "async", "loop"]
+)
 def test_poll_returns_true_when_the_condition_holds_late(
     wait: Callable[..., bool],
 ) -> None:
     assert wait(_holds_on_call(3), within=LATE_WITHIN_SECONDS) is True
 
 
-@pytest.mark.parametrize("wait", [_sync_poll, _async_poll], ids=["sync", "async"])
+@pytest.mark.parametrize(
+    "wait", [_sync_poll, _async_poll, _loop_poll], ids=["sync", "async", "loop"]
+)
 def test_poll_returns_false_when_the_condition_never_holds(
     wait: Callable[[Callable[[], bool]], bool],
 ) -> None:
@@ -111,11 +124,9 @@ def test_wait_until_fails_naming_what_it_waited_for(
         wait(lambda: False)
 
 
-def test_wait_until_on_loop_returns_once_the_condition_holds_late() -> None:
-    assert _loop_wait(_holds_on_call(3)) is True
-
-
-@pytest.mark.parametrize("wait", [_sync_poll, _async_poll], ids=["sync", "async"])
+@pytest.mark.parametrize(
+    "wait", [_sync_poll, _async_poll, _loop_poll], ids=["sync", "async", "loop"]
+)
 def test_poll_sleeps_between_checks_instead_of_spinning(
     wait: Callable[..., bool],
 ) -> None:
