@@ -33,10 +33,11 @@ one: it reads health, speaks with the first voice that `speaking.voices` offers 
 `ready` in the requested language, sends `instructions` only to a voice that
 `takes_instructions` (WIRE-142) and says in its outcome which voice spoke and whether
 the instructions were left out. Its `speak_stream_with_preference` streams the audio
-as `speak_stream` does, after a `VoiceChosen` item. A speak answered `unavailable` before its first chunk (the
-service switched voices mid-call) reads health again and speaks with the next voice;
-after a chunk a failure ends the stream and no other voice is tried. With none offered
-the outcome is `unavailable` for `voice`. It adds nothing to the wire.
+as `speak_stream` does, after a `VoiceChosen` item. A speak answered `unavailable`
+before its first chunk (the service switched voices mid-call) reads health again and
+speaks with the next voice; after a chunk a failure ends the stream and no other voice
+is tried. With none offered the outcome is `unavailable` for `voice`. It adds nothing
+to the wire.
 `speech_client.health` fetches `GET /health` (WIRE-122) within a deadline and a
 cap and answers with a typed outcome; the outcomes the calls share live in
 `speech_client.outcomes`. `speech_client.hearing` runs the live hearing

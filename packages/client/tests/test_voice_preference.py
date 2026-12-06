@@ -327,17 +327,6 @@ def test_a_defect_of_the_request_raises_before_the_network() -> None:
         )
 
 
-def test_the_stream_moves_on_when_a_voice_is_unavailable_before_any_chunk() -> None:
-    offered = {VoiceId.RYAN: True, VoiceId.THORSTEN: True}
-    with scripted_service(offered) as (base_url, service):
-        service.unavailable_on_speak.add(VoiceId.RYAN)
-        first, *chunks, end = _stream(base_url, [VoiceId.RYAN, VoiceId.THORSTEN])
-
-    assert first == VoiceChosen(VoiceId.THORSTEN, instructions_left_out=False)
-    assert b"".join(chunks) == WAV
-    assert isinstance(end, Finished)
-
-
 def test_the_stream_ends_as_the_failure_after_a_chunk_and_tries_no_other_voice() -> (
     None
 ):

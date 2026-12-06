@@ -1,4 +1,4 @@
-"""The speaking calls with an ordered voice preference.
+"""The speaking call with an ordered voice preference.
 
 `speak_stream_with_preference` takes the voices an app would speak with, best
 first, and speaks with the first one that health (WIRE-125) offers as ready in
@@ -87,6 +87,8 @@ __all__ = [
 ]
 
 _HEALTH_BODY_LIMIT: Final = 64 * 1024
+# The stream is one WAV: `with_length` reads the length its header carries.
+_AUDIO_FORMAT: Final = ResponseFormat.WAV
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,7 +188,7 @@ def _checked_speakers(  # noqa: PLR0913 - each wire option is its own argument
         speech_request_body(
             text,
             voice,
-            ResponseFormat.WAV,
+            _AUDIO_FORMAT,
             language,
             _instructions_for(voice, instructions),
             stream_format=stream_format,
@@ -249,7 +251,7 @@ def _choose(  # noqa: PLR0913 - each wire option is its own argument
             voice,
             language=language,
             instructions=voice_instructions,
-            response_format=ResponseFormat.WAV,
+            response_format=_AUDIO_FORMAT,
             workload_token=workload_token,
             person_token=person_token,
             deadline_seconds=seconds_left,
