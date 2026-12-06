@@ -1,0 +1,8 @@
+claim_id = "4a71e1399cc74474b77c0b9f3fc89ac5"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "ae1dbd166066850df9b6a54be5d955c91cb23b2f"
+branch = "claude/issue-889-fake-hears"
+scope = ["docs/ARCHITECTURE.md", "packages/client/src/speech_client/testing.py", "packages/client/tests"]
+opened_commit = "f800faec5ca9479336aef8a7f84ca780b4e75a42"
+whole_reason = "The hearing side of one module and the client tests that move onto it; the support file goes only when every test has moved."
