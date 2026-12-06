@@ -3,6 +3,6 @@ agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
 role = "builder"
 base = "5196e9b2acc19b4fbdbed859bcbb5828b0a86e9b"
 branch = "claude/issue-878-last-test-markers"
-scope = ["packages/client/tests", "tests/support/hear_support.py", "tests/test_wire_route_client_relay.py", "tests/test_wire_route_hearing_places.py"]
+scope = ["packages/client/tests", "tests/support/hear_support.py", "tests/support/poll_support.py", "tests/test_poll_support.py", "tests/test_wire_route_client_relay.py", "tests/test_wire_route_hearing_places.py"]
 opened_commit = "17dc6c4bea00d2fb7d5388e2c974b5b500a76d4c"
 whole_reason = "The seven markers sit in test helpers whose callers change with them; it is one small test-only change."
