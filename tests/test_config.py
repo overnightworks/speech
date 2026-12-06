@@ -246,10 +246,29 @@ def test_an_unknown_empty_or_repeated_voice_id_fails_with_the_fixed_message(
     assert value not in str(refused.value)
 
 
-def test_a_relative_provider_root_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SPEECH_PROVIDER_ROOT", "relative/providers")
+@pytest.mark.parametrize(
+    ("variable", "value", "refusal"),
+    [
+        pytest.param(
+            "SPEECH_PROVIDER_ROOT",
+            "relative/providers",
+            "provider root",
+            id="a-relative-provider-root",
+        ),
+        pytest.param(
+            "SPEECH_SOUND_MODEL_DIRECTORY",
+            "relative/model",
+            "sound model directory",
+            id="a-relative-sound-model-directory",
+        ),
+    ],
+)
+def test_a_relative_path_setting_is_refused(
+    monkeypatch: pytest.MonkeyPatch, variable: str, value: str, refusal: str
+) -> None:
+    monkeypatch.setenv(variable, value)
 
-    with pytest.raises(ValueError, match="provider root"):
+    with pytest.raises(ValueError, match=refusal):
         Settings()
 
 
@@ -271,15 +290,6 @@ def test_the_default_sound_model_directory_is_absolute(
     monkeypatch.delenv("SPEECH_SOUND_MODEL_DIRECTORY", raising=False)
 
     assert Settings().sound_model_directory.is_absolute()
-
-
-def test_a_relative_sound_model_directory_is_refused(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("SPEECH_SOUND_MODEL_DIRECTORY", "relative/model")
-
-    with pytest.raises(ValueError, match="sound model directory"):
-        Settings()
 
 
 def test_provider_root_is_optional_for_the_default_piper_process(
