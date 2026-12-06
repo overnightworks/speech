@@ -48,15 +48,10 @@ def speak(
     """
     pair = mint_pair(minting)
     outcome = speaking_call.speak(
-        base_url,
-        text,
-        voice,
-        language=language,
+        speaking_call.SpeakingBounds(base_url, SPEAK_DEADLINE_SECONDS, WAV_CAP_BYTES),
+        speaking_call.Speech(text, voice, language),
+        speaking_call.CallerTokens(pair.workload, pair.person),
         response_format=ResponseFormat.WAV,
-        workload_token=pair.workload,
-        person_token=pair.person,
-        deadline_seconds=SPEAK_DEADLINE_SECONDS,
-        cap_bytes=WAV_CAP_BYTES,
     )
     if not isinstance(outcome, speaking_call.Spoken):
         message = f"speak ended as {type(outcome).__name__}"

@@ -9,9 +9,12 @@ from shipped_catalogue import CATALOGUE
 from speech_client.speak import (
     Finished,
     SentenceMarks,
+    SpeakingBounds,
+    Speech,
     speak_stream,
 )
 from speech_client.voice_preference import (
+    SpeechWithPreference,
     VoiceChosen,
     speak_stream_with_preference,
 )
@@ -23,7 +26,7 @@ from tests.support.fakes_support import (
     FakeMarkingSpeaking,
     FakeSpeaking,
 )
-from tests.support.identity_support import valid_pair
+from tests.support.identity_support import valid_tokens
 from tests.support.tcp_server_support import serving_over_tcp
 
 if TYPE_CHECKING:
@@ -36,6 +39,7 @@ if TYPE_CHECKING:
     )
 
 CAP_BYTES = 1024 * 1024
+SPEECH = Speech("Hallo", VoiceId.THORSTEN)
 
 
 def _served[Result](voice: FakeSpeaking, consume: Callable[[str], Result]) -> Result:
@@ -52,61 +56,47 @@ def _served[Result](voice: FakeSpeaking, consume: Callable[[str], Result]) -> Re
     return asyncio.run(scenario())
 
 
+def _bounds(base_url: str) -> SpeakingBounds:
+    return SpeakingBounds(base_url, GATE_TIMEOUT_SECONDS, CAP_BYTES)
+
+
 def _marked(voice: FakeSpeaking) -> list[MarkedStreamItem]:
-    pair = valid_pair()
     return _served(
         voice,
         lambda base_url: list(
             speak_stream(
-                base_url,
-                "Hallo",
-                VoiceId.THORSTEN,
+                _bounds(base_url),
+                SPEECH,
+                valid_tokens(),
                 stream_format=StreamFormat.SSE,
-                workload_token=pair.workload,
-                person_token=pair.person,
-                deadline_seconds=GATE_TIMEOUT_SECONDS,
-                cap_bytes=CAP_BYTES,
             )
         ),
     )
 
 
 def _plain(voice: FakeSpeaking) -> list[SpeakStreamItem]:
-    pair = valid_pair()
     return _served(
         voice,
-        lambda base_url: list(
-            speak_stream(
-                base_url,
-                "Hallo",
-                VoiceId.THORSTEN,
-                workload_token=pair.workload,
-                person_token=pair.person,
-                deadline_seconds=GATE_TIMEOUT_SECONDS,
-                cap_bytes=CAP_BYTES,
-            )
-        ),
+        lambda base_url: list(speak_stream(_bounds(base_url), SPEECH, valid_tokens())),
     )
 
 
 def _marked_preference(
     voice: FakeSpeaking,
 ) -> list[MarkedPreferenceStreamItem]:
-    pair = valid_pair()
     return _served(
         voice,
         lambda base_url: list(
             speak_stream_with_preference(
-                base_url,
-                "Hallo",
-                [VoiceId.RYAN, VoiceId.THORSTEN],
-                language=Language.DE,
-                instructions="Sprich ruhig",
+                _bounds(base_url),
+                SpeechWithPreference(
+                    "Hallo",
+                    (VoiceId.RYAN, VoiceId.THORSTEN),
+                    Language.DE,
+                    "Sprich ruhig",
+                ),
+                valid_tokens(),
                 stream_format=StreamFormat.SSE,
-                workload_token=pair.workload,
-                person_token=pair.person,
-                deadline_seconds=GATE_TIMEOUT_SECONDS,
-                cap_bytes=CAP_BYTES,
             )
         ),
     )
@@ -179,18 +169,13 @@ def test_a_marked_preference_names_the_voice_first_then_audio_marks_and_the_end(
 
 
 def test_the_default_preference_stream_keeps_its_item_types() -> None:
-    pair = valid_pair()
 
     def stream(base_url: str) -> list[PreferenceStreamItem]:
         return list(
             speak_stream_with_preference(
-                base_url,
-                "Hallo",
-                [VoiceId.THORSTEN],
-                workload_token=pair.workload,
-                person_token=pair.person,
-                deadline_seconds=GATE_TIMEOUT_SECONDS,
-                cap_bytes=CAP_BYTES,
+                _bounds(base_url),
+                SpeechWithPreference("Hallo", (VoiceId.THORSTEN,)),
+                valid_tokens(),
             )
         )
 

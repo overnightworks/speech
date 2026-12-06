@@ -70,6 +70,7 @@ from speech_client.wire import (
     Health,
     Language,
     ResponseFormat,
+    Speech,
     VoiceId,
     speech_request_body,
     speech_request_headers,
@@ -176,7 +177,8 @@ def speaks(base_url: str, minting: Minting, voice: VoiceId) -> bool:
             response = client.post(
                 SPEECH_PATH,
                 content=speech_request_body(
-                    PROBE_TEXT, voice, ResponseFormat.WAV, first_language(voice)
+                    Speech(PROBE_TEXT, voice, first_language(voice)),
+                    ResponseFormat.WAV,
                 ),
                 headers=speech_request_headers(
                     workload_token=pair.workload, person_token=pair.person

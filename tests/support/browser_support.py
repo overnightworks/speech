@@ -45,7 +45,7 @@ from speech_client.realtime_wire import (
     TranscriptDelta,
 )
 from speech_client.relay import HOP_FRAME_BYTES, relay
-from speech_client.speak import Spoken, speak
+from speech_client.speak import SpeakingBounds, Speech, Spoken, speak
 from speech_client.wire import Language, ResponseFormat, VoiceId
 from speech_service.pcm import BYTES_PER_SAMPLE, wav_header
 from tests.support.fakes_support import SPEAK_SAMPLE_RATE, sine_pcm
@@ -268,14 +268,10 @@ def _install_sounds(
         side.record_request(request.url.path)
         outcome = await asyncio.to_thread(
             speak,
-            service_url,
-            SPOKEN_TEXT,
-            VoiceId.THORSTEN,
+            SpeakingBounds(service_url, SPEAK_SECONDS, SPEAK_CAP_BYTES),
+            Speech(SPOKEN_TEXT, VoiceId.THORSTEN),
+            CallerTokens(*side.tokens),
             response_format=ResponseFormat.WAV,
-            workload_token=side.tokens[0],
-            person_token=side.tokens[1],
-            deadline_seconds=SPEAK_SECONDS,
-            cap_bytes=SPEAK_CAP_BYTES,
         )
         if not isinstance(outcome, Spoken):
             raise HTTPException(502)

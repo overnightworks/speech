@@ -18,6 +18,7 @@ from speech_client.wire import (
     Language,
     RefusalCode,
     ResponseFormat,
+    Speech,
     StreamFormat,
     VoiceId,
     speech_request_body,
@@ -157,7 +158,9 @@ def speak_body(
     languages = VOICES[voice].languages
     if language is None and len(languages) > 1:
         language = languages[0]
-    return speech_request_body(text, voice, response_format, language, instructions)
+    return speech_request_body(
+        Speech(text, voice, language, instructions), response_format
+    )
 
 
 def sse_body(

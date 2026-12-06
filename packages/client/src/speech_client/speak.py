@@ -2,7 +2,8 @@
 
 `speak_stream` hands the WAV's chunks over as they arrive; `speak` is that
 stream read to its end, so both share one transport and one set of refusals.
-Both take every input from their call site.
+Both take the service with its bounds (`SpeakingBounds`), what is spoken
+(`Speech`) and the caller's two tokens (`CallerTokens`).
 
 `speak_stream` yields the `bytes` chunks of the WAV (WIRE-88, WIRE-90) and then
 exactly one last item, which is never missing:
@@ -40,7 +41,7 @@ The deadline starts with the first item asked for. Close the stream
   fetch (`speech_client.outcomes`); here `OverCap` is the audio.
 
 A defect of the caller raises and is no outcome: an input the request refuses
-(`pydantic.ValidationError`), a deadline or cap of 0 or below, and a base URL
+(`pydantic.ValidationError`), a deadline or cap of 0 or below, and an origin
 that is not `http`, has no host or carries a path, query or fragment
 (`ValueError`). The service
 is plain HTTP on internal networks.
@@ -59,10 +60,12 @@ from typing import TYPE_CHECKING, Literal, overload
 from speech_client._speech_stream import (
     Finished,
     MarkedStreamItem,
+    SpeakingBounds,
     SpeakOutcome,
     SpeakStreamItem,
     Spoken,
     StreamFailure,
+    request_headers,
     speech_chunks,
     with_length,
 )
@@ -76,12 +79,12 @@ from speech_client.outcomes import (
     Unreachable,
 )
 from speech_client.wire import (
-    Language,
+    CallerTokens,
     ResponseFormat,
     SentenceMarks,
     Sound,
+    Speech,
     StreamFormat,
-    VoiceId,
     Word,
 )
 
@@ -90,6 +93,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "Busy",
+    "CallerTokens",
     "Cut",
     "Finished",
     "Malformed",
@@ -101,6 +105,8 @@ __all__ = [
     "Sound",
     "SpeakOutcome",
     "SpeakStreamItem",
+    "SpeakingBounds",
+    "Speech",
     "Spoken",
     "Unreachable",
     "Word",
@@ -109,119 +115,73 @@ __all__ = [
 ]
 
 
-# `stream_format` default.
 @overload
 def speak_stream(
-    base_url: str,
-    text: str,
-    voice: VoiceId,
+    service: SpeakingBounds,
+    speech: Speech,
+    tokens: CallerTokens,
     *,
-    language: Language | None = None,
-    instructions: str | None = None,
     stream_format: Literal[StreamFormat.AUDIO] = StreamFormat.AUDIO,
-    workload_token: str,
-    person_token: str,
-    deadline_seconds: float,
-    cap_bytes: int,
     traceparent: str | None = None,
 ) -> Generator[SpeakStreamItem]: ...
 
 
 @overload
 def speak_stream(
-    base_url: str,
-    text: str,
-    voice: VoiceId,
+    service: SpeakingBounds,
+    speech: Speech,
+    tokens: CallerTokens,
     *,
-    language: Language | None = None,
-    instructions: str | None = None,
     stream_format: Literal[StreamFormat.SSE],
-    workload_token: str,
-    person_token: str,
-    deadline_seconds: float,
-    cap_bytes: int,
     traceparent: str | None = None,
 ) -> Generator[MarkedStreamItem]: ...
 
 
-def speak_stream(  # noqa: PLR0913 - each wire option is its own argument
-    base_url: str,
-    text: str,
-    voice: VoiceId,
+def speak_stream(
+    service: SpeakingBounds,
+    speech: Speech,
+    tokens: CallerTokens,
     *,
-    language: Language | None = None,
-    instructions: str | None = None,
     stream_format: StreamFormat = StreamFormat.AUDIO,
-    workload_token: str,
-    person_token: str,
-    deadline_seconds: float,
-    cap_bytes: int,
     traceparent: str | None = None,
 ) -> Generator[MarkedStreamItem]:
-    """Speak `text` with `voice` as a WAV, its chunks yielded as they arrive.
+    """Speak `speech` at `service` as a WAV, its chunks yielded as they arrive.
 
-    `language` is required for a voice of several languages. `instructions` name
-    the tone, for a voice that takes them. `stream_format` `sse` adds each
-    sentence's `SentenceMarks` to the items. `deadline_seconds` bounds the whole
-    stream, `cap_bytes` the audio. `traceparent` joins the service's lines to a
-    trace. Without it the request carries the trace running at the call when the
-    host has called `logline.configure`. See the module for the
-    last item and for what raises, which happens at the call.
+    `stream_format` `sse` adds each sentence's `SentenceMarks` to the items.
+    `service.deadline_seconds` bounds the whole stream, `service.cap_bytes` the
+    audio. `traceparent` joins the service's lines to a trace. Without it the
+    request carries the trace running at the call when the host has called
+    `logline.configure`. See the module for the last item and for what raises,
+    which happens at the call.
     """
     return with_length(
         speech_chunks(
-            base_url,
-            text,
-            voice,
-            language=language,
-            instructions=instructions,
-            response_format=ResponseFormat.WAV,
-            workload_token=workload_token,
-            person_token=person_token,
-            deadline_seconds=deadline_seconds,
-            cap_bytes=cap_bytes,
-            traceparent=traceparent,
-            stream_format=stream_format,
+            service,
+            speech,
+            request_headers(tokens, traceparent),
+            ResponseFormat.WAV,
+            stream_format,
         )
     )
 
 
-# Every input comes from the call site; only `language` and `instructions` default.
-def speak(  # noqa: PLR0913 - each wire option is its own argument
-    base_url: str,
-    text: str,
-    voice: VoiceId,
+def speak(
+    service: SpeakingBounds,
+    speech: Speech,
+    tokens: CallerTokens,
     *,
-    language: Language | None = None,
-    instructions: str | None = None,
     response_format: ResponseFormat,
-    workload_token: str,
-    person_token: str,
-    deadline_seconds: float,
-    cap_bytes: int,
     traceparent: str | None = None,
 ) -> SpeakOutcome:
-    """Speak `text` with `voice` at the service on `base_url`, within the bounds.
+    """Speak `speech` at `service`, within its bounds.
 
-    `language` is required for a voice of several languages. `instructions` name
-    the tone, for a voice that takes them. `deadline_seconds` bounds the whole
-    call, `cap_bytes` the audio. `traceparent` joins the service's lines to a
-    trace. Without it the request carries the trace running at the call when the
-    host has called `logline.configure`. See the module for the
-    outcomes and for what raises.
+    `service.deadline_seconds` bounds the whole call, `service.cap_bytes` the
+    audio. `traceparent` joins the service's lines to a trace. Without it the
+    request carries the trace running at the call when the host has called
+    `logline.configure`. See the module for the outcomes and for what raises.
     """
     chunks = speech_chunks(
-        base_url,
-        text,
-        voice,
-        language=language,
-        instructions=instructions,
-        response_format=response_format,
-        workload_token=workload_token,
-        person_token=person_token,
-        deadline_seconds=deadline_seconds,
-        cap_bytes=cap_bytes,
-        traceparent=traceparent,
+        service, speech, request_headers(tokens, traceparent), response_format
     )
     # Only a WAV carries a length to check; Ogg is judged by its signature.
     items = with_length(chunks) if response_format is ResponseFormat.WAV else chunks
