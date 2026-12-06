@@ -8,6 +8,7 @@ import threading
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Protocol
 
+from speech_client.wav_head import wav_header
 from speech_client.wire import (
     HEALTH_PATH,
     AudioEventType,
@@ -27,7 +28,6 @@ from speech_service.config import catalogue_of
 from speech_service.failures import PayloadFreeFailure, SpeakingFailedError
 from speech_service.hearing import Hearing, hearing_from_settings
 from speech_service.ogg_opus import ogg_opus_chunks
-from speech_service.pcm import wav_header
 from speech_service.speaking import MarkingEngine, speaking_for_voice
 from speech_service.voice_slot import VoiceSlot
 from speech_service.voices import missing_artifacts

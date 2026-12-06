@@ -51,8 +51,9 @@ from speech_client.realtime_wire import (
 )
 from speech_client.relay import relay
 from speech_client.speak import SpeakingBounds, Speech, Spoken, speak
+from speech_client.wav_head import wav_header
 from speech_client.wire import Language, ResponseFormat, VoiceId
-from speech_service.pcm import BYTES_PER_SAMPLE, wav_header
+from speech_service.pcm import BYTES_PER_SAMPLE
 from tests.support.fakes_support import SPEAK_SAMPLE_RATE, sine_pcm
 from tests.support.identity_support import valid_tokens
 from tests.support.page_coverage_support import PageCoverage

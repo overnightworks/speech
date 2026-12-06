@@ -17,6 +17,7 @@ from starlette.status import (
 )
 
 from speech_client.wire import (
+    AI_MARK,
     SPEECH_PATH,
     TRANSCRIPTIONS_PATH,
     RefusalCode,
@@ -24,7 +25,6 @@ from speech_client.wire import (
 )
 from speech_service.config import Settings
 from speech_service.failures import SpeakingFailedError
-from speech_service.pcm import AI_MARK
 from tests.support.fakes_support import (
     SPEAK_SAMPLE_RATE,
     FakeSpeaking,

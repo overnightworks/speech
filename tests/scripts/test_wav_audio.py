@@ -6,7 +6,8 @@ import struct
 
 import pytest
 
-from speech_service.pcm import STREAMING_DATA_SIZE, wav_header
+from speech_client.wav_framing import STREAMING_DATA_SIZE
+from speech_client.wav_head import wav_header
 from wav_audio import pcm_from_wav, rms
 
 RATE = 24000
