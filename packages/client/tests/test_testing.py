@@ -8,6 +8,7 @@ hearing calls (`test_hearing*.py`, `test_utterances*.py`).
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import socket
 from http import HTTPStatus
@@ -32,6 +33,7 @@ from speech_client.testing import (
 )
 from speech_client.wire import (
     HEALTH_PATH,
+    REALTIME_PATH,
     SPEECH_PATH,
     Health,
     Language,
@@ -190,6 +192,35 @@ def test_a_head_the_fake_cannot_read_is_answered_400_and_fails_the_exit(
         answered = _raw_answer(fake.origin, sent)
 
     assert answered.startswith(b"HTTP/1.1 400 ")
+    (defect,) = failed.value.exceptions
+    assert isinstance(defect, OffWireRequestError)
+
+
+_REALTIME_GET = f"GET {REALTIME_PATH} HTTP/1.1\r\nHost: x\r\n".encode()
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [
+        pytest.param(_REALTIME_GET + b"\r\n", id="no-upgrade-headers"),
+        pytest.param(
+            _REALTIME_GET
+            + b"Connection: Upgrade\r\nUpgrade: websocket\r\n"
+            + b"Sec-WebSocket-Key: "
+            + base64.b64encode(bytes(16))
+            + b"\r\n"
+            + b"Sec-WebSocket-Version: 7\r\n\r\n",
+            id="a-version-no-server-speaks",
+        ),
+    ],
+)
+def test_a_realtime_request_that_is_no_upgrade_fails_the_exit(sent: bytes) -> None:
+    fake = FakeSpeechService()
+
+    with pytest.raises(ExceptionGroup) as failed, fake:
+        answered = _raw_answer(fake.origin, sent)
+
+    assert not answered.startswith(b"HTTP/1.1 101 ")
     (defect,) = failed.value.exceptions
     assert isinstance(defect, OffWireRequestError)
 

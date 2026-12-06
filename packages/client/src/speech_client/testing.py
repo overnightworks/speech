@@ -765,9 +765,14 @@ class FakeSpeechService:
         port = self._sockets.sockets[0].getsockname()[1]
         inside_reader, inside_writer = await asyncio.open_connection(_LOOPBACK, port)
         # The server finds its session by the relay's own end of the connection.
-        self._relayed[inside_writer.get_extra_info("sockname")[1]] = conversation
+        inside_port = inside_writer.get_extra_info("sockname")[1]
+        self._relayed[inside_port] = conversation
         inside_writer.write(head)
         await asyncio.gather(_pipe(reader, inside_writer), _pipe(inside_reader, writer))
+        if self._relayed.pop(inside_port, None) is not None:
+            # The server refuses a handshake itself and never reaches `_converse`.
+            message = f"GET {REALTIME_PATH} is no WebSocket upgrade the server accepts"
+            raise OffWireRequestError(message)
 
     async def _converse(self, connection: ServerConnection) -> None:
         conversation = self._relayed.pop(connection.remote_address[1])
