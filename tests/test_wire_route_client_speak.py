@@ -329,7 +329,7 @@ def test_a_preference_names_the_first_voice_the_service_offers_before_the_audio(
                 _bounds(base_url),
                 SpeechWithPreference(
                     "Hallo",
-                    [VoiceId.RYAN, VoiceId.THORSTEN],
+                    (VoiceId.RYAN, VoiceId.THORSTEN),
                     Language.DE,
                     "Sprich ruhig",
                 ),
@@ -407,7 +407,7 @@ def test_a_streamed_preference_hands_over_the_first_audio_while_the_voice_render
         return speak_stream_with_preference(
             _bounds(base_url),
             SpeechWithPreference(
-                "Hallo", [VoiceId.RYAN, VoiceId.THORSTEN], Language.DE
+                "Hallo", (VoiceId.RYAN, VoiceId.THORSTEN), Language.DE
             ),
             _tokens(),
         )

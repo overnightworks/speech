@@ -97,7 +97,7 @@ def _marked_preference(
                 _bounds(base_url),
                 SpeechWithPreference(
                     "Hallo",
-                    [VoiceId.RYAN, VoiceId.THORSTEN],
+                    (VoiceId.RYAN, VoiceId.THORSTEN),
                     Language.DE,
                     "Sprich ruhig",
                 ),
@@ -180,7 +180,7 @@ def test_the_default_preference_stream_keeps_its_item_types() -> None:
         return list(
             speak_stream_with_preference(
                 _bounds(base_url),
-                SpeechWithPreference("Hallo", [VoiceId.THORSTEN]),
+                SpeechWithPreference("Hallo", (VoiceId.THORSTEN,)),
                 _tokens(),
             )
         )

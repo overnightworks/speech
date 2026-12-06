@@ -110,7 +110,7 @@ class SpeechWithPreference:
     """
 
     text: str
-    preference: Sequence[VoiceId]
+    preference: tuple[VoiceId, ...]
     language: Language | None = None
     instructions: str | None = None
 

@@ -115,7 +115,6 @@ __all__ = [
 ]
 
 
-# `stream_format` default.
 @overload
 def speak_stream(
     service: SpeakingBounds,

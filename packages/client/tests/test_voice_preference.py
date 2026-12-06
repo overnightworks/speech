@@ -45,7 +45,7 @@ def _speech(
     language: Language | None = Language.DE,
     instructions: str | None = None,
 ) -> SpeechWithPreference:
-    return SpeechWithPreference("Hallo", preference, language, instructions)
+    return SpeechWithPreference("Hallo", tuple(preference), language, instructions)
 
 
 def _stream(
