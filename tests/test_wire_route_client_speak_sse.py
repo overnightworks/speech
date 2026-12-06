@@ -158,7 +158,7 @@ def test_a_marked_preference_names_the_voice_first_then_audio_marks_and_the_end(
     """WIRE-125, WIRE-142: the preference chooses as without `sse`."""
     first, *items, end = _marked_preference(FakeMarkingSpeaking())
 
-    assert first == VoiceChosen(VoiceId.THORSTEN, instructions_left_out=True)
+    assert first == VoiceChosen(VoiceId.THORSTEN)
     assert [type(item) for item in items] == [
         bytes,
         SentenceMarks,

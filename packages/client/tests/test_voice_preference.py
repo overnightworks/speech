@@ -83,7 +83,7 @@ def test_the_first_voice_of_the_preference_that_is_offered_ready_speaks() -> Non
         fake.answer_health(health_offering(offered))
         first, *chunks, end = _stream(fake.origin, [VoiceId.RYAN, VoiceId.THORSTEN])
 
-    assert first == VoiceChosen(VoiceId.RYAN, instructions_left_out=False)
+    assert first == VoiceChosen(VoiceId.RYAN)
     assert b"".join(chunks) == AUDIO
     assert end == Finished(4 / SAMPLE_RATE)
     assert _asked_voices(fake) == (VoiceId.RYAN,)
@@ -134,11 +134,11 @@ def test_a_voice_not_offered_ready_in_the_language_is_skipped(
 
 
 @pytest.mark.parametrize(
-    ("voice", "instructions_left_out"),
-    [(VoiceId.RYAN, False), (VoiceId.THORSTEN, True)],
+    ("voice", "instructions_reach_it"),
+    [(VoiceId.RYAN, True), (VoiceId.THORSTEN, False)],
 )
 def test_instructions_go_only_to_a_voice_that_takes_them(
-    voice: VoiceId, *, instructions_left_out: bool
+    voice: VoiceId, *, instructions_reach_it: bool
 ) -> None:
     with FakeSpeechService() as fake:
         fake.answer_health(health_offering([voice]))
@@ -146,19 +146,9 @@ def test_instructions_go_only_to_a_voice_that_takes_them(
             fake.origin, [voice], language=Language.DE, instructions=TONE
         )
 
-    assert isinstance(first, VoiceChosen)
-    assert first.instructions_left_out is instructions_left_out
+    assert first == VoiceChosen(voice)
     (asked,) = fake.speech_requests
-    assert (asked.request.instructions is None) is instructions_left_out
-
-
-def test_instructions_never_given_are_not_reported_left_out() -> None:
-    with FakeSpeechService() as fake:
-        fake.answer_health(health_offering([VoiceId.THORSTEN]))
-        first, *_rest = _stream(fake.origin, [VoiceId.THORSTEN])
-
-    assert isinstance(first, VoiceChosen)
-    assert not first.instructions_left_out
+    assert (asked.request.instructions is not None) is instructions_reach_it
 
 
 def test_a_voice_that_turns_unavailable_mid_call_hands_over_to_the_next_offered() -> (
@@ -173,7 +163,7 @@ def test_a_voice_that_turns_unavailable_mid_call_hands_over_to_the_next_offered(
         fake.answer_speech(UNAVAILABLE_ANSWER, AudioAnswer())
         first, *chunks, end = _stream(fake.origin, preference, instructions=TONE)
 
-    assert first == VoiceChosen(VoiceId.KERSTIN, instructions_left_out=True)
+    assert first == VoiceChosen(VoiceId.KERSTIN)
     assert b"".join(chunks) == AUDIO
     assert isinstance(end, Finished)
     assert _asked_voices(fake) == (VoiceId.RYAN, VoiceId.KERSTIN)
@@ -288,7 +278,7 @@ def test_a_deadline_passed_after_the_voice_is_chosen_ends_before_the_audio(
         clock.pass_the_deadline()
         rest = list(stream)
 
-    assert chosen == VoiceChosen(VoiceId.RYAN, instructions_left_out=False)
+    assert chosen == VoiceChosen(VoiceId.RYAN)
     assert rest == [PastDeadline()]
 
 
@@ -343,7 +333,7 @@ def test_the_stream_ends_as_the_failure_after_a_chunk_and_tries_no_other_voice()
         fake.answer_speech(AudioAnswer(cut=True))
         first, *chunks, end = _stream(fake.origin, [VoiceId.RYAN, VoiceId.THORSTEN])
 
-    assert first == VoiceChosen(VoiceId.RYAN, instructions_left_out=False)
+    assert first == VoiceChosen(VoiceId.RYAN)
     assert b"".join(chunks) == AUDIO
     assert end == Cut()
     assert _asked_voices(fake) == (VoiceId.RYAN,)
