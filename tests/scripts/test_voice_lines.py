@@ -425,8 +425,11 @@ def test_a_command_that_misses_no_line_writes_nothing_to_stderr(
 ) -> None:
     fake = FakeService(Speaker([0.1] * 4))
 
+    parsed = arguments(first_audio_max=limit)
+    ports = fake.ports()
+
     with pytest.raises(SystemExit):
-        LINES.prove(arguments(first_audio_max=limit), fake.ports())
+        LINES.prove(parsed, ports)
 
     assert missed_lines(capsys) == []
 
@@ -436,8 +439,11 @@ def test_a_missed_line_is_named_on_stderr_with_its_limit_and_measure(
 ) -> None:
     fake = FakeService(Speaker([0.1] * 4))
 
+    parsed = arguments(first_audio_max=0.01)
+    ports = fake.ports()
+
     with pytest.raises(SystemExit) as raised:
-        LINES.prove(arguments(first_audio_max=0.01), fake.ports())
+        LINES.prove(parsed, ports)
 
     reported = missed_lines(capsys)
     assert raised.value.code == LINES.MISSED_EXIT
@@ -451,8 +457,10 @@ def test_each_missed_line_of_concurrent_sessions_is_named_on_stderr(
     turns = scripted_turns("busy", 2.0, 9.0, 9.0)
     ports = replace(fake.ports(), live=lambda *_: turns())
 
+    parsed = concurrent_arguments(final_max=3.0)
+
     with pytest.raises(SystemExit) as raised:
-        LINES.prove(concurrent_arguments(final_max=3.0), ports)
+        LINES.prove(parsed, ports)
 
     reported = missed_lines(capsys)
     assert raised.value.code == LINES.MISSED_EXIT
