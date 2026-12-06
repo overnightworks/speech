@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import base64
 import json
-import os
 import subprocess
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
@@ -20,6 +19,7 @@ from speech_client.wire import SpeechRequest
 from speech_service.config import load_caller_config
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from proof_minting import Minting
@@ -29,13 +29,18 @@ if TYPE_CHECKING:
 class FakeDocker:
     """A docker on PATH that logs each command and fails the ones it is told to."""
 
-    def __init__(self, directory: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def __init__(
+        self,
+        directory: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        install_tool: Callable[..., Path],
+    ) -> None:
         """Put the executable first on PATH; its log lies beside it."""
         self.monkeypatch = monkeypatch
         self.log = directory / "docker.log"
         self.log.touch()
-        executable = directory / "docker"
-        executable.write_text(
+        install_tool(
+            "docker",
             "#!/bin/sh\n"
             'echo "$@" >> "$FAKE_DOCKER_LOG"\n'
             'for word in "$@"; do\n'
@@ -43,10 +48,8 @@ class FakeDocker:
             "done\n"
             'echo "$name broke" >&2\n'
             'case " $FAKE_DOCKER_FAILING " in *" ${name:-none} "*) exit 1;; esac\n',
-            encoding="utf-8",
+            directory,
         )
-        executable.chmod(0o755)
-        monkeypatch.setenv("PATH", f"{directory}{os.pathsep}{os.environ['PATH']}")
         monkeypatch.setenv("FAKE_DOCKER_LOG", str(self.log))
         self.fail(set())
 
@@ -69,9 +72,13 @@ class FakeDocker:
 
 
 @pytest.fixture
-def fake_docker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeDocker:
+def fake_docker(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    install_tool: Callable[..., Path],
+) -> FakeDocker:
     """A fake docker on PATH."""
-    return FakeDocker(tmp_path, monkeypatch)
+    return FakeDocker(tmp_path, monkeypatch, install_tool)
 
 
 @pytest.mark.parametrize(
@@ -243,21 +250,18 @@ def test_a_service_started_with_an_override_keeps_the_log_and_the_proofs_files(
 
 @pytest.fixture
 def docker_with_image_environment(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    install_tool: Callable[..., Path],
 ) -> None:
     """A docker whose image carries two settings and whose compose renders one."""
-    fake = tmp_path / "docker"
-    fake.write_text(
+    install_tool(
+        "docker",
         "#!/bin/sh\n"
         'if [ "$1" = compose ]; then\n'
         '  echo \'{"services": {"speech": {"environment": {"IMAGE_SETTING": "c"}}}}\'\n'
         "else\n"
         '  echo \'["PATH=/bin:/usr/bin","IMAGE_SETTING=a=b","OTHER_SETTING=d"]\'\n'
         "fi\n",
-        encoding="utf-8",
     )
-    fake.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
 
 
 @pytest.mark.usefixtures("docker_with_image_environment")
@@ -272,12 +276,9 @@ def test_an_image_environment_is_read_from_the_image_itself() -> None:
 
 
 def test_a_docker_command_that_fails_ends_the_proof_naming_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    install_tool: Callable[..., Path],
 ) -> None:
-    fake = tmp_path / "docker"
-    fake.write_text("#!/bin/sh\necho 'no daemon' >&2\nexit 1\n", encoding="utf-8")
-    fake.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    install_tool("docker", "#!/bin/sh\necho 'no daemon' >&2\nexit 1\n")
 
     with pytest.raises(
         image_stack.ProofFailure, match="docker image failed: no daemon"
@@ -311,12 +312,9 @@ def test_a_compose_command_that_fails_ends_the_proof_naming_it(
 
 
 def test_a_request_with_no_answer_ends_the_proof_naming_its_url(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    install_tool: Callable[..., Path],
 ) -> None:
-    fake = tmp_path / "docker"
-    fake.write_text('#!/bin/sh\necho \'{"error": "refused"}\'\n', encoding="utf-8")
-    fake.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    install_tool("docker", '#!/bin/sh\necho \'{"error": "refused"}\'\n')
     compose = image_stack.Compose((image_stack.PROOF_COMPOSE,), {}, "run")
 
     with pytest.raises(image_stack.ProofFailure, match=r"no answer from .*: refused"):
