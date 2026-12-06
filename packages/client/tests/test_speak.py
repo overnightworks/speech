@@ -18,6 +18,7 @@ from packages.client.tests.support.elapsed_support import well_before
 from packages.client.tests.support.http_support import chunk, head
 from packages.client.tests.support.scripted_service_support import SAMPLE_RATE, wav_of
 from speech_client import speak as speak_module
+from speech_client import voice_preference as voice_preference_module
 from speech_client._transport import base_origin, body_pieces, exchange_stream
 from speech_client.speak import (
     Busy,
@@ -52,6 +53,7 @@ if TYPE_CHECKING:
     import threading
     from collections.abc import Callable, Iterator
     from http.client import HTTPConnection
+    from types import ModuleType
 
     from speech_client.speak import SpeakOutcome, SpeakStreamItem
     from speech_client.wire import RequestField
@@ -194,25 +196,48 @@ def test_a_server_that_drips_cannot_hold_the_call_past_the_deadline(
     assert time.monotonic() - began < well_before(HOLD_SECONDS)
 
 
-def test_every_outcome_is_exported_from_the_speak_module() -> None:
-    """A type-checked consumer imports the outcomes from `speak` publicly."""
-    exported = {
-        "Spoken",
-        "Finished",
-        "SpeakStreamItem",
-        "speak_stream",
-        "Refused",
-        "Busy",
-        "Cut",
-        "PastDeadline",
-        "OverCap",
-        "Malformed",
-        "Unreachable",
-        "SpeakOutcome",
-        "speak",
-    }
-
-    assert exported <= set(speak_module.__all__)
+@pytest.mark.parametrize(
+    ("module", "exported"),
+    [
+        pytest.param(
+            speak_module,
+            {
+                "Spoken",
+                "Finished",
+                "SpeakStreamItem",
+                "speak_stream",
+                "Refused",
+                "Busy",
+                "Cut",
+                "PastDeadline",
+                "OverCap",
+                "Malformed",
+                "Unreachable",
+                "SpeakOutcome",
+                "speak",
+                "CallerTokens",
+                "SpeakingBounds",
+                "Speech",
+            },
+            id="speak",
+        ),
+        pytest.param(
+            voice_preference_module,
+            {
+                "CallerTokens",
+                "SpeakingBounds",
+                "SpeechWithPreference",
+                "speak_stream_with_preference",
+            },
+            id="voice-preference",
+        ),
+    ],
+)
+def test_every_public_name_is_exported_from_its_module(
+    module: ModuleType, exported: set[str]
+) -> None:
+    """A type-checked consumer imports the outcomes and records publicly."""
+    assert exported <= set(module.__all__)
 
 
 def test_a_deadline_that_has_passed_before_the_connect_is_past_the_deadline(
