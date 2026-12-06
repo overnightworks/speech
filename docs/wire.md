@@ -48,52 +48,50 @@ session, which takes the service with its total deadline, held-audio limit and o
 bound as `HearingBounds` and the hearing's token source and languages as
 `HearingOpening`: audio in, typed events out, one closed outcome when it ends; a service
 that does not open the session in time ends it with `Unreachable`. It takes its tokens
-from a token source (an async callable returning `CallerTokens`, or `None`), which it awaits before every opening, so each
-opening is an upgrade (WIRE-140) with current tokens: `None` ends the hearing with
-`NoToken`, and an exception of the source is raised from leaving the session, with
-nothing more opened. Once one opening has succeeded, a session that closes with `1012`
-(`DRAIN_CLOSE_CODE`, WIRE-146) or is cut after its `session.created`, having sent no
-`error` and no failed item, is reopened at the same origin with the same
-`session.update`; any other end ends the hearing as before. `RECONNECT_BOUND` bounds
-the reopening (attempts, a pause between them, a total time), counted from the end of
-the open session and reset by a session that answered, one that sent an event about the
-audio or a transcript after its `session.created` (a repeated `session.created` and
-`session.updated` do not answer); a refusal `unavailable` or `busy`, `Unreachable`, a
-cut before `session.created`, an expired opening bound and a session that ended without
-answering each cost one attempt. A session that ended without answering does not restart
-the total time, which runs from the end of the last session that answered, or of the
-first session when none did, less the time the sessions since stayed open; no timer of
-it runs while a session is open, so a reopened session that stays open, silent or not,
-runs to the hearing deadline. Any other refusal
-or `Malformed` ends the hearing with it, and a bound that runs out ends it with
+from a token source (an async callable returning `CallerTokens`, or `None`), which it
+awaits before every opening, so each opening is an upgrade (WIRE-140) with current
+tokens: `None` ends the hearing with `NoToken`, and an exception of the source is raised
+from leaving the session, with nothing more opened. Once one opening has succeeded, a
+session that closes with `1012` (`DRAIN_CLOSE_CODE`, WIRE-146) or is cut after its
+`session.created`, having sent no `error` and no failed item, is reopened at the same
+origin with the same `session.update`; any other end ends the hearing as before.
+`RECONNECT_BOUND` bounds the reopening (attempts, a pause between them, a total time),
+counted from the end of the open session and reset by a session that answered, one that
+sent an event about the audio or a transcript after its `session.created` (a repeated
+`session.created` and `session.updated` do not answer); a refusal `unavailable` or
+`busy`, `Unreachable`, a cut before `session.created`, an expired opening bound and a
+session that ended without answering each cost one attempt. A session that ended without
+answering does not restart the total time, which runs from the end of the last session
+that answered, or of the first session when none did, less the time the sessions since
+stayed open; no timer of it runs while a session is open, so a reopened session that
+stays open, silent or not, runs to the hearing deadline. Any other refusal or
+`Malformed` ends the hearing with it, and a bound that runs out ends it with
 `ReconnectFailed`. Audio is held under the caller's byte limit meanwhile
 (`NEEDED_HOLD_BYTES` covers the opening bound and a whole reconnect), a chunk leaves the
 held audio when its write begins and is never written again, and audio is written only
 after a session's `session.created`. The positions of `speech_started` and
-`speech_stopped` lie on one audio timeline across sessions: the
-service's position plus the audio of every chunk whose write began on an earlier
-session, in whole milliseconds, rounded down, lost audio included. Before the new
-session's events `events()` yields `Reconnected` (a client-side record, no wire event):
-its cause (`DRAIN` or `CUT`) and the span of audio, on that timeline, that may have gone
-unheard, from the end of the last turn the old session delivered to the new session's
-first position. The new session's items start afresh.
-A `SustainMoments` handle passed to `hear_utterances` as `moments` of its
-`HearingCallbacks` names a moment (WIRE-176) at
-`now()`, which returns the position of the audio handed to the hearing so far on that
-timeline, whole milliseconds rounded down, and `None` while no hearing runs; the library
-delivers only the event of the newest moment (WIRE-177, WIRE-178), also across a
-reconnect, and writes the newest moment on a new session when its position is at or
-above that session's start.
-`speech_client.relay` relays a browser's binary audio frames to such a session for an
-app's server and hands the app the typed events, never the browser; it ends the hop
-when the browser leaves, breaks a frame rule or the app ends it, and closes the
+`speech_stopped` lie on one audio timeline across sessions: the service's position plus
+the audio of every chunk whose write began on an earlier session, in whole milliseconds,
+rounded down, lost audio included. Before the new session's events `events()` yields
+`Reconnected` (a client-side record, no wire event): its cause (`DRAIN` or `CUT`) and
+the span of audio, on that timeline, that may have gone unheard, from the end of the
+last turn the old session delivered to the new session's first position. The new
+session's items start afresh. A `SustainMoments` handle passed to `hear_utterances` as
+`moments` of its `HearingCallbacks` names a moment (WIRE-176) at `now()`, which returns
+the position of the audio handed to the hearing so far on that timeline, whole
+milliseconds rounded down, and `None` while no hearing runs; the library delivers only
+the event of the newest moment (WIRE-177, WIRE-178), also across a reconnect, and writes
+the newest moment on a new session when its position is at or above that session's
+start. `speech_client.relay` relays a browser's binary audio frames to such a session
+for an app's server and hands the app the typed events, never the browser; it ends the
+hop when the browser leaves, breaks a frame rule or the app ends it, and closes the
 browser with a code of its own (`NoToken` closes it in order, `ReconnectFailed` as a
 service failure). A text frame of the page's own reaches the app's `on_text` unread,
 bounded like every frame; without `on_text` it breaks the frame rule as `TEXT_FRAME`.
-`speech_client.utterances` builds the session on top
-of the relay and hands the app finished utterances (text, language, audio
-positions, the item's id and the turn's `traceparent`, WIRE-150), optionally the text so far, a `Reconnected` (it forgets the old session's
-unfinished items), or the code of a failed item or of an `error` event
+`speech_client.utterances` builds the session on top of the relay and hands the app
+finished utterances (text, language, audio positions, the item's id and the turn's
+`traceparent`, WIRE-150), optionally the text so far, a `Reconnected` (it forgets the
+old session's unfinished items), or the code of a failed item or of an `error` event
 (`ServiceFailed`).
 
 ## Request
