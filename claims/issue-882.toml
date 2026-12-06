@@ -1,0 +1,8 @@
+claim_id = "257d3c3531d049dd80d6263f3c46a180"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "d7be7a5d2cf1cabfee67c9d15aac37b4cf41b819"
+branch = "claude/issue-882-wav-head-to-client"
+scope = ["docs/ARCHITECTURE.md", "packages/client/src/speech_client/wav_head.py", "packages/client/src/speech_client/wire.py", "packages/client/tests/test_wav_head.py", "scripts/image_judgement.py", "scripts/image_stack.py", "src/speech_service/ogg_opus.py", "src/speech_service/pcm.py", "src/speech_service/service.py", "tests/scripts/test_contract_client.py", "tests/scripts/test_image_judgement.py", "tests/scripts/test_speaking_marks.py", "tests/scripts/test_wav_audio.py", "tests/support/browser_support.py", "tests/support/hear_support.py", "tests/test_config.py", "tests/test_wire_route.py", "tests/test_wire_route_tcp.py"]
+opened_commit = "334c3e25a5e9a99e971e343d0ef885c18e8af4fb"
+whole_reason = "One owner moves: every importer of the WAV head and the AI mark changes in the same commit, or main breaks."
