@@ -1,8 +1,0 @@
-claim_id = "9fd70cea8d1444618861684dac818f7b"
-agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
-role = "builder"
-base = "ae1dbd166066850df9b6a54be5d955c91cb23b2f"
-branch = "claude/issue-888-drop-instructions-left-out"
-scope = [".aco/ahead-of-caller.toml", "docs/wire.md", "packages/client/src/speech_client/voice_preference.py", "packages/client/tests/test_voice_preference.py", "tests/test_wire_route_client_speak.py", "tests/test_wire_route_client_speak_sse.py"]
-opened_commit = "a95401317f6b0303606f464154fe0b1409f91d91"
-whole_reason = "One field leaves the published client with its ruled sentence and every test that asserts it, and the kept test kit is listed ahead of its caller."
