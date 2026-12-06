@@ -5,21 +5,14 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-import struct
 from contextlib import asynccontextmanager
 from dataclasses import astuple, dataclass, field
 from typing import TYPE_CHECKING
 
-from fastapi import FastAPI, WebSocket
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed
 
-from speech_client.hearing import (
-    CallerTokens,
-    HearingBounds,
-    HearingOpening,
-    HearingSession,
-)
+from speech_client.hearing import CallerTokens
 from speech_client.outcomes import Busy
 from speech_client.realtime_wire import (
     SessionCreated,
@@ -36,29 +29,28 @@ from speech_client.relay import (
     relay,
 )
 from speech_client.wire import Language
+from tests.support.app_hop_support import (
+    a_new_session_opens,
+    app_hop,
+    hearing_session,
+    send_in_hop_frames,
+)
 from tests.support.elapsed_support import well_before
-from tests.support.hear_support import HEARD_TEXT, FakeHearing, hear_runtime
+from tests.support.hear_support import HEARD_TEXT, FakeHearing
 from tests.support.identity_support import valid_tokens
-from tests.support.live_support import INPUT_RATE, SPEECH_LEVEL
-from tests.support.tcp_server_support import close_code, serving_asgi, serving_over_tcp
+from tests.support.live_support import tone_pcm
+from tests.support.tcp_server_support import close_code
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
     import pytest
+    from fastapi import WebSocket
 
     from speech_client.realtime_wire import ServerEvent
+    from tests.support.app_hop_support import RouteBody
 
 WAIT_SECONDS = 10
-
-
-async def _send_tone(
-    browser: ClientConnection, seconds: float, level: int = SPEECH_LEVEL
-) -> None:
-    """Send `seconds` of tone in the frames a browser sends."""
-    tone = struct.pack("<h", level) * int(seconds * INPUT_RATE)
-    for start in range(0, len(tone), HOP_FRAME_BYTES):
-        await browser.send(tone[start : start + HOP_FRAME_BYTES])
 
 
 @dataclass
@@ -75,25 +67,10 @@ class _Hop:
     tokens: CallerTokens = field(default_factory=lambda: CallerTokens("", ""))
 
 
-def _session(service_url: str, tokens: CallerTokens) -> HearingSession:
-    async def source() -> CallerTokens:
-        return tokens
+def _route_body(service_url: str, hop: _Hop) -> RouteBody:
+    """A stand-in login check, then the relay."""
 
-    return HearingSession(
-        HearingBounds(
-            service_url, deadline_seconds=WAIT_SECONDS, held_limit_bytes=1024 * 1024
-        ),
-        HearingOpening(source, (Language.EN,)),
-    )
-
-
-def _app_host(service_url: str, hop: _Hop) -> FastAPI:
-    """A minimal app: a stand-in login check, then the relay."""
-    host = FastAPI()
-
-    @host.websocket("/hear")
     async def hear(browser: WebSocket) -> None:
-        await browser.accept()
         hop.tokens = valid_tokens()
 
         async def take(event: ServerEvent) -> None:
@@ -105,28 +82,21 @@ def _app_host(service_url: str, hop: _Hop) -> FastAPI:
         hop.outcome.set_result(
             await relay(
                 browser,
-                _session(service_url, hop.tokens),
+                hearing_session(service_url, tokens=hop.tokens),
                 app_ended=hop.app_ended,
                 on_event=take,
             )
         )
 
-    return host
-
-
-@asynccontextmanager
-async def _serving(app: FastAPI) -> AsyncIterator[str]:
-    async with serving_asgi(app) as base_url:
-        yield f"ws{base_url.removeprefix('http')}/hear"
+    return hear
 
 
 @asynccontextmanager
 async def _browser_at_service() -> AsyncIterator[tuple[_Hop, str, str]]:
     """The real service, an app relaying to it, and the app's hop."""
-    async with serving_over_tcp(hear_runtime(FakeHearing())) as service:
-        hop = _Hop()
-        async with _serving(_app_host(service.base_url, hop)) as url:
-            yield hop, url, service.base_url
+    hop = _Hop()
+    async with app_hop(FakeHearing(), lambda url: _route_body(url, hop)) as urls:
+        yield hop, *urls
 
 
 async def _received(browser: ClientConnection) -> list[str | bytes]:
@@ -139,20 +109,13 @@ async def _received(browser: ClientConnection) -> list[str | bytes]:
     return received
 
 
-async def _a_new_session_opens(service_url: str) -> bool:
-    """Whether the service takes a session now: its one place is free."""
-    async with _session(service_url, valid_tokens()) as session:
-        first = await asyncio.wait_for(anext(session.events()), WAIT_SECONDS)
-    return isinstance(first, SessionCreated)
-
-
 def test_frames_reach_the_service_and_its_events_reach_the_app_not_the_browser() -> (
     None
 ):
     async def scenario() -> tuple[list[ServerEvent], list[str | bytes], RelayOutcome]:
         async with _browser_at_service() as (hop, url, _), connect(url) as browser:
-            await _send_tone(browser, 0.5)
-            await _send_tone(browser, 1.0, level=0)
+            await send_in_hop_frames(browser, tone_pcm(0.5))
+            await send_in_hop_frames(browser, tone_pcm(1.0, level=0))
             await asyncio.wait_for(hop.completed.wait(), WAIT_SECONDS)
             await browser.close()
             received = await _received(browser)
@@ -175,10 +138,10 @@ def test_a_browser_that_leaves_ends_the_session_and_frees_the_service() -> None:
     async def scenario() -> tuple[RelayOutcome, bool]:
         async with _browser_at_service() as (hop, url, service_url):
             async with connect(url) as browser:
-                await _send_tone(browser, 0.1)
+                await send_in_hop_frames(browser, tone_pcm(0.1))
                 await asyncio.wait_for(hop.first_event.wait(), WAIT_SECONDS)
             outcome = await asyncio.wait_for(hop.outcome, WAIT_SECONDS)
-            return outcome, await _a_new_session_opens(service_url)
+            return outcome, await a_new_session_opens(service_url)
 
     outcome, freed = asyncio.run(scenario())
 
@@ -190,14 +153,14 @@ def test_the_apps_end_signal_ends_the_session_and_the_hop_within_its_bound() -> 
     async def scenario() -> tuple[RelayOutcome, int, bool]:
         async with _browser_at_service() as (hop, url, service_url):
             async with connect(url) as browser:
-                await _send_tone(browser, 0.1)
+                await send_in_hop_frames(browser, tone_pcm(0.1))
                 await asyncio.wait_for(hop.first_event.wait(), WAIT_SECONDS)
                 hop.app_ended.set()
                 outcome = await asyncio.wait_for(hop.outcome, well_before(WAIT_SECONDS))
                 code = await asyncio.wait_for(
                     close_code(browser), well_before(WAIT_SECONDS)
                 )
-            return outcome, code, await _a_new_session_opens(service_url)
+            return outcome, code, await a_new_session_opens(service_url)
 
     outcome, code, freed = asyncio.run(scenario())
 
@@ -238,7 +201,7 @@ def test_a_busy_service_reaches_the_app_as_busy_and_the_browser_as_its_code() ->
     async def scenario() -> tuple[RelayOutcome, int]:
         async with (
             _browser_at_service() as (hop, url, service_url),
-            _session(service_url, valid_tokens()) as taking,
+            hearing_session(service_url) as taking,
         ):
             await asyncio.wait_for(anext(taking.events()), WAIT_SECONDS)
             async with connect(url) as browser:
@@ -260,8 +223,8 @@ def test_no_token_and_no_heard_text_reaches_a_log_or_the_browser(
 
     async def scenario() -> tuple[_Hop, list[str | bytes]]:
         async with _browser_at_service() as (hop, url, _), connect(url) as browser:
-            await _send_tone(browser, 0.5)
-            await _send_tone(browser, 1.0, level=0)
+            await send_in_hop_frames(browser, tone_pcm(0.5))
+            await send_in_hop_frames(browser, tone_pcm(1.0, level=0))
             await asyncio.wait_for(hop.completed.wait(), WAIT_SECONDS)
             hop.app_ended.set()
             received = await _received(browser)
