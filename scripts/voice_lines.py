@@ -123,6 +123,10 @@ class HostSample:
     load_end: float
     cpu_busy_share: float
 
+    def document(self) -> dict[str, object]:
+        """The sample as the command prints it."""
+        return asdict(self)
+
 
 @dataclass(frozen=True)
 class Run:
@@ -137,6 +141,10 @@ class Run:
     live_final_seconds: float | None
     host: HostSample
 
+    def document(self) -> dict[str, object]:
+        """The run as the command prints it."""
+        return asdict(self)
+
 
 @dataclass(frozen=True)
 class Figure:
@@ -145,6 +153,10 @@ class Figure:
     median: float
     max: float
     runs: list[float]
+
+    def document(self) -> dict[str, object]:
+        """The figure as the command prints it."""
+        return asdict(self)
 
 
 @dataclass(frozen=True)
@@ -333,7 +345,7 @@ def document(
         "device": arguments.device,
         "language": arguments.language,
         "runs": arguments.runs,
-        "warmups": [asdict(run) for run in warmups],
+        "warmups": [run.document() for run in warmups],
         "route": arguments.route,
         "final_routes": {
             name: FINAL_ROUTES[name] for name in FINAL_ROUTES if name in last
@@ -341,8 +353,10 @@ def document(
         "clip_seconds": arguments.clip_seconds,
         "halves": {
             half: {
-                **{name: asdict(figure) for name, figure in summary.figures.items()},
-                "host": {name: asdict(figure) for name, figure in summary.host.items()},
+                **{name: figure.document() for name, figure in summary.figures.items()},
+                "host": {
+                    name: figure.document() for name, figure in summary.host.items()
+                },
             }
             for half, summary in halves.items()
         },

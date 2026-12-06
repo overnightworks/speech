@@ -195,6 +195,7 @@ def test_the_warm_ups_are_reported_with_their_figures_and_never_judged() -> None
     warmups = result["warmups"]
     assert [warm["first_audio_seconds"] for warm in warmups] == [9.0, 8.0]
     assert [warm["final_seconds"] for warm in warmups] == [7, 6]
+    assert set(warmups[0]["host"]) == {"load_start", "load_end", "cpu_busy_share"}
     assert result["halves"]["single"]["final_seconds"]["runs"] == [1, 1, 1]
     assert result["met"] is True
 
