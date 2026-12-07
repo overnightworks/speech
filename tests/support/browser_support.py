@@ -435,7 +435,7 @@ def stand_in_app(service_url: str, side: AppSide, recordings: Path) -> FastAPI:
     _install_sounds(app, service_url, side, recordings)
     app.mount("/dist", StaticFiles(directory=PACKAGE_BUILD), name="package")
     app.mount("/", StaticFiles(directory=PAGE_FILES), name="page")
-    auth.install(app, bearer=None)
+    auth.install(app, bearer=None, people=None)
     return app
 
 
