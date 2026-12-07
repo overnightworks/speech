@@ -50,6 +50,12 @@ def test_a_format_chunk_after_another_chunk_still_gives_the_rate() -> None:
             _after_header_before_data(_chunk(b"junk", STREAMING_DATA_SIZE, b"")) + PCM,
             id="streaming size before data",
         ),
+        pytest.param(
+            wav_header(RATE)[:12]
+            + _chunk(b"junk", 17, b"\0" * 18)
+            + _chunk(b"fmt ", 16, b""),
+            id="format chunk cut off by the end of the body",
+        ),
     ],
 )
 def test_a_body_without_pcm_is_refused(body: bytes) -> None:
