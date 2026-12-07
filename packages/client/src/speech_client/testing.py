@@ -26,12 +26,10 @@ Lifecycle and failures:
 - A request the wire does not allow (an unknown method or path, a speech body
   that is no `SpeechRequest`, a `Content-Length` that is no whole number, a head
   over 64 KiB) is answered `400` with an empty body; a frame that is no client
-  event closes its session with 1008. The exit raises each as an
-  `OffWireRequestError`, never naming a header value or body text.
-- A Realtime request that is no upgrade the internal `websockets` server accepts
-  is answered, or closed, by that server with its own refusal; it stays
-  recorded as an `UpgradeAsked` and in `sessions` as an unclosed session, and is
-  raised at the exit as an `OffWireRequestError` too.
+  event, a binary frame included, closes its session with 1008. The exit raises
+  each as an `OffWireRequestError`, never naming a header value or body text.
+- An upgrade the internal `websockets` server refuses is no session; the exit
+  raises it as an `OffWireRequestError` too.
 - The exit stops the fake first, then raises every defect it took as one
   `ExceptionGroup`; a test body's own error is chained as its context.
 - The stop cancels the connections and steps still running, aborts the open
@@ -402,10 +400,6 @@ async def _send_refusal(answer: RefusalAnswer, writer: asyncio.StreamWriter) -> 
     )
 
 
-async def _send_bare(answer: BareAnswer, writer: asyncio.StreamWriter) -> None:
-    await _send_whole(writer, answer.status, b"")
-
-
 def _pieces(answer: AudioAnswer, speech: SpeechRequest) -> tuple[bytes, ...]:
     if speech.stream_format is StreamFormat.AUDIO:
         return answer.parts
@@ -457,10 +451,7 @@ async def _pipe(source: asyncio.StreamReader, sink: asyncio.StreamWriter) -> Non
 
 
 class ServedSession:
-    """One accepted upgrade, as a live view: what the client sent, and whether it left.
-
-    `frames` are the text frames the client sent, `session.update` first.
-    """
+    """A live view of one accepted upgrade: its text frames and whether it ended."""
 
     def __init__(self, asked: UpgradeAsked, lock: threading.Lock) -> None:
         """View the session of the upgrade `asked`, guarded by the fake's `lock`."""
@@ -473,7 +464,7 @@ class ServedSession:
 
     @property
     def frames(self) -> tuple[str, ...]:
-        """The text frames taken so far."""
+        """The text frames the client sent so far, `session.update` first."""
         with self._lock:
             return tuple(self._frames)
 
@@ -512,7 +503,7 @@ class _Conversation(ServedSession):
         try:
             with contextlib.suppress(ConnectionClosed):
                 while True:
-                    await self._take(await connection.recv(decode=True), connection)
+                    await self._take(await connection.recv(), connection)
         finally:
             with self._lock:
                 self._closed = True
@@ -524,15 +515,15 @@ class _Conversation(ServedSession):
             while True:
                 await self._perform(await self._steps.get(), connection)
 
-    async def _take(self, frame: str, connection: ServerConnection) -> None:
-        with self._lock:
-            self._frames.append(frame)
-        try:
-            event = parse_client_event(frame)
-        except ClientEventError as error:
-            message = (
-                f"{REALTIME_PATH} frame is no client event, at fault: {error.param}"
-            )
+    async def _take(self, frame: str | bytes, connection: ServerConnection) -> None:
+        event = None
+        if isinstance(frame, str):
+            with self._lock:
+                self._frames.append(frame)
+            with contextlib.suppress(ClientEventError):
+                event = parse_client_event(frame)
+        if event is None:
+            message = f"{REALTIME_PATH} frame is no client event"
             # Reported first: the exit may cancel this task during the close.
             self._report(OffWireRequestError(message))
             await connection.close(CloseCode.POLICY_VIOLATION)
@@ -756,7 +747,7 @@ class FakeSpeechService:
                 return partial(self._relay, conversation, request.head, reader)
         if isinstance(answer, RefusalAnswer):
             return partial(_send_refusal, answer)
-        return partial(_send_bare, answer)
+        return partial(_send_whole, status=answer.status, body=b"")
 
     async def _relay(
         self,
@@ -775,6 +766,8 @@ class FakeSpeechService:
         await asyncio.gather(_pipe(reader, inside_writer), _pipe(inside_reader, writer))
         if self._relayed.pop(inside_port, None) is not None:
             # The server refuses a handshake itself and never reaches `_converse`.
+            with self._lock:
+                self._sessions.remove(conversation)
             message = f"GET {REALTIME_PATH} is no WebSocket upgrade the server accepts"
             raise OffWireRequestError(message)
 

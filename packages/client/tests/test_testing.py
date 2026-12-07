@@ -221,6 +221,7 @@ def test_a_realtime_request_that_is_no_upgrade_fails_the_exit(sent: bytes) -> No
         answered = _raw_answer(fake.origin, sent)
 
     assert not answered.startswith(b"HTTP/1.1 101 ")
+    assert fake.sessions == ()
     (defect,) = failed.value.exceptions
     assert isinstance(defect, OffWireRequestError)
 
@@ -229,7 +230,9 @@ def _client_to(fake: FakeSpeechService) -> ClientConnection:
     return connect(realtime_url(fake.origin), open_timeout=5)
 
 
-def _close_code_after_sending(fake: FakeSpeechService, frame: str) -> int | None:
+def _close_code_after_sending(
+    fake: FakeSpeechService, frame: str | bytes
+) -> int | None:
     """The code the fake closes a session with when the client sends `frame`."""
     with _client_to(fake) as client:
         client.send(frame)
@@ -238,15 +241,30 @@ def _close_code_after_sending(fake: FakeSpeechService, frame: str) -> int | None
     return closed.value.rcvd.code if closed.value.rcvd else None
 
 
-def test_a_frame_that_is_no_client_event_closes_the_session_and_fails_the_exit() -> (
-    None
-):
+@pytest.mark.parametrize(
+    "frame",
+    [
+        pytest.param(PLANTED_HEADER_VALUE, id="text-that-is-no-json"),
+        pytest.param(
+            f'{{"type": "input_audio_buffer.commit", "{PLANTED_HEADER_VALUE}": 1}}',
+            id="an-undeclared-key",
+        ),
+        pytest.param(
+            b'{"type": "input_audio_buffer.commit"}', id="a-binary-client-event"
+        ),
+        pytest.param(b"\xff\xfe", id="binary-that-is-no-utf-8"),
+    ],
+)
+def test_a_frame_that_is_no_client_event_closes_the_session_and_fails_the_exit(
+    frame: str | bytes,
+) -> None:
     fake = FakeSpeechService()
 
     with pytest.raises(ExceptionGroup) as failed, fake:
-        code = _close_code_after_sending(fake, PLANTED_HEADER_VALUE)
+        code = _close_code_after_sending(fake, frame)
 
     assert code == CloseCode.POLICY_VIOLATION
+    assert fake.sessions[0].frames == ((frame,) if isinstance(frame, str) else ())
     (defect,) = failed.value.exceptions
     assert isinstance(defect, OffWireRequestError)
     assert PLANTED_HEADER_VALUE not in str(defect)
