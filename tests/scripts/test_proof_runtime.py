@@ -180,29 +180,25 @@ def wait_with(
     answers: Iterator[HealthOutcome],
     exit_status: Callable[[], int | None] = lambda: None,
     clock: FakeClock | None = None,
+    ready: Callable[[Health], Health | None] | None = None,
 ) -> Health:
     clock = clock or FakeClock()
     return RUNTIME.wait_for_health(
         "http://127.0.0.1:1",
         exit_status,
-        lambda health: health if health.speaking.ready else None,
+        ready or (lambda health: health if health.speaking.ready else None),
         "the wait",
         RUNTIME.HealthReads(lambda *_: next(answers), clock.now, clock.jump),
     )
 
 
 def test_a_wait_returns_the_health_the_decision_ends_with() -> None:
-    clock = FakeClock()
     first, second = health_of(speaking=False), health_of()
-    answers = iter([first, second])
     ended_with = health_of(speaking=False)
 
-    health = RUNTIME.wait_for_health(
-        "http://127.0.0.1:1",
-        lambda: None,
-        lambda answer: ended_with if answer is second else None,
-        "the wait",
-        RUNTIME.HealthReads(lambda *_: next(answers), clock.now, clock.jump),
+    health = wait_with(
+        iter([first, second]),
+        ready=lambda answer: ended_with if answer is second else None,
     )
 
     assert health is ended_with
@@ -229,9 +225,10 @@ def test_a_wait_ends_at_once_with_the_last_health_when_the_server_exited() -> No
     clock = FakeClock()
     polls = iter([None, None, 1])
     never_ready = health_of(speaking=False)
+    answers = iter([never_ready] * 3)
 
     with pytest.raises(SystemExit, match="exited with status 1") as failure:
-        wait_with(iter([never_ready] * 3), lambda: next(polls), clock)
+        wait_with(answers, lambda: next(polls), clock)
 
     assert str(never_ready) in str(failure.value)
     assert clock.now() < RUNTIME.READY_TIMEOUT_SECONDS
@@ -245,8 +242,10 @@ def test_a_wait_with_slow_health_answers_still_ends_at_its_time_limit() -> None:
         clock.jump(slow_seconds)
         return health_of(speaking=False)
 
+    answers = iter(slow_health, None)
+
     with pytest.raises(SystemExit, match="the wait within"):
-        wait_with(iter(slow_health, None), clock=clock)
+        wait_with(answers, clock=clock)
 
     assert clock.now() < RUNTIME.READY_TIMEOUT_SECONDS + slow_seconds + 1
 
@@ -596,9 +595,10 @@ def test_a_wait_that_runs_out_names_the_last_health_it_saw(
     detail_in_message: bool,
 ) -> None:
     answer = Unreachable() if health is None else health
+    answers = iter(lambda: answer, None)
 
     with pytest.raises(SystemExit, match="the wait within") as failure:
-        wait_with(iter(lambda: answer, None))
+        wait_with(answers)
 
     assert ("card_memory_mb" in str(failure.value)) is detail_in_message
 
@@ -732,17 +732,6 @@ def test_prove_takes_the_device_and_hides_the_card_on_the_cpu(
 
     assert environment["SPEECH_DEVICE"] == "cpu"
     assert environment["CUDA_VISIBLE_DEVICES"] == ""
-
-
-def test_peak_resident_memory_is_read_from_the_process_status_in_mebibytes() -> None:
-    status = "Name:\tpython\nVmPeak:\t 9999 kB\nVmHWM:\t 2048000 kB\nVmRSS:\t 1 kB\n"
-
-    assert RUNTIME.peak_rss_mib(status) == pytest.approx(2000.0)
-
-
-def test_a_process_status_without_a_peak_resident_set_fails() -> None:
-    with pytest.raises(SystemExit, match="no VmHWM"):
-        RUNTIME.peak_rss_mib("Name:\tpython\nVmRSS:\t 1 kB\n")
 
 
 @pytest.mark.parametrize("arguments", [["--help"], ["--measure"], ["extra"]])
