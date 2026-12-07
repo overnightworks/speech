@@ -45,6 +45,7 @@ from speech_client.testing import (
     FakeSpeechService,
     RefusalAnswer,
 )
+from speech_client.wav_framing import STREAMING_DATA_SIZE
 from speech_client.wav_head import wav_header
 from speech_client.wire import (
     RETRY_AFTER_HEADER,
@@ -697,6 +698,41 @@ def test_the_stream_ends_with_the_exact_seconds_whatever_the_chunking(
 
     assert b"".join(pieces) == wav
     assert end == Finished(len(pcm) // 2 / SAMPLE_RATE)
+
+
+def test_a_format_chunk_after_another_chunk_still_gives_the_exact_seconds() -> None:
+    pcm = b"\x01\x00" * 4410
+    header = wav_header(SAMPLE_RATE)
+    junk = struct.pack("<4sI", b"junk", 4) + b"abcd"
+    wav = header[:12] + junk + header[12:] + pcm
+    parts = tuple(wav[at : at + 1] for at in range(len(wav)))
+
+    with FakeSpeechService() as fake:
+        fake.answer_speech(AudioAnswer(parts))
+        *pieces, end = _streamed_from(fake.origin)
+
+    assert b"".join(pieces) == wav
+    assert end == Finished(len(pcm) // 2 / SAMPLE_RATE)
+
+
+def test_a_head_whose_format_chunk_is_shorter_than_its_fields_is_malformed() -> None:
+    wav = struct.pack(
+        "<4sI4s4sI4sI",
+        b"RIFF",
+        STREAMING_DATA_SIZE,
+        b"WAVE",
+        b"fmt ",
+        0,
+        b"data",
+        STREAMING_DATA_SIZE,
+    )
+    parts = tuple(wav[at : at + 1] for at in range(len(wav)))
+
+    with FakeSpeechService() as fake:
+        fake.answer_speech(AudioAnswer(parts))
+        streamed = _streamed_from(fake.origin)
+
+    assert streamed[-1] == Malformed()
 
 
 def test_a_wav_without_audio_data_is_malformed_in_the_stream_and_the_blocking_call(

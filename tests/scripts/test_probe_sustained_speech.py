@@ -449,6 +449,14 @@ def test_a_wav_with_two_channels_is_refused() -> None:
         PROBE.decode_wav(wav)
 
 
+def test_a_wav_without_a_format_chunk_is_refused() -> None:
+    wav = pcm_wav(tone(0.1, []))
+    nameless = wav[:12] + b"junk" + wav[16:36] + wav[36:]
+
+    with pytest.raises(ValueError, match="fmt"):
+        PROBE.decode_wav(nameless)
+
+
 def test_a_file_that_is_not_cached_is_downloaded_into_the_cache_once(
     cache: Path, tmp_path: Path
 ) -> None:

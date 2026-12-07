@@ -39,6 +39,7 @@ import sustained_figures as figures
 from build_sound_model import download_pinned
 from hearing_figures import speech_probabilities, to_wire_rate, voiced_indices
 from speech_client.realtime_wire import PcmFormat
+from speech_client.wav_framing import wav_format
 from speech_service.voice_activity import WINDOW_SECONDS
 from sustained_figures import (
     Backchannel,
@@ -52,7 +53,7 @@ from sustained_figures import (
     Tally,
     Timed,
 )
-from wav_audio import FLOAT_TAG, PCM_TAG, pcm_from_wav, wav_format
+from wav_audio import FLOAT_TAG, PCM_TAG, pcm_from_wav
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence

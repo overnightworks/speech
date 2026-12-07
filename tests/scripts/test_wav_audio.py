@@ -33,6 +33,13 @@ def test_an_odd_sized_chunk_before_data_is_skipped_with_its_pad_byte() -> None:
     assert pcm_from_wav(wav) == (RATE, PCM)
 
 
+def test_a_format_chunk_after_another_chunk_still_gives_the_rate() -> None:
+    header = wav_header(RATE)
+    wav = header[:12] + _chunk(b"junk", 4, b"abcd") + header[12:] + PCM
+
+    assert pcm_from_wav(wav) == (RATE, PCM)
+
+
 @pytest.mark.parametrize(
     "body",
     [

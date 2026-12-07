@@ -6,7 +6,13 @@ import struct
 from typing import Final
 
 from speech_client.realtime_wire import PcmFormat
-from speech_client.wav_framing import RIFF_TAG, STREAMING_DATA_SIZE, WAVE_TAG
+from speech_client.wav_framing import (
+    DATA_TAG,
+    FMT_TAG,
+    RIFF_TAG,
+    STREAMING_DATA_SIZE,
+    WAVE_TAG,
+)
 from speech_client.wire import AI_MARK
 
 _BITS_PER_SAMPLE: Final = 8 * PcmFormat.sample_bytes
@@ -32,7 +38,7 @@ def wav_header(sample_rate: int, data_bytes: int = STREAMING_DATA_SIZE) -> bytes
         RIFF_TAG,
         riff_size,
         WAVE_TAG,
-        b"fmt ",
+        FMT_TAG,
         16,
         _PCM_FORMAT,
         PcmFormat.channels,
@@ -41,7 +47,7 @@ def wav_header(sample_rate: int, data_bytes: int = STREAMING_DATA_SIZE) -> bytes
         block_align,
         _BITS_PER_SAMPLE,
     )
-    return format_chunk + mark + struct.pack("<4sI", b"data", data_bytes & 0xFFFFFFFF)
+    return format_chunk + mark + struct.pack("<4sI", DATA_TAG, data_bytes & 0xFFFFFFFF)
 
 
 def _ai_mark_chunk() -> bytes:
