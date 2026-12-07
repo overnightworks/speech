@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from speech_client.hearing import HearingOutcome
     from speech_client.realtime_wire import ServerEvent
 
-NOT_A_TOKEN = "no"  # noqa: S105 - a scenario value
+NOT_A_TOKEN = "no"
 
 
 @asynccontextmanager
