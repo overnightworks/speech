@@ -245,7 +245,7 @@ def _recording_speech_service(
         pytest.param(
             health_of(voices={PIPER_VOICES[0]: True}, languages=(Language.DE,)),
             UNREADABLE_WAV,
-            "not a WAV body",
+            "speak ended as Malformed",
             id="an answer that is no WAV",
         ),
         pytest.param(
