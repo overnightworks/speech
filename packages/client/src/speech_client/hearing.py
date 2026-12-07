@@ -134,6 +134,7 @@ from speech_client._reconnect import (
     ReconnectCause,
     ReconnectFailed,
     Reconnecting,
+    answers,
 )
 from speech_client._traceparent import given_traceparent_headers
 from speech_client._transport import base_origin
@@ -172,7 +173,6 @@ from speech_client.realtime_wire import (
 from speech_client.wire import (
     CallerTokens,
     Language,
-    RefusalCode,
     token_headers,
 )
 
@@ -315,11 +315,6 @@ def _timeout_outcome(
     return Unreachable() if opening.expired() else failure_outcome(timed_out)
 
 
-def _answers(event: ServerEvent) -> bool:
-    """Whether an event after `session.created` is about the audio or a transcript."""
-    return not isinstance(event, SessionCreated | SessionUpdated)
-
-
 def accept_first_event(first_event: ServerEvent, *, bound_expired: bool) -> None:
     """Accept the first event of an attempt as the opening of its session.
 
@@ -350,12 +345,6 @@ def _refusal_outcome(refused: InvalidStatus) -> HearingOutcome:
     return refusal_outcome(answer.status_code, answer.headers, answer.body)
 
 
-def _is_failed_attempt(outcome: HearingOutcome) -> bool:
-    if isinstance(outcome, Refused):
-        return outcome.code is RefusalCode.UNAVAILABLE
-    return isinstance(outcome, Busy | Unreachable | Cut)
-
-
 class HearingSession:
     """A live hearing session; see the module for its calls and outcomes."""
 
@@ -384,11 +373,7 @@ class HearingSession:
         self._deadline_seconds = service.deadline_seconds
         self._opening_seconds = service.opening_seconds
         self._held_limit_bytes = service.held_limit_bytes
-        self._reconnecting = Reconnecting(
-            RECONNECT_BOUND,
-            service.opening_seconds,
-            is_failed_attempt=_is_failed_attempt,
-        )
+        self._reconnecting = Reconnecting(RECONNECT_BOUND, service.opening_seconds)
         self._held: deque[bytes] = deque()
         self._held_bytes = 0
         self._held_changed = asyncio.Event()
@@ -630,7 +615,7 @@ class HearingSession:
                 raise ServerEventError
             event = parse_server_event(message)
             if wire.opened.is_set():
-                wire.answered = wire.answered or _answers(event)
+                wire.answered = wire.answered or answers(event)
             else:
                 accept_first_event(event, bound_expired=opening.expired())
                 # The first event proves the session is open, before a slow caller

@@ -11,11 +11,12 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol
 
-from speech_client.outcomes import Cut, PastDeadline, Unreachable
-from speech_client.wire import DRAIN_CLOSE_CODE
+from speech_client.outcomes import Busy, Cut, PastDeadline, Refused, Unreachable
+from speech_client.realtime_wire import SessionCreated, SessionUpdated
+from speech_client.wire import DRAIN_CLOSE_CODE, RefusalCode
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from speech_client.realtime_wire import ServerEvent
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,22 +90,24 @@ def reopening_cause(outcome: object, wire: WireFacts[object]) -> ReconnectCause 
     return ReconnectCause.CUT
 
 
-class Reconnecting[Outcome]:
-    """The reconnect under way, if any, and the bound it runs against.
+def answers(event: ServerEvent) -> bool:
+    """Whether an event after `session.created` is about the audio or a transcript."""
+    return not isinstance(event, SessionCreated | SessionUpdated)
 
-    `is_failed_attempt` decides whether an outcome counts as a failed attempt of
-    a reconnect.
-    """
 
-    def __init__(
-        self,
-        bound: ReconnectBound,
-        opening_seconds: float,
-        is_failed_attempt: Callable[[Outcome], bool],
-    ) -> None:
+def is_failed_attempt(outcome: object) -> bool:
+    """Whether an outcome counts as a failed attempt of a reconnect."""
+    if isinstance(outcome, Refused):
+        return outcome.code is RefusalCode.UNAVAILABLE
+    return isinstance(outcome, Busy | Unreachable | Cut)
+
+
+class Reconnecting:
+    """The reconnect under way, if any, and the bound it runs against."""
+
+    def __init__(self, bound: ReconnectBound, opening_seconds: float) -> None:
         self._bound = bound
         self._opening_seconds = opening_seconds
-        self._is_failed_attempt = is_failed_attempt
         self._interrupted: Interrupted | None = None
 
     def opening_at(self, attempt_started: float) -> float | None:
@@ -117,7 +120,7 @@ class Reconnecting[Outcome]:
             return None
         return min(opening_at, bound_ends_at)
 
-    def ended_by(
+    def ended_by[Outcome](
         self, outcome: Outcome, wire: WireFacts[Outcome], now: float
     ) -> Outcome | ReconnectFailed | None:
         """The outcome that ends the hearing, or `None` when another opening follows.
@@ -134,14 +137,14 @@ class Reconnecting[Outcome]:
             self._interrupted = interrupted
             return None
         interrupted = self._interrupted
-        if interrupted is None or not self._is_failed_attempt(outcome):
+        if interrupted is None or not is_failed_attempt(outcome):
             return outcome
         interrupted.failed_attempts += 1
         if interrupted.failed_attempts >= self._bound.attempts:
             return ReconnectFailed()
         return None
 
-    def past_deadline(
+    def past_deadline[Outcome](
         self, deadline_at: float, now: float, wire: WireFacts[Outcome] | None
     ) -> Outcome | PastDeadline | Unreachable | ReconnectFailed:
         """The outcome of a hearing whose deadline passed while `wire` ran."""
