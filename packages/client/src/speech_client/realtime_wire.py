@@ -611,6 +611,19 @@ def audio_append(pcm: bytes) -> str:
     ).model_dump_json(exclude_none=True)
 
 
+def appended_pcm(audio: str) -> bytes | None:
+    """The PCM16 in an append's `audio`, or `None` for what WIRE-60 ends a session for.
+
+    Invalid base64 and an odd byte count are such; non-ASCII text and malformed
+    padding both raise `ValueError` and count as invalid base64.
+    """
+    try:
+        pcm = base64.b64decode(audio, validate=True)
+    except ValueError:
+        return None
+    return None if len(pcm) % PcmFormat.sample_bytes else pcm
+
+
 def sustain_from(from_ms: int) -> str:
     """The `input_audio_buffer.sustain_from` that names the moment `from_ms`."""
     return SustainFrom(

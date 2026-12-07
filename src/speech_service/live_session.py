@@ -8,7 +8,6 @@ decode runs in the hearing worker and its result comes back as a task.
 from __future__ import annotations
 
 import asyncio
-import base64
 import logging
 from collections import deque
 from dataclasses import dataclass, field
@@ -41,6 +40,7 @@ from speech_client.realtime_wire import (
     TranscriptionSession,
     TranscriptLanguage,
     UserMessageItem,
+    appended_pcm,
     error_event,
     input_milliseconds,
     item_failure,
@@ -96,18 +96,6 @@ class _Final:
     hearing: StepTimer
     traceparent: str | None
     emitted: asyncio.Event = field(default_factory=asyncio.Event)
-
-
-def _samples_of(encoded: str) -> bytes | None:
-    """The PCM16 in `encoded`, or `None` for invalid base64 or an odd byte count.
-
-    Non-ASCII text and malformed padding both raise `ValueError`.
-    """
-    try:
-        raw = base64.b64decode(encoded, validate=True)
-    except ValueError:
-        return None
-    return None if len(raw) % BYTES_PER_SAMPLE else raw
 
 
 class LiveSession:
@@ -320,7 +308,7 @@ class LiveSession:
         await self._emit(SessionUpdated(session=session))
 
     async def _on_append(self, event: AudioAppend) -> None:
-        raw = _samples_of(event.audio)
+        raw = appended_pcm(event.audio)
         if raw is None:
             await self._end_locked(RefusalCode.INVALID_REQUEST, "audio", event.event_id)
             return
