@@ -763,7 +763,7 @@ def test_a_deadline_that_passes_while_the_stream_is_held_ends_it_past_the_deadli
 def test_a_speak_held_after_its_status_ends_past_the_deadline(
     beforehand: Callable[[FakeSpeechService], None],
 ) -> None:
-    """A hold after the start ends past the deadline; a release before the request opens nothing."""
+    """A hold after the start ends past the deadline; an earlier release opens nothing."""
     with FakeSpeechService() as fake:
         fake.answer_speech(AudioAnswer(held_before=0))
         beforehand(fake)
