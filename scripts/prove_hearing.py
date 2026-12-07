@@ -177,9 +177,7 @@ def speaks(base_url: str, minting: Minting, voice: VoiceId) -> bool:
                     Speech(PROBE_TEXT, voice, first_language(voice)),
                     ResponseFormat.WAV,
                 ),
-                headers=speech_request_headers(
-                    workload_token=pair.workload_token, person_token=pair.person_token
-                ),
+                headers=speech_request_headers(pair),
             )
     except httpx2.HTTPError:
         return False

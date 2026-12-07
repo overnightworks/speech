@@ -59,9 +59,7 @@ class Service:
 def minted_headers(minting: Minting) -> dict[str, str]:
     """The two token headers, minted fresh, without a content type."""
     pair = mint_pair(minting)
-    return token_headers(
-        workload_token=pair.workload_token, person_token=pair.person_token
-    )
+    return token_headers(pair)
 
 
 def refusal_code(response: httpx2.Response) -> RefusalCode | None:

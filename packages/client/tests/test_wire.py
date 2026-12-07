@@ -12,6 +12,7 @@ from speech_client.wire import (
     VOICES,
     WORKLOAD_TOKEN_HEADER,
     AudioEventType,
+    CallerTokens,
     GivesMarks,
     Health,
     HearingHealth,
@@ -188,19 +189,19 @@ def test_a_health_answer_is_frozen() -> None:
 
 
 def test_the_token_headers_are_the_two_tokens_under_the_wire_names() -> None:
-    tokens = {"workload_token": "app", "person_token": "person"}
+    tokens = CallerTokens("app", "person")
 
-    assert token_headers(**tokens) == {
+    assert token_headers(tokens) == {
         WORKLOAD_TOKEN_HEADER: "app",
         AUTHORIZATION_HEADER: "Bearer person",
     }
 
 
 def test_the_speech_request_headers_are_the_token_headers_and_the_json_type() -> None:
-    tokens = {"workload_token": "app", "person_token": "person"}
+    tokens = CallerTokens("app", "person")
 
-    assert speech_request_headers(**tokens) == {
-        **token_headers(**tokens),
+    assert speech_request_headers(tokens) == {
+        **token_headers(tokens),
         CONTENT_TYPE_HEADER: "application/json",
     }
 

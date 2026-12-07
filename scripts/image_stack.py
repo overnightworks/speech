@@ -310,9 +310,7 @@ class Session:
     def admitted_headers(self) -> dict[str, str]:
         """The headers of a call the service admits."""
         pair = self.pair()
-        return speech_request_headers(
-            workload_token=pair.workload_token, person_token=pair.person_token
-        )
+        return speech_request_headers(pair)
 
     def health(self) -> dict[str, dict[str, object]]:
         """`/health` as the caller container reads it."""

@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import time
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -262,8 +263,10 @@ def test_a_person_outside_the_service_group_is_forbidden() -> None:
     """WIRE-15, WIRE-98: a person outside the service group is forbidden."""
     tokens = valid_tokens()
     headers = token_headers(
-        workload_token=tokens.workload_token,
-        person_token=altered(tokens.person_token, groups=[MINTING.app_group]),
+        replace(
+            tokens,
+            person_token=altered(tokens.person_token, groups=[MINTING.app_group]),
+        )
     )
 
     response = post_recording(_client(), _valid(), headers)

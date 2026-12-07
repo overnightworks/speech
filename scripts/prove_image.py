@@ -263,9 +263,7 @@ def cell_refusals(session: Session) -> None:
         ("no token", {}, session.speaker.voice, RefusalCode.UNAUTHORIZED),
         (
             "a token outside the group",
-            speech_request_headers(
-                workload_token=pair.workload_token, person_token=pair.person_token
-            ),
+            speech_request_headers(pair),
             session.speaker.voice,
             RefusalCode.FORBIDDEN,
         ),
@@ -388,9 +386,7 @@ def cell_hearing_refusals(session: Session, wav: bytes) -> None:
         ("no token", {}, HEARING_LANGUAGE, RefusalCode.UNAUTHORIZED),
         (
             "a token outside the group",
-            speech_request_headers(
-                workload_token=pair.workload_token, person_token=pair.person_token
-            ),
+            speech_request_headers(pair),
             HEARING_LANGUAGE,
             RefusalCode.FORBIDDEN,
         ),

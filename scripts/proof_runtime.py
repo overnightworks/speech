@@ -293,9 +293,7 @@ def measured_on(
                     Speech(text, voice, language or first_language(voice)),
                     ResponseFormat.WAV,
                 ),
-                speech_request_headers(
-                    workload_token=pair.workload_token, person_token=pair.person_token
-                ),
+                speech_request_headers(pair),
             )
             response = connection.getresponse()
             if response.status != http.client.OK:

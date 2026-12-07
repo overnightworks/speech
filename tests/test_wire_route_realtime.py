@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import re
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -384,8 +385,10 @@ def test_a_person_outside_the_service_group_is_forbidden() -> None:
     """WIRE-51, WIRE-98: a person outside the service group is forbidden."""
     tokens = valid_tokens()
     headers = token_headers(
-        workload_token=tokens.workload_token,
-        person_token=altered(tokens.person_token, groups=[MINTING.app_group]),
+        replace(
+            tokens,
+            person_token=altered(tokens.person_token, groups=[MINTING.app_group]),
+        )
     )
 
     denial = _denied(_client(), headers=headers)

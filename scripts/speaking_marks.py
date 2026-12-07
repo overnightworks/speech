@@ -97,9 +97,7 @@ def speak_sse(
             "POST",
             SPEECH_PATH,
             request.model_dump_json().encode(),
-            speech_request_headers(
-                workload_token=pair.workload_token, person_token=pair.person_token
-            ),
+            speech_request_headers(pair),
         )
         response = connection.getresponse()
         if response.status != http.client.OK:
