@@ -628,6 +628,11 @@ BACKLOG_GROWTH = 2 * GROWTH_TOLERANCE
 LIMIT_FIRST, LIMIT_LAST = final_at_the_limit_of(GROWTH_TOLERANCE)
 
 
+def test_a_tolerance_with_no_limit_pair_fails_naming_it() -> None:
+    with pytest.raises(LookupError, match=r"tolerance 2\.0"):
+        final_at_the_limit_of(2.0)
+
+
 @pytest.mark.parametrize(
     ("first_final", "last_final", "kept", "growth"),
     [
