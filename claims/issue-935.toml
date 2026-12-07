@@ -1,0 +1,8 @@
+claim_id = "d2d792d754ff4b599e72b9084fc13cf7"
+agent = "Claude 98c5803c-8dc0-4a3a-a077-a0d1235a81f4"
+role = "builder"
+base = "9215ae267f4c625a6f2469e6a3e1f44597785da2"
+branch = "claude/issue-935-core-imports-no-adapter"
+scope = ["docs/ARCHITECTURE.md", "packages/client/tests", "providers/qwen/pyproject.toml", "providers/qwen/tests", "pyproject.toml", "tests"]
+opened_commit = "81929d2002d2f1b1003e73d74126aa06a8d02937"
+whole_reason = "INTEGRATION-1 judges every unmarked adapter-bound test the moment the contract exists, so the contract, the registration and all marks land together."
