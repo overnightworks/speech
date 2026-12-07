@@ -191,10 +191,21 @@ def wait_with(
     )
 
 
-def test_a_wait_returns_the_first_health_the_decision_ends_with() -> None:
-    answers = iter([health_of(speaking=False), health_of()])
+def test_a_wait_returns_the_health_the_decision_ends_with() -> None:
+    clock = FakeClock()
+    first, second = health_of(speaking=False), health_of()
+    answers = iter([first, second])
+    ended_with = health_of(speaking=False)
 
-    assert wait_with(answers).speaking.ready
+    health = RUNTIME.wait_for_health(
+        "http://127.0.0.1:1",
+        lambda: None,
+        lambda answer: ended_with if answer is second else None,
+        "the wait",
+        RUNTIME.HealthReads(lambda *_: next(answers), clock.now, clock.jump),
+    )
+
+    assert health is ended_with
 
 
 def test_the_speaking_wait_ends_with_the_first_health_that_shows_speaking_ready() -> (
