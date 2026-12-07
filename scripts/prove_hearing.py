@@ -23,7 +23,6 @@ import hashlib
 import io
 import json
 import re
-import time
 import wave
 from dataclasses import dataclass
 from http import HTTPStatus
@@ -51,17 +50,17 @@ from hearing_client import (
 from hearing_figures import LiveTurn
 from proof_minting import Minting, mint_pair
 from proof_runtime import (
+    LIVE_READS,
     PIPER_PROOF_VOICE,
-    READY_TIMEOUT_SECONDS,
+    HealthReads,
     Start,
     Started,
     enter_proof,
     nvidia_memory,
-    read_health,
-    require_running,
     run_under_probe_run,
     speak_measured,
     started_speech,
+    wait_for_health,
 )
 from shipped_catalogue import ON_DEMAND_VOICES, first_language
 from speech_client.outcomes import Refused
@@ -98,7 +97,6 @@ if TYPE_CHECKING:
     from piper import PiperVoice
 
     from proof_runtime import WaitReady
-    from speech_client.health import HealthOutcome
     from speech_client.hearing import HearingOutcome
 
 
@@ -126,7 +124,6 @@ CARD_STAGES = ("gpu_memory", "taken_card")
 SENTENCE_BOUNDARY = re.compile(r"(?<=\.) ")
 PROBE_TEXT = "Bereit."
 SPEAK_WAIT_SECONDS = 30.0
-POLL_SECONDS = 0.5
 
 
 @dataclass(frozen=True)
@@ -189,22 +186,11 @@ def speaks(base_url: str, minting: Minting, voice: VoiceId) -> bool:
     return response.status_code == HTTPStatus.OK
 
 
-def _loaded(health: Health, can_speak: Callable[[], bool]) -> bool:
-    return health.hearing.ready or (health.speaking.ready and can_speak())
-
-
-@dataclass(frozen=True)
-class LoadWait:
-    """What a wait for the service's load asks and how it tells the time."""
-
-    can_speak: Callable[[], bool]
-    health_of: Callable[[str], HealthOutcome] = read_health
-    sleep: Callable[[float], None] = time.sleep
-    monotonic: Callable[[], float] = time.monotonic
-
-
 def wait_loaded(
-    base_url: str, exit_status: Callable[[], int | None], wait: LoadWait
+    base_url: str,
+    exit_status: Callable[[], int | None],
+    can_speak: Callable[[], bool],
+    reads: HealthReads = LIVE_READS,
 ) -> Health:
     """Wait until the service finished loading and return its health then.
 
@@ -212,23 +198,20 @@ def wait_loaded(
     card ends with speaking served and hearing not ready, which the speak route
     shows by answering once loading is over. A server that exited ends the wait.
     """
-    deadline = wait.monotonic() + READY_TIMEOUT_SECONDS
-    last: Health | None = None
-    while wait.monotonic() < deadline:
-        require_running(exit_status, last)
-        answer = wait.health_of(base_url)
-        if isinstance(answer, Health):
-            last = answer
-            if _loaded(answer, wait.can_speak):
-                fresh = wait.health_of(base_url)
-                if isinstance(fresh, Health):
-                    return fresh
-        wait.sleep(POLL_SECONDS)
-    detail = "" if last is None else f": {last}"
-    message = (
-        f"the service did not finish loading within {READY_TIMEOUT_SECONDS}s{detail}"
+
+    def loaded_health(health: Health) -> Health | None:
+        if not (health.hearing.ready or (health.speaking.ready and can_speak())):
+            return None
+        fresh = reads.fetch(base_url)
+        return fresh if isinstance(fresh, Health) else None
+
+    return wait_for_health(
+        base_url,
+        exit_status,
+        loaded_health,
+        "the service did not finish loading",
+        reads,
     )
-    raise SystemExit(message)
 
 
 def hearing_wait(voice: VoiceId, base_url: str, minting: Minting) -> WaitReady:
@@ -236,7 +219,7 @@ def hearing_wait(voice: VoiceId, base_url: str, minting: Minting) -> WaitReady:
     return functools.partial(
         wait_loaded,
         base_url,
-        wait=LoadWait(can_speak=functools.partial(speaks, base_url, minting, voice)),
+        can_speak=functools.partial(speaks, base_url, minting, voice),
     )
 
 

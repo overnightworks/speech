@@ -1,4 +1,4 @@
-"""The proof's log check rejects a service log that holds spoken text."""
+"""The runtime every stage proof shares: start, waits, stop, environment, tools."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from speech_service.config import Settings
 from speech_service.hearing_models import HearingModel
 from speech_service.onnxruntime_telemetry import ONNXRUNTIME_TELEMETRY_SWITCH
 from tests.support.clock_support import FakeClock
+from tests.support.poll_support import wait_until
 from tests.support.script_support import script_module
 from tests.support.speaking_health_support import health_of
 
@@ -38,6 +39,7 @@ RUNTIME = script_module("proof_runtime")
 HEARING = script_module("prove_hearing")
 LINES = script_module("voice_lines")
 PIPE_BYTES = 65536
+SERVICE_START_SECONDS = 60
 
 
 @pytest.mark.parametrize(
@@ -97,13 +99,21 @@ def run_returning(
     return run
 
 
-def test_another_script_runs_under_the_same_fleet_form() -> None:
-    other = Path("/scripts/other_proof.py")
+def test_a_script_runs_under_the_fleets_probe_run_with_its_own_cap() -> None:
+    script = Path("/scripts/other_proof.py")
 
-    command = RUNTIME.fleet_command(["--device", "cpu"], other)
+    command = RUNTIME.fleet_command(["--device", "cpu"], script)
 
-    assert Path(command[5]) == other
-    assert command[6:] == ["--device", "cpu"]
+    assert command == [
+        RUNTIME.PROBE_RUN,
+        "-k",
+        str(RUNTIME.KILL_GRACE_SECONDS),
+        str(RUNTIME.CAP_SECONDS),
+        sys.executable,
+        str(script),
+        "--device",
+        "cpu",
+    ]
 
 
 def test_the_cap_and_kill_grace_fit_the_fleet_budget() -> None:
@@ -166,7 +176,37 @@ def test_a_failed_proof_under_probe_run_keeps_its_own_exit_status() -> None:
     )
 
 
-def test_a_wait_returns_the_first_health_that_shows_speaking_ready() -> None:
+def wait_with(
+    answers: Iterator[HealthOutcome],
+    exit_status: Callable[[], int | None] = lambda: None,
+    clock: FakeClock | None = None,
+    ready: Callable[[Health], Health | None] | None = None,
+) -> Health:
+    clock = clock or FakeClock()
+    return RUNTIME.wait_for_health(
+        "http://127.0.0.1:1",
+        exit_status,
+        ready or (lambda health: health if health.speaking.ready else None),
+        "the wait",
+        RUNTIME.HealthReads(lambda *_: next(answers), clock.now, clock.jump),
+    )
+
+
+def test_a_wait_returns_the_health_the_decision_ends_with() -> None:
+    first, second = health_of(speaking=False), health_of()
+    ended_with = health_of(speaking=False)
+
+    health = wait_with(
+        iter([first, second]),
+        ready=lambda answer: ended_with if answer is second else None,
+    )
+
+    assert health is ended_with
+
+
+def test_the_speaking_wait_ends_with_the_first_health_that_shows_speaking_ready() -> (
+    None
+):
     answers = iter([health_of(speaking=False), health_of()])
     clock = FakeClock()
 
@@ -179,6 +219,35 @@ def test_a_wait_returns_the_first_health_that_shows_speaking_ready() -> None:
     )
 
     assert health.speaking.ready
+
+
+def test_a_wait_ends_at_once_with_the_last_health_when_the_server_exited() -> None:
+    clock = FakeClock()
+    polls = iter([None, None, 1])
+    never_ready = health_of(speaking=False)
+    answers = iter([never_ready] * 3)
+
+    with pytest.raises(SystemExit, match="exited with status 1") as failure:
+        wait_with(answers, lambda: next(polls), clock)
+
+    assert str(never_ready) in str(failure.value)
+    assert clock.now() < RUNTIME.READY_TIMEOUT_SECONDS
+
+
+def test_a_wait_with_slow_health_answers_still_ends_at_its_time_limit() -> None:
+    clock = FakeClock()
+    slow_seconds = 35.0
+
+    def slow_health() -> HealthOutcome:
+        clock.jump(slow_seconds)
+        return health_of(speaking=False)
+
+    answers = iter(slow_health, None)
+
+    with pytest.raises(SystemExit, match="the wait within"):
+        wait_with(answers, clock=clock)
+
+    assert clock.now() < RUNTIME.READY_TIMEOUT_SECONDS + slow_seconds + 1
 
 
 @pytest.mark.parametrize(
@@ -471,7 +540,7 @@ import os, sys
 for number in range(LINES):
     print("log line", number, "x" * 100, flush=True)
 print("last line", flush=True)
-with open(os.environ["SERVICE_LOGGED_FIFO"], "w") as logged:
+with open(os.environ["SERVICE_LOGGED_FILE"], "w") as logged:
     logged.write("done")
 import threading
 threading.Event().wait()
@@ -488,15 +557,18 @@ def test_the_default_start_never_blocks_a_service_that_logs_past_the_pipe(
         FAKE_SERVICE.replace("LINES", str(PIPE_BYTES // 100 * 2))
     )
     logged = tmp_path / "logged"
-    os.mkfifo(logged)
     env = {
         "PATH": os.environ["PATH"],
         "PYTHONPATH": str(tmp_path / "packages"),
-        "SERVICE_LOGGED_FIFO": str(logged),
+        "SERVICE_LOGGED_FILE": str(logged),
     }
 
     def wait_until_logged(*_: object) -> dict[str, object]:
-        assert logged.read_text() == "done"
+        wait_until(
+            lambda: logged.exists() and logged.read_text() == "done",
+            within=SERVICE_START_SECONDS,
+            waited_for=f"the fake service to write {logged.name} after its last line",
+        )
         return {}
 
     with RUNTIME.speech_server(
@@ -522,19 +594,11 @@ def test_a_wait_that_runs_out_names_the_last_health_it_saw(
     *,
     detail_in_message: bool,
 ) -> None:
-    clock = FakeClock()
+    answer = Unreachable() if health is None else health
+    answers = iter(lambda: answer, None)
 
-    def answer(*_: object) -> HealthOutcome:
-        return Unreachable() if health is None else health
-
-    with pytest.raises(SystemExit, match="not ready within") as failure:
-        RUNTIME.wait_for_speaking_ready(
-            "http://127.0.0.1:1",
-            lambda: None,
-            fetch=answer,
-            clock=clock.now,
-            sleep=clock.jump,
-        )
+    with pytest.raises(SystemExit, match="the wait within") as failure:
+        wait_with(answers)
 
     assert ("card_memory_mb" in str(failure.value)) is detail_in_message
 
@@ -670,23 +734,10 @@ def test_prove_takes_the_device_and_hides_the_card_on_the_cpu(
     assert environment["CUDA_VISIBLE_DEVICES"] == ""
 
 
-def test_peak_resident_memory_is_read_from_the_process_status_in_mebibytes() -> None:
-    """Change: peak resident memory from the process status."""
-    status = "Name:\tpython\nVmPeak:\t 9999 kB\nVmHWM:\t 2048000 kB\nVmRSS:\t 1 kB\n"
-
-    assert RUNTIME.peak_rss_mib(status) == pytest.approx(2000.0)
-
-
-def test_a_process_status_without_a_peak_resident_set_fails() -> None:
-    with pytest.raises(SystemExit, match="no VmHWM"):
-        RUNTIME.peak_rss_mib("Name:\tpython\nVmRSS:\t 1 kB\n")
-
-
 @pytest.mark.parametrize("arguments", [["--help"], ["--measure"], ["extra"]])
 def test_prove_exits_before_any_start_on_help_or_an_unknown_argument(
     arguments: list[str],
 ) -> None:
-    """Never: --help and an unknown argument never start a proof."""
     with pytest.raises(SystemExit) as exit_info:
         RUNTIME.parse_arguments(arguments)
 

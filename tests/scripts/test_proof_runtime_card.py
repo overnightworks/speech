@@ -1,4 +1,8 @@
-"""The stage proof reads the card through `nvidia-smi` and says when it cannot."""
+"""The stage proof's runtime reads of the card and of the service's peak memory.
+
+The card is read through `nvidia-smi`, which says when it cannot be read; the
+peak resident memory comes from the service process's status.
+"""
 
 from __future__ import annotations
 
@@ -51,3 +55,14 @@ def test_a_machine_without_nvidia_smi_says_so(
     monkeypatch.setenv("PATH", str(tmp_path))
 
     assert RUNTIME.nvidia_compute_pids() == "unavailable: nvidia-smi not found"
+
+
+def test_peak_resident_memory_is_read_from_the_process_status_in_mebibytes() -> None:
+    status = "Name:\tpython\nVmPeak:\t 9999 kB\nVmHWM:\t 2048000 kB\nVmRSS:\t 1 kB\n"
+
+    assert RUNTIME.peak_rss_mib(status) == pytest.approx(2000.0)
+
+
+def test_a_process_status_without_a_peak_resident_set_fails() -> None:
+    with pytest.raises(SystemExit, match="no VmHWM"):
+        RUNTIME.peak_rss_mib("Name:\tpython\nVmRSS:\t 1 kB\n")
