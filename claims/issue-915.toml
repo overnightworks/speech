@@ -1,5 +1,5 @@
 claim_id = "3af83fcdba1943a19adde7a6848096f3"
-agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+agent = "Claude 98c5803c-8dc0-4a3a-a077-a0d1235a81f4"
 role = "builder"
 base = "19f1f95b800cc8bf2e451d5c7bf2045119a9705d"
 branch = "claude/issue-915-core-tests-adapter-free"
