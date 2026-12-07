@@ -1,8 +1,0 @@
-claim_id = "2bcb5a29968148a0b152a46755e5d266"
-agent = "Claude 98c5803c-8dc0-4a3a-a077-a0d1235a81f4"
-role = "builder"
-base = "bea565426ceda7ff3cde0672de7f85c41b179121"
-branch = "claude/issue-863-the-seven-s105-markers-go-now-that-quali"
-scope = ["packages/client/src/speech_client/wire.py", "packages/client/tests/support/hearing_support.py", "packages/client/tests/test_relay.py", "packages/client/tests/test_speak.py", "pyproject.toml", "tests/test_wire_route_client_hearing.py"]
-opened_commit = "2f52526b9e6dad997610396df400b0e5f6f3da4c"
-whole_reason = "One rule's owner moves from per-line markers to quality's secret pass; split, a marker would outlive the rule config or the reverse."
