@@ -1,4 +1,8 @@
-"""The stage proof reads the card through `nvidia-smi` and says when it cannot."""
+"""The stage proof's runtime reads of the card and of the service's peak memory.
+
+The card is read through `nvidia-smi`, which says when it cannot be read; the
+peak resident memory comes from the service process's status.
+"""
 
 from __future__ import annotations
 
