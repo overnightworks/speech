@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import functools
 import gc
 import json
 import logging
@@ -38,7 +39,9 @@ from packages.client.tests.support.hearing_support import (
     leaves,
     outcome_at,
     passes_the_limit,
+    serving,
     session_on_port,
+    session_to,
     silent_peer,
     stalled_service,
     takes_every_event,
@@ -63,6 +66,7 @@ from speech_client.outcomes import (
     Refused,
 )
 from speech_client.realtime_wire import TranscriptDelta
+from speech_client.testing import SayText, SessionAnswer
 from speech_client.wire import Language, RefusalCode, refusal
 
 if TYPE_CHECKING:
@@ -77,9 +81,7 @@ STALL_SECONDS = 1.2
 CLOSE_NORMAL = CloseCode.NORMAL_CLOSURE
 
 
-async def _says_nonsense(connection: ServerConnection) -> None:
-    await connection.send("not json")
-    await connection.wait_closed()
+SAYS_NONSENSE = SessionAnswer(SayText("not json"), opens=False)
 
 
 async def _says_bytes(connection: ServerConnection) -> None:
@@ -100,6 +102,15 @@ async def _hears(connection: ServerConnection) -> None:
 async def _outcome_against(handler: object) -> HearingOutcome | None:
     async with serve(handler, LOOPBACK, 0) as server:
         return await outcome_at(server.sockets[0].getsockname()[1])
+
+
+async def _outcome_against_fake(answer: SessionAnswer) -> HearingOutcome | None:
+    with serving(answer) as fake:
+        async with session_to(fake.origin) as session:
+            async with asyncio.timeout(10):
+                async for _ in session.events():
+                    pass
+            return session.outcome
 
 
 def _http_answer(status_line: str, *headers: str, body: bytes = b"") -> bytes:
@@ -128,17 +139,17 @@ async def _outcome_against_raw(peer: Callable[..., object]) -> HearingOutcome | 
 
 
 @pytest.mark.parametrize(
-    ("handler", "outcome"),
+    ("scenario", "outcome"),
     [
-        (_says_nonsense, Malformed()),
-        (_says_bytes, Malformed()),
-        (_drops_the_connection, Cut()),
+        (functools.partial(_outcome_against_fake, SAYS_NONSENSE), Malformed()),
+        (functools.partial(_outcome_against, _says_bytes), Malformed()),
+        (functools.partial(_outcome_against, _drops_the_connection), Cut()),
     ],
 )
 def test_a_server_that_breaks_the_wire_or_drops_ends_the_session_with_its_outcome(
-    handler: object, outcome: HearingOutcome
+    scenario: Callable[[], Awaitable[HearingOutcome | None]], outcome: HearingOutcome
 ) -> None:
-    assert asyncio.run(_outcome_against(handler)) == outcome
+    assert asyncio.run(scenario()) == outcome
 
 
 @pytest.mark.parametrize(
@@ -229,15 +240,13 @@ def test_a_redirect_is_not_followed() -> None:
 
 def test_a_finished_session_ends_every_further_events_call_at_once() -> None:
     async def scenario() -> None:
-        async with (
-            serve(_says_nonsense, LOOPBACK, 0) as server,
-            session_on_port(server.sockets[0].getsockname()[1]) as session,
-        ):
-            async for _ in session.events():
-                pass
-            async with asyncio.timeout(1):
+        with serving(SAYS_NONSENSE) as fake:
+            async with session_to(fake.origin) as session:
                 async for _ in session.events():
                     pass
+                async with asyncio.timeout(1):
+                    async for _ in session.events():
+                        pass
 
     asyncio.run(scenario())
 

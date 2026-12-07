@@ -38,6 +38,7 @@ from speech_client.testing import (
     FakeSpeechService,
     OffWireRequestError,
     RefusalAnswer,
+    SayText,
     SessionAnswer,
     TakeAudio,
     health_offering,
@@ -404,6 +405,17 @@ def test_a_client_that_closes_mid_session_is_no_defect() -> None:
             client.send(session_update((Language.DE,)))
             wait_until(lambda: fake.sessions[0].frames)
         wait_until(lambda: fake.sessions[0].closed)
+
+
+def test_say_text_sends_its_frames_verbatim_and_in_order() -> None:
+    frames = ("not json", '{"type": "no.such.event"}', "")
+    with FakeSpeechService() as fake:
+        fake.answer_upgrades(SessionAnswer(SayText(*frames), opens=False))
+        with _client_to(fake) as client:
+            client.send(session_update((Language.DE,)))
+            said = tuple(client.recv(timeout=5) for _ in frames)
+
+    assert said == frames
 
 
 def test_a_step_still_pending_at_the_exit_is_cancelled_without_a_defect() -> None:

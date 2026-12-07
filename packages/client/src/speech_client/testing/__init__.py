@@ -52,10 +52,13 @@ connection. `http.server` is rejected because it cannot share one origin with a
 WebSocket upgrade, and FastAPI or uvicorn because they would be a new dependency
 of the published client.
 
-Not served: answers the wire does not allow (each app keeps a raw listener for
-them). An `opus` request is answered with the parts verbatim under `audio/ogg`:
-the fake builds no Ogg, so a test that asks for `opus` queues its own Ogg Opus
-parts, which carry the mark.
+`SayText` sends text frames verbatim, the one way to send a session frame the
+wire does not allow (an unknown `type`, an invalid payload, text that is no JSON).
+
+Not served: answers off the wire at the upgrade or on HTTP (each app keeps a raw
+listener for them). An `opus` request is answered with the parts verbatim under
+`audio/ogg`: the fake builds no Ogg, so a test that asks for `opus` queues its
+own Ogg Opus parts, which carry the mark.
 """
 
 from speech_client.testing._hearing import (
@@ -64,6 +67,7 @@ from speech_client.testing._hearing import (
     Drop,
     Open,
     Say,
+    SayText,
     ServedSession,
     SessionAnswer,
     Step,
@@ -101,6 +105,7 @@ __all__ = [
     "Open",
     "RefusalAnswer",
     "Say",
+    "SayText",
     "ServedSession",
     "SessionAnswer",
     "SpeechAsked",

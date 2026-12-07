@@ -33,7 +33,6 @@ from packages.client.tests.support.utterances_support import (
     on_fake,
     service_answering,
     service_not_answering,
-    service_speaking_nonsense,
     sound_detected,
     started,
     stopped,
@@ -79,6 +78,7 @@ from speech_client.testing import (
     Drop,
     RefusalAnswer,
     Say,
+    SayText,
     SessionAnswer,
     transcript_completed,
 )
@@ -491,7 +491,9 @@ def test_a_failure_of_the_apps_callback_is_raised_unchanged(
             id="busy",
         ),
         pytest.param(
-            service_speaking_nonsense,
+            functools.partial(
+                service_answering, SessionAnswer(SayText("not json"), opens=False)
+            ),
             (),
             Bounds(),
             Malformed(),
