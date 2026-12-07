@@ -14,7 +14,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
 from speech_client.realtime_wire import MAX_TURN_SECONDS as WIRE_MAX_TURN_SECONDS
-from speech_service.pcm import BYTES_PER_SAMPLE, HEARING_SAMPLE_RATE
+from speech_service.pcm import BYTES_PER_SAMPLE, HEARING_SAMPLE_RATE, whole_milliseconds
 from speech_service.voice_activity import (
     PRE_ROLL_SECONDS,
     START_THRESHOLD,
@@ -94,7 +94,8 @@ class TurnEnd:
     silence_ms: int = 0
 
 
-type SchedulerEvent = SpeechStart | SpeechSustain | SpeechSustainFrom | TurnEnd
+type Announcement = SpeechStart | SpeechSustain | SpeechSustainFrom
+type SchedulerEvent = Announcement | TurnEnd
 
 
 @dataclass(slots=True)
@@ -319,7 +320,7 @@ class HearingSession:
         self._silent_windows = 0
         self._speech_windows = 0
         return [
-            SpeechStart(audio_ms=self._turn_start // _SAMPLES_PER_MILLISECOND),
+            SpeechStart(audio_ms=whole_milliseconds(self._turn_start)),
             *self._sustained_when_reached(end),
             *self._moment_when_reached(end),
         ]
@@ -338,9 +339,7 @@ class HearingSession:
         if end - self._held_from >= _MAX_TURN_SAMPLES:
             return self._end(self._held_from + _MAX_TURN_SAMPLES, TurnEndedBy.CAP)
         if self._silent_windows >= self._silent_windows_to_end:
-            silence_ms = (
-                self._silent_windows * WINDOW_SAMPLES // _SAMPLES_PER_MILLISECOND
-            )
+            silence_ms = whole_milliseconds(self._silent_windows * WINDOW_SAMPLES)
             return self._end(end, TurnEndedBy.SILENCE, silence_ms=silence_ms)
         return [*self._sustained_when_reached(end), *self._moment_when_reached(end)]
 
@@ -353,7 +352,7 @@ class HearingSession:
         ):
             return []
         self._sustained_sent = True
-        return [SpeechSustain(audio_ms=end // _SAMPLES_PER_MILLISECOND)]
+        return [SpeechSustain(audio_ms=whole_milliseconds(end))]
 
     def _undecided_moment(self, start: int) -> _Moment | None:
         """The moment when it is undecided and the window at `start` reaches it."""
@@ -382,7 +381,7 @@ class HearingSession:
         moment = self._undecided_moment(start)
         if moment is not None and not (
             self._speech_windows
-            and self._turn_start // _SAMPLES_PER_MILLISECOND <= moment.from_ms
+            and whole_milliseconds(self._turn_start) <= moment.from_ms
         ):
             moment.spent = True
 
@@ -398,7 +397,7 @@ class HearingSession:
         ):
             return []
         moment.spent = True
-        return [SpeechSustainFrom(moment.from_ms, end // _SAMPLES_PER_MILLISECOND)]
+        return [SpeechSustainFrom(moment.from_ms, whole_milliseconds(end))]
 
     def _drop_before(self, sample: int) -> None:
         dropped = min(sample, self._held_end) - self._held_from
@@ -438,7 +437,7 @@ class HearingSession:
         return [
             TurnEnd(
                 pcm,
-                end // _SAMPLES_PER_MILLISECOND,
+                whole_milliseconds(end),
                 voiced_seconds,
                 ended_by,
                 silence_ms,

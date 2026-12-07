@@ -112,7 +112,7 @@ import logging
 from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Final, Self
+from typing import TYPE_CHECKING, Final, Self, assert_never
 
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import (
@@ -150,7 +150,9 @@ from speech_client.outcomes import (
 )
 from speech_client.realtime_wire import (
     INPUT_BYTES_PER_SECOND,
-    ErrorEvent,
+    AudioCommitted,
+    FailedEvent,
+    ItemCreated,
     ServerEventError,
     SessionCreated,
     SessionUpdated,
@@ -160,7 +162,7 @@ from speech_client.realtime_wire import (
     SpeechSustained,
     SpeechSustainedFrom,
     TranscriptCompleted,
-    TranscriptFailed,
+    TranscriptDelta,
     audio_append,
     input_milliseconds,
     parse_server_event,
@@ -676,11 +678,22 @@ class HearingSession:
             case SpeechStopped():
                 moved = event.audio_end_ms + wire.offset_ms
                 wire.stopped[event.item_id] = moved
-                return event.model_copy(update={"audio_end_ms": moved})
-            case TranscriptCompleted() if event.item_id in wire.stopped:
-                wire.last_turn_end_ms = wire.stopped.pop(event.item_id)
-            case TranscriptFailed() | ErrorEvent():
+                event = event.model_copy(update={"audio_end_ms": moved})
+            case TranscriptCompleted():
+                if event.item_id in wire.stopped:
+                    wire.last_turn_end_ms = wire.stopped.pop(event.item_id)
+            case failed if isinstance(failed, FailedEvent.__value__):
                 wire.failed_sent = True
+            case (
+                SessionCreated()
+                | SessionUpdated()
+                | TranscriptDelta()
+                | AudioCommitted()
+                | ItemCreated()
+            ):
+                return event
+            case unreachable:
+                assert_never(unreachable)
         return event
 
     async def _write(self, socket: ClientConnection, wire: _Wire) -> None:

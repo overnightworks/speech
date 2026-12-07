@@ -522,6 +522,7 @@ ServerEvent = (
     | TranscriptFailed
     | ErrorEvent
 )
+type FailedEvent = TranscriptFailed | ErrorEvent
 _SERVER_EVENT: Final = TypeAdapter(Annotated[ServerEvent, Field(discriminator="type")])
 
 

@@ -16,6 +16,7 @@ from packages.client.tests.support.hearing_support import (
     HEARD_TEXT,
     PERSON_TOKEN,
     WORKLOAD_TOKEN,
+    each_server_event,
     serving,
 )
 from packages.client.tests.support.utterances_support import (
@@ -60,6 +61,7 @@ from speech_client.outcomes import (
     Unreachable,
 )
 from speech_client.realtime_wire import (
+    FailedEvent,
     ServerEventError,
     SoundName,
     TranscriptFailed,
@@ -762,3 +764,25 @@ def test_a_token_source_failure_is_raised_and_the_browser_is_left_to_the_app() -
 
     assert raised.value is failure
     assert browser.closed_with == []
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        event
+        for event in each_server_event()
+        if not isinstance(event, FailedEvent.__value__)
+    ],
+    ids=lambda event: event.type,
+)
+def test_a_server_event_the_hearing_does_not_fail_on_is_handled_or_ignored(
+    event: ServerEvent,
+) -> None:
+    outcome = asyncio.run(
+        hear(
+            hearing(event),
+            scenario=UtteranceScenario(sounds=True, sustained=True),
+        )
+    )
+
+    assert not isinstance(outcome, ServiceFailed)

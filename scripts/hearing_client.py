@@ -17,11 +17,10 @@ from proof_minting import Minting, mint_pair, minted_tokens
 from speech_client.hearing import HearingBounds, HearingOpening, HearingSession
 from speech_client.outcomes import Refused, refusal_outcome
 from speech_client.realtime_wire import (
-    ErrorEvent,
+    FailedEvent,
     SpeechStopped,
     TranscriptCompleted,
     TranscriptDelta,
-    TranscriptFailed,
 )
 from speech_client.wire import (
     MODEL,
@@ -117,7 +116,7 @@ async def receive_turn(
                 event.languages[0].code,
                 speech_stopped,
             )
-        elif isinstance(event, TranscriptFailed | ErrorEvent):
+        elif isinstance(event, FailedEvent.__value__):
             failure = f"the live session failed with {type(event).__name__}"
             raise SystemExit(failure)
     return None
