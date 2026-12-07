@@ -1,0 +1,8 @@
+claim_id = "3af83fcdba1943a19adde7a6848096f3"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "19f1f95b800cc8bf2e451d5c7bf2045119a9705d"
+branch = "claude/issue-915-core-tests-adapter-free"
+scope = ["packages/client/tests", "quality/baseline.toml", "scripts/hearing_client.py", "scripts/hearing_figures.py", "scripts/wav_audio.py", "tests"]
+opened_commit = "b987cea72559b9835f18b932a62c32afce452035"
+whole_reason = "Seven core test modules lose their adapter reach through shared support moves that touch the same helpers' importers; split, a helper would have two owners between slices."
