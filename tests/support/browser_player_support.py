@@ -61,6 +61,10 @@ if TYPE_CHECKING:
 
 FAILURE_DIRECTORY_VARIABLE = "SPEECH_BROWSER_FAILURE_DIR"
 STEPPED_CONTEXT = PAGE_FILES / "stepped_context.js"
+# What the page showed a cell that heard a sound and paused it: the page's
+# `snapshot()` as the pause cell returned it. The pause cell checks that its keys
+# equal the page's, so a renamed key fails there and not as a stale recording here.
+PAUSED_SOUND = PAGE_FILES / "paused_sound.json"
 WAIT_MS = 20_000
 WAIT_SECONDS = 20
 SOUND_SECONDS = {

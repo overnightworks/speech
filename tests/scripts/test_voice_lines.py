@@ -600,14 +600,42 @@ def test_a_session_refused_busy_misses_the_line_and_is_named() -> None:
     assert result["met"] is False
 
 
+FIRST_FINAL = 2.0
+LIMIT_SEARCH_STEPS = 10_000
+
+
+def final_at_the_limit_of(tolerance: float) -> tuple[float, float]:
+    """A first final and the next float above first x tolerance that quotient to it.
+
+    The line is judged by the quotient it prints, not by a product: the last final
+    exceeds first x tolerance and still prints exactly the tolerance.
+    """
+    first = FIRST_FINAL
+    for _ in range(LIMIT_SEARCH_STEPS):
+        last = math.nextafter(first * tolerance, math.inf)
+        if last > first * tolerance and last / first == tolerance:
+            return first, last
+        first = math.nextafter(first, math.inf)
+    message = (
+        f"no limit pair for the tolerance {tolerance} in {LIMIT_SEARCH_STEPS} floats"
+    )
+    raise LookupError(message)
+
+
+GROWTH_TOLERANCE = LINES.GROWTH_TOLERANCE
+STEADY_GROWTH = (1.0 + GROWTH_TOLERANCE) / 2
+BACKLOG_GROWTH = 2 * GROWTH_TOLERANCE
+LIMIT_FIRST, LIMIT_LAST = final_at_the_limit_of(GROWTH_TOLERANCE)
+
+
 @pytest.mark.parametrize(
     ("first_final", "last_final", "kept", "growth"),
     [
-        (2.0, 2.4, True, 1.2),
-        (2.0, 3.5, False, 1.75),
+        (FIRST_FINAL, FIRST_FINAL * STEADY_GROWTH, True, STEADY_GROWTH),
+        (FIRST_FINAL, FIRST_FINAL * BACKLOG_GROWTH, False, BACKLOG_GROWTH),
         (0.0, 0.0, True, 0.0),
         (0.0, 1.0, False, math.inf),
-        (2.048764404250236, 2.5609555053127955, True, 1.25),
+        (LIMIT_FIRST, LIMIT_LAST, True, GROWTH_TOLERANCE),
     ],
     ids=["steady", "backlog", "instant", "backlog from instant", "at the limit"],
 )
