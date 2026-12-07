@@ -31,7 +31,6 @@ from tests.support.speak_support import (
     post_speech,
     speak_app,
     speak_body,
-    speaking_runtime,
 )
 
 if TYPE_CHECKING:
@@ -175,7 +174,7 @@ def test_a_catalogue_voice_that_is_not_offered_is_unavailable(voice: VoiceId) ->
 def test_a_piper_voice_is_unavailable_while_the_start_load_runs(
     voice: VoiceId,
 ) -> None:
-    runtime = speaking_runtime(voice=voice)
+    runtime = fake_runtime(voices=(voice,))
     runtime.begin_loading()
 
     assert_unavailable(post_speech(TestClient(app_over(runtime)), speak_body(voice)))

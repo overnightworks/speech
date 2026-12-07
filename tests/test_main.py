@@ -94,14 +94,10 @@ class _HealthServer:
 
 
 class _ShutdownOnlyServer:
-    """A server that ends only when its orchestrator requests shutdown.
+    """A server that ends only when its orchestrator requests shutdown."""
 
-    `once_serving` runs once serving starts, before the server waits.
-    """
-
-    def __init__(self, once_serving: Callable[[], object] | None = None) -> None:
+    def __init__(self) -> None:
         self._stopped = asyncio.Event()
-        self._once_serving = once_serving
 
     @property
     def should_exit(self) -> bool:
@@ -114,8 +110,6 @@ class _ShutdownOnlyServer:
 
     async def serve(self, *, sockets: list[socket.socket] | None = None) -> None:
         del sockets
-        if self._once_serving is not None:
-            self._once_serving()
         await asyncio.wait_for(self._stopped.wait(), WAIT_SECONDS)
 
 

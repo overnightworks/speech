@@ -114,7 +114,9 @@ def test_a_close_waits_for_a_running_load_and_raises_when_cleanup_failed(
     assert load.result(GATE_TIMEOUT_SECONDS) is None
 
 
-def test_a_dead_engine_whose_close_fails_is_fatal_and_no_engine_is_built() -> None:
+def test_a_dead_engine_whose_close_fails_is_fatal_and_builds_no_more() -> (
+    None
+):
     dead = GatedEngine(close_fails=True)
     owner = _Slot(dead)
     owner.slot.load()
@@ -129,7 +131,7 @@ def test_a_dead_engine_whose_close_fails_is_fatal_and_no_engine_is_built() -> No
     assert owner.slot.capture() is None
 
 
-def test_a_shared_load_builds_no_engine_until_the_failed_engines_close_ends(
+def test_a_shared_load_builds_no_fresh_engine_until_the_failed_engines_close_ends(
     pool: ThreadPoolExecutor, waited: threading.Event
 ) -> None:
     fresh = GatedEngine()
