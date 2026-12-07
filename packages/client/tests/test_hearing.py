@@ -32,12 +32,14 @@ from packages.client.tests.support.hearing_support import (
     LOOPBACK,
     OPENING_MARGIN,
     PERSON_TOKEN,
+    SAYS_NONSENSE,
     WORKLOAD_TOKEN,
     SessionScenario,
     fixed_tokens,
     held_open,
     leaves,
     outcome_at,
+    outcome_of,
     passes_the_limit,
     serving,
     session_on_port,
@@ -66,7 +68,6 @@ from speech_client.outcomes import (
     Refused,
 )
 from speech_client.realtime_wire import TranscriptDelta
-from speech_client.testing import SayText, SessionAnswer
 from speech_client.wire import Language, RefusalCode, refusal
 
 if TYPE_CHECKING:
@@ -76,12 +77,10 @@ if TYPE_CHECKING:
     from websockets.asyncio.server import ServerConnection
 
     from speech_client.hearing import HearingOutcome
+    from speech_client.testing import SessionAnswer
 
 STALL_SECONDS = 1.2
 CLOSE_NORMAL = CloseCode.NORMAL_CLOSURE
-
-
-SAYS_NONSENSE = SessionAnswer(SayText("not json"), opens=False)
 
 
 async def _says_bytes(connection: ServerConnection) -> None:
@@ -106,11 +105,7 @@ async def _outcome_against(handler: object) -> HearingOutcome | None:
 
 async def _outcome_against_fake(answer: SessionAnswer) -> HearingOutcome | None:
     with serving(answer) as fake:
-        async with session_to(fake.origin) as session:
-            async with asyncio.timeout(10):
-                async for _ in session.events():
-                    pass
-            return session.outcome
+        return await outcome_of(fake.origin)
 
 
 def _http_answer(status_line: str, *headers: str, body: bytes = b"") -> bytes:

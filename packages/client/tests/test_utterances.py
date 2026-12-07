@@ -15,6 +15,7 @@ from packages.client.tests.support.hearing_support import (
     DRAINS,
     HEARD_TEXT,
     PERSON_TOKEN,
+    SAYS_NONSENSE,
     WORKLOAD_TOKEN,
     serving,
 )
@@ -78,7 +79,6 @@ from speech_client.testing import (
     Drop,
     RefusalAnswer,
     Say,
-    SayText,
     SessionAnswer,
     transcript_completed,
 )
@@ -491,9 +491,7 @@ def test_a_failure_of_the_apps_callback_is_raised_unchanged(
             id="busy",
         ),
         pytest.param(
-            functools.partial(
-                service_answering, SessionAnswer(SayText("not json"), opens=False)
-            ),
+            functools.partial(service_answering, SAYS_NONSENSE),
             (),
             Bounds(),
             Malformed(),
