@@ -304,11 +304,16 @@ def test_owned_speaking_failure_stops_the_server_and_returns_failure(
     tmp_path: Path,
 ) -> None:
     handed = threading.Event()
+    failed = threading.Event()
 
     class FatalSpeaking(FakeSpeaking):
         def __init__(self) -> None:
             super().__init__()
             self._callback: Callable[[], None] = lambda: None
+
+        def load(self) -> None:
+            assert failed.wait(WAIT_SECONDS)
+            super().load()
 
         def set_fatal_callback(self, callback: Callable[[], None]) -> None:
             self._callback = callback
@@ -316,6 +321,7 @@ def test_owned_speaking_failure_stops_the_server_and_returns_failure(
 
         def fail(self) -> None:
             self._callback()
+            failed.set()
 
     speaking = FatalSpeaking()
     runtime = fake_runtime(lambda _voice: speaking)
