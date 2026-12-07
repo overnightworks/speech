@@ -31,12 +31,12 @@ from webauth.policies import (
 )
 from webauth.proxies import TrustedProxies
 from webauth.rate_limit import SingleProcessRateLimitBackend
-from webauth.single_process_stores import SingleProcessStores
 from webauth.web_auth import (
     WebAuth,
     WebAuthSettings,
     WebAuthStores,
 )
+from webauth_testing.single_process_stores import SingleProcessStores
 
 from speech_client.hearing import (
     CallerTokens,
