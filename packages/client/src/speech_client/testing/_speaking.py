@@ -1,0 +1,210 @@
+"""The speak and health routes of the fake: what they were asked and how they answer."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from http import HTTPStatus
+from typing import TYPE_CHECKING, Final
+
+from pydantic import ValidationError
+
+from speech_client.wav_head import wav_header
+from speech_client.wire import (
+    CONTENT_TYPE_HEADER,
+    JSON_MEDIA_TYPE,
+    RETRY_AFTER_HEADER,
+    SPEECH_PATH,
+    VOICES,
+    AudioEventType,
+    CatalogueVoice,
+    Health,
+    HearingHealth,
+    Refusal,
+    SentenceMarks,
+    SpeakingHealth,
+    SpeechRequest,
+    StreamFormat,
+    VoiceHealth,
+    VoiceId,
+    audio_delta_event,
+    audio_event,
+    marks_event,
+)
+
+if TYPE_CHECKING:
+    import asyncio
+    from collections.abc import Iterable, Mapping
+
+    from pydantic_core import ErrorDetails
+
+SAMPLE_RATE: Final = 22_050
+_HEARING_MODEL: Final = "whisper"
+_FOUR_SAMPLES: Final = b"\x01\x00" * 4
+_LAST_CHUNK: Final = b"0\r\n\r\n"
+
+
+class OffWireRequestError(Exception):
+    """One request the wire does not allow; the exit raises them as one group."""
+
+
+@dataclass(frozen=True, slots=True)
+class HealthAsked:
+    """One health read: its headers, names in lower case."""
+
+    headers: Mapping[str, str]
+
+
+@dataclass(frozen=True, slots=True)
+class SpeechAsked:
+    """One speak: its headers, names in lower case, and its parsed body."""
+
+    headers: Mapping[str, str]
+    request: SpeechRequest
+
+
+@dataclass(frozen=True, slots=True)
+class AudioAnswer:
+    """A chunked 200 of `parts`, sent verbatim, one chunk or event per part.
+
+    A raw request is answered under its `response_format`'s media type. An
+    `sse` request is answered with one audio event per part, one marks event of
+    `marks`, then `done`. `cut` ends the answer without its end: no `done` and
+    no last chunk. The default parts are a WAV, right only for `wav`.
+    """
+
+    parts: tuple[bytes, ...] = (wav_header(SAMPLE_RATE), _FOUR_SAMPLES)
+    marks: SentenceMarks = field(default_factory=SentenceMarks)
+    cut: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class RefusalAnswer:
+    """The wire's refusal, with its status and, when given, `Retry-After`."""
+
+    refusal: Refusal
+    retry_after_seconds: int | None = None
+
+
+def _voice_health(
+    voice: VoiceId, *, ready: bool, sample_rate: int
+) -> tuple[str, VoiceHealth]:
+    catalogue: CatalogueVoice = VOICES[voice]
+    return voice.value, VoiceHealth(
+        model=catalogue.model,
+        name=catalogue.name,
+        languages=catalogue.languages,
+        takes_instructions=catalogue.takes_instructions,
+        ready=ready,
+        sample_rate=sample_rate,
+    )
+
+
+def health_offering(
+    ready: Iterable[VoiceId],
+    *,
+    unready: Iterable[VoiceId] = (),
+    sample_rate: int = SAMPLE_RATE,
+) -> Health:
+    """The health of a service that offers `ready` voices and `unready` ones."""
+    offered = {**dict.fromkeys(ready, True), **dict.fromkeys(unready, False)}
+    return Health(
+        speaking=SpeakingHealth(
+            ready=True,
+            voices=dict(
+                _voice_health(voice, ready=is_ready, sample_rate=sample_rate)
+                for voice, is_ready in offered.items()
+            ),
+        ),
+        hearing=HearingHealth(model=_HEARING_MODEL, ready=True),
+        card_memory_mb=0,
+    )
+
+
+def _fault(problem: ErrorDetails) -> str:
+    """The field at fault and its error type; an undeclared key stays unnamed."""
+    location = problem["loc"]
+    if problem["type"] == "extra_forbidden":
+        location = location[:-1]
+    return f"{'.'.join(map(str, location))} {problem['type']}"
+
+
+def speech_request(body: bytes) -> SpeechRequest:
+    try:
+        return SpeechRequest.model_validate_json(body)
+    except ValidationError as error:
+        fields = "; ".join(map(_fault, error.errors()))
+        message = f"POST {SPEECH_PATH} body: {fields}"
+        raise OffWireRequestError(message) from None
+
+
+def _head(status: HTTPStatus, *headers: tuple[str, str]) -> bytes:
+    lines = [
+        f"HTTP/1.1 {status.value} {status.phrase}",
+        *(f"{name}: {value}" for name, value in headers),
+        "Connection: close",
+        "",
+        "",
+    ]
+    return "\r\n".join(lines).encode("latin-1")
+
+
+async def send_whole(
+    writer: asyncio.StreamWriter,
+    status: HTTPStatus,
+    body: bytes,
+    *headers: tuple[str, str],
+) -> None:
+    writer.write(_head(status, ("Content-Length", str(len(body))), *headers) + body)
+    await writer.drain()
+
+
+async def send_health(health: Health, writer: asyncio.StreamWriter) -> None:
+    await send_whole(
+        writer,
+        HTTPStatus.OK,
+        health.model_dump_json().encode(),
+        (CONTENT_TYPE_HEADER, JSON_MEDIA_TYPE),
+    )
+
+
+async def send_refusal(answer: RefusalAnswer, writer: asyncio.StreamWriter) -> None:
+    retry_after = (
+        ()
+        if answer.retry_after_seconds is None
+        else ((RETRY_AFTER_HEADER, str(answer.retry_after_seconds)),)
+    )
+    await send_whole(
+        writer,
+        answer.refusal.status,
+        answer.refusal.model_dump_json().encode(),
+        (CONTENT_TYPE_HEADER, JSON_MEDIA_TYPE),
+        *retry_after,
+    )
+
+
+def _pieces(answer: AudioAnswer, speech: SpeechRequest) -> tuple[bytes, ...]:
+    if speech.stream_format is StreamFormat.AUDIO:
+        return answer.parts
+    events = (
+        *(audio_delta_event(part) for part in answer.parts),
+        marks_event(answer.marks),
+    )
+    return events if answer.cut else (*events, audio_event(AudioEventType.DONE))
+
+
+async def send_audio(
+    answer: AudioAnswer, speech: SpeechRequest, writer: asyncio.StreamWriter
+) -> None:
+    writer.write(
+        _head(
+            HTTPStatus.OK,
+            (CONTENT_TYPE_HEADER, speech.media_type),
+            ("Transfer-Encoding", "chunked"),
+        )
+    )
+    for piece in _pieces(answer, speech):
+        writer.write(b"%x\r\n%b\r\n" % (len(piece), piece))
+        await writer.drain()
+    if not answer.cut:
+        writer.write(_LAST_CHUNK)
+        await writer.drain()
