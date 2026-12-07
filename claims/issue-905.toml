@@ -1,0 +1,8 @@
+claim_id = "130c2ca52c5b448eaba9cb909818a32d"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "f99410ad490cced32cef7f7b55e4029b721fb7d9"
+branch = "claude/issue-905-utterances-onto-fake"
+scope = ["packages/client/tests", "quality/baseline.toml"]
+opened_commit = "3c1de3a870a07b4a1c5a24b13b3061663f91cf44"
+whole_reason = "The utterances and hearing tests move off one support file's own WebSocket together, so the file's server helpers can go in the same change."
