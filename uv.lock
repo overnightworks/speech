@@ -725,7 +725,7 @@ wheels = [
 [[package]]
 name = "overnightworks-logline"
 version = "1.15.0"
-source = { git = "https://github.com/overnightworks/logline?rev=v1.15.0#c817d504c4140c078cfc53e2dcf8c6d175544055" }
+source = { git = "https://github.com/overnightworks/logline?tag=v1.15.0#c817d504c4140c078cfc53e2dcf8c6d175544055" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "structlog" },
@@ -754,7 +754,7 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?rev=v1.15.0" }]
+dev = [{ name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.15.0" }]
 
 [[package]]
 name = "overnightworks-speech-provider-contract"
@@ -812,10 +812,10 @@ requires-dist = [
     { name = "numpy", specifier = "==2.5.5" },
     { name = "nvidia-cublas-cu12", marker = "extra == 'gpu'", specifier = "==12.9.3.13" },
     { name = "nvidia-cudnn-cu12", marker = "extra == 'gpu'", specifier = "==9.27.0.42" },
-    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?rev=v1.15.0" },
+    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.15.0" },
     { name = "overnightworks-speech-client", editable = "packages/client" },
     { name = "overnightworks-speech-provider-contract", editable = "providers/provider-contract" },
-    { name = "overnightworks-webauth", git = "https://github.com/overnightworks/webauth?rev=v0.58.0" },
+    { name = "overnightworks-webauth", git = "https://github.com/overnightworks/webauth?tag=v0.58.0" },
     { name = "piper-tts", extras = ["alignment"], specifier = "==1.8.0" },
     { name = "pydantic-settings", specifier = "==2.16.3" },
     { name = "python-multipart", specifier = "==0.0.34" },
@@ -830,7 +830,7 @@ dev = [
     { name = "cryptography", specifier = "==50.0.2" },
     { name = "defusedxml", specifier = "==0.7.1" },
     { name = "httpx2", specifier = "==2.17.0" },
-    { name = "overnightworks-webauth-testing", git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&rev=v0.58.0" },
+    { name = "overnightworks-webauth-testing", git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&tag=v0.58.0" },
     { name = "playwright", specifier = "==1.65.3" },
     { name = "pyjwt", extras = ["crypto"], specifier = "==2.15.1" },
     { name = "pytest", specifier = "==9.2.0" },
@@ -842,7 +842,7 @@ dev = [
 [[package]]
 name = "overnightworks-webauth"
 version = "0.58.0"
-source = { git = "https://github.com/overnightworks/webauth?rev=v0.58.0#6b3f7ef63f6319d56977fe3449c32c6f7e2d293c" }
+source = { git = "https://github.com/overnightworks/webauth?tag=v0.58.0#6b3f7ef63f6319d56977fe3449c32c6f7e2d293c" }
 dependencies = [
     { name = "anyio" },
     { name = "cryptography" },
@@ -857,7 +857,7 @@ dependencies = [
 [[package]]
 name = "overnightworks-webauth-testing"
 version = "0.58.0"
-source = { git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&rev=v0.58.0#6b3f7ef63f6319d56977fe3449c32c6f7e2d293c" }
+source = { git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&tag=v0.58.0#6b3f7ef63f6319d56977fe3449c32c6f7e2d293c" }
 dependencies = [
     { name = "cryptography" },
     { name = "overnightworks-webauth" },
