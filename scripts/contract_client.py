@@ -76,10 +76,7 @@ def run(base_url: str, voice: VoiceId, minting: Minting) -> None:
 
     language = health.speaking.voices[voice].languages[0]
     wav = speak(base_url, SENTENCE, voice, language, minting)
-    try:
-        rate, pcm = pcm_from_wav(wav)
-    except ValueError as error:
-        raise SystemExit(str(error)) from error
+    rate, pcm = pcm_from_wav(wav)
     level = rms(pcm)
     print(
         "contract_speak",
