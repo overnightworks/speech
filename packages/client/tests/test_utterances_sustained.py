@@ -30,6 +30,7 @@ from speech_client.realtime_wire import (
     SoundDetection,
     SpeechSustainedFrom,
     SustainedSpeech,
+    SustainFrom,
     parse_client_event,
 )
 from speech_client.testing import (
@@ -212,7 +213,12 @@ def test_the_event_of_the_moment_the_app_named_reaches_its_callback() -> None:
             )
         )
 
+        sent = [parse_client_event(frame) for frame in fake.sessions[0].frames]
+
     assert browser.position == FIRST_FRAME_MS
+    assert [event.from_ms for event in sent if isinstance(event, SustainFrom)] == [
+        FIRST_FRAME_MS
+    ]
     assert recorder.got == [SustainedFrom("a", FIRST_FRAME_MS + SEVEN_WINDOWS_MS)]
 
 
