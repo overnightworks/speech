@@ -43,8 +43,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable
     from http.client import HTTPConnection, HTTPResponse
 
-    from speech_client.speak import SpeakingBounds
-
 _REFUSAL_BODY_LIMIT: Final = 64 * 1024
 # The longest container signature: `RIFF`, a size and `WAVE`.
 _SIGNATURE_BYTES: Final = 12
@@ -54,6 +52,15 @@ _SAMPLE_RATE_AT: Final = slice(24, 28)
 _EVENT_END_BYTES: Final = EVENT_END.encode()
 # What an event may carry beyond its audio: the envelope and one sentence's marks.
 _EVENT_EXTRA_BYTES: Final = 64 * 1024
+
+
+@dataclass(frozen=True, slots=True)
+class SpeakingBounds:
+    """The service and what bounds a call: where it listens, how long, how much."""
+
+    origin: str
+    deadline_seconds: float
+    cap_bytes: int
 
 
 @dataclass(frozen=True, slots=True)
