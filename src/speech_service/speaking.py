@@ -1,4 +1,4 @@
-"""The closed factory for resident and isolated local speaking engines."""
+"""The speaking engine's port and the closed factory of its local engines."""
 
 from __future__ import annotations
 
@@ -47,6 +47,25 @@ if TYPE_CHECKING:
     from speech_service.config import Settings
 
 logger = logging.getLogger(__name__)
+
+
+class SpeakingEngine(Protocol):
+    """The engine one voice speaks with."""
+
+    model_name: str
+    sample_rate: int
+    ready: bool
+
+    def load(self) -> None:
+        """Load weights and become ready, or raise."""
+
+    def pcm_chunks(
+        self, text: str, language: str, instructions: str | None = None
+    ) -> Generator[bytes]:
+        """16-bit mono PCM as soon as the model produces it, in the tone asked."""
+
+    def close(self) -> None:
+        """Release owned resources once."""
 
 
 @runtime_checkable

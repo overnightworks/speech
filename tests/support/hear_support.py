@@ -8,21 +8,18 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from hearing_figures import to_wire_rate
-from shipped_catalogue import CATALOGUE
 from speech_client.wav_head import wav_header
 from speech_client.wire import (
     MODEL,
     TRANSCRIPTIONS_PATH,
     Language,
-    VoiceId,
 )
 from speech_service.clock import LoopClock
 from speech_service.config import Settings
 from speech_service.control import create_control_app
 from speech_service.hearing import DRAIN_TURN_SECONDS, Heard, Hearing
-from speech_service.service import Runtime, RuntimeDependencies
 from tests.support.detector_support import LevelDetector
-from tests.support.fakes_support import FakeSpeaking, sine_pcm
+from tests.support.fakes_support import fake_runtime, sine_pcm
 from tests.support.identity_support import valid_callers, valid_headers
 from tests.support.poll_support import wait_until_on_loop
 from tests.support.speak_support import SpeakCall, speak_scope
@@ -38,6 +35,7 @@ if TYPE_CHECKING:
     from piper.config import SynthesisConfig
 
     from speech_service.clock import Clock
+    from speech_service.service import Runtime
     from speech_service.sound_events import SoundTaggers
 
 NEIN_DANKE = Path(__file__).parents[1] / "fixtures" / "speech" / "nein_danke.wav"
@@ -169,13 +167,10 @@ def loaded(
 
 
 def hear_runtime(engine: FakeHearing | None, clock: Clock | None = None) -> Runtime:
-    """A runtime whose voice speaks and whose hearing is `engine`, loaded on `clock`."""
-    return Runtime(
-        {VoiceId.THORSTEN: FakeSpeaking()},
-        memory_probe=lambda: 0,
-        hearing=loaded(engine, clock),
-        dependencies=RuntimeDependencies(catalogue=CATALOGUE),
-    )
+    """A started runtime whose voice speaks and whose hearing is `engine` on `clock`."""
+    runtime = fake_runtime(hearing=Hearing(engine, clock or LoopClock()))
+    runtime.load()
+    return runtime
 
 
 def hear_app(runtime: Runtime, **settings: float) -> FastAPI:

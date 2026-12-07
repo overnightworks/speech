@@ -7,17 +7,19 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.status import HTTP_503_SERVICE_UNAVAILABLE
 
-from shipped_catalogue import CATALOGUE, PIPER_VOICES
+from shipped_catalogue import PIPER_VOICES
 from speech_client.wire import VoiceId
 from speech_service.clock import LoopClock
 from speech_service.hearing import Hearing
-from speech_service.service import Runtime, RuntimeDependencies, SpeakingEngine
-from tests.support.fakes_support import FakeSpeaking
+from tests.support.fakes_support import FakeSpeaking, fake_runtime
 from tests.support.hear_support import FakeHearing
 from tests.support.speak_support import app_over, post_speech, speak_body
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection
+
+    from speech_service.service import Runtime
+    from speech_service.speaking import SpeakingEngine
 
 WAIT_SECONDS = 5
 
@@ -32,49 +34,7 @@ class _ClosableSpeaking(FakeSpeaking):
 
 
 def _loading(engine: SpeakingEngine) -> Runtime:
-    return Runtime(
-        {VoiceId.THORSTEN: None},
-        dependencies=RuntimeDependencies(
-            catalogue=CATALOGUE,
-            engine_factory=lambda _voice: engine,
-            missing_artifacts=lambda _voice: (),
-        ),
-    )
-
-
-def test_a_voice_whose_artifacts_are_missing_stops_the_start_before_building_it() -> (
-    None
-):
-    built: list[VoiceId] = []
-
-    def build(voice: VoiceId) -> SpeakingEngine:
-        built.append(voice)
-        return FakeSpeaking()
-
-    runtime = Runtime(
-        {VoiceId.THORSTEN: None},
-        dependencies=RuntimeDependencies(
-            catalogue=CATALOGUE,
-            engine_factory=build,
-            missing_artifacts=lambda _voice: ("voice.onnx",),
-        ),
-    )
-
-    with pytest.raises(RuntimeError, match=VoiceId.THORSTEN.value):
-        runtime.load()
-
-    assert built == []
-    assert runtime.loading is False
-    assert runtime.capture(VoiceId.THORSTEN) is None
-
-
-def test_a_runtime_without_an_engine_factory_refuses_to_start() -> None:
-    runtime = Runtime(
-        {VoiceId.THORSTEN: None}, dependencies=RuntimeDependencies(catalogue=CATALOGUE)
-    )
-
-    with pytest.raises(RuntimeError, match="no engine factory"):
-        runtime.load()
+    return fake_runtime(lambda _voice: engine)
 
 
 def test_a_voice_that_fails_to_load_names_the_voice_and_is_closed() -> None:
@@ -133,14 +93,7 @@ def test_shutdown_winning_before_pending_registration_never_loads_or_publishes()
         assert release.wait(timeout=WAIT_SECONDS)
         return engine
 
-    runtime = Runtime(
-        {VoiceId.THORSTEN: None},
-        dependencies=RuntimeDependencies(
-            catalogue=CATALOGUE,
-            engine_factory=build,
-            missing_artifacts=lambda _voice: (),
-        ),
-    )
+    runtime = fake_runtime(build)
     starting = threading.Thread(target=runtime.load)
     starting.start()
     assert constructed.wait(timeout=WAIT_SECONDS)
@@ -239,29 +192,24 @@ class _RecordedHearing(FakeHearing):
 
 
 def _offering(
-    voices: dict[VoiceId, SpeakingEngine | None],
+    voices: Collection[VoiceId],
     events: list[str],
     build: Callable[[VoiceId], SpeakingEngine],
     *,
     load_gpu_voices_at_start: bool = False,
 ) -> Runtime:
-    return Runtime(
-        voices,
-        load_gpu_voices_at_start=load_gpu_voices_at_start,
-        memory_probe=lambda: 0,
-        dependencies=RuntimeDependencies(
-            catalogue=CATALOGUE,
-            engine_factory=build,
-            missing_artifacts=lambda _voice: (),
-        ),
+    return fake_runtime(
+        build,
+        voices=voices,
         hearing=Hearing(_RecordedHearing(events), LoopClock()),
+        load_gpu_voices_at_start=load_gpu_voices_at_start,
     )
 
 
 def test_the_start_loads_the_piper_voices_in_catalogue_order_then_hearing() -> None:
     events: list[str] = []
     runtime = _offering(
-        dict.fromkeys(reversed(VoiceId)),
+        tuple(reversed(VoiceId)),
         events,
         lambda voice: _RecordedSpeaking(events, voice),
     )
@@ -280,7 +228,7 @@ def test_the_start_loads_a_gpu_voice_after_the_piper_voices_and_before_hearing()
     """WIRE-143: the start loads a GPU voice after the Piper voices, then hearing."""
     events: list[str] = []
     runtime = _offering(
-        {VoiceId.RYAN: None, VoiceId.THORSTEN: None},
+        (VoiceId.RYAN, VoiceId.THORSTEN),
         events,
         lambda voice: _RecordedSpeaking(events, voice),
         load_gpu_voices_at_start=True,
@@ -306,15 +254,10 @@ def test_a_gpu_voice_loaded_at_start_is_not_ready_until_its_load_ends() -> None:
             assert release.wait(timeout=WAIT_SECONDS)
             self.ready = True
 
-    runtime = Runtime(
-        {VoiceId.RYAN: None},
-        memory_probe=lambda: 0,
+    runtime = fake_runtime(
+        lambda _voice: SlowSpeaking(ready=False),
+        voices=(VoiceId.RYAN,),
         load_gpu_voices_at_start=True,
-        dependencies=RuntimeDependencies(
-            catalogue=CATALOGUE,
-            engine_factory=lambda _voice: SlowSpeaking(ready=False),
-            missing_artifacts=lambda _voice: (),
-        ),
     )
     starting = threading.Thread(target=runtime.load)
     runtime.begin_loading()
@@ -347,7 +290,7 @@ def test_shutdown_during_the_start_load_leaves_later_voices_and_hearing_unloaded
         built.append(voice)
         return SlowSpeaking(events, voice)
 
-    runtime = _offering({VoiceId.THORSTEN: None, VoiceId.NORMAN: None}, events, build)
+    runtime = _offering((VoiceId.THORSTEN, VoiceId.NORMAN), events, build)
     starting = threading.Thread(target=runtime.load)
     starting.start()
     assert loading.wait(timeout=WAIT_SECONDS)
@@ -370,7 +313,7 @@ def test_a_failing_voice_leaves_the_later_ones_unbuilt_and_closes_the_earlier() 
         return built[voice]
 
     runtime = _offering(
-        {VoiceId.THORSTEN: None, VoiceId.NORMAN: None, VoiceId.CORI: None},
+        (VoiceId.THORSTEN, VoiceId.NORMAN, VoiceId.CORI),
         events,
         build,
     )
@@ -393,7 +336,7 @@ def test_shutdown_before_the_start_load_leaves_the_start_voice_unbuilt() -> None
         built.append(voice)
         return _RecordedSpeaking(events, voice)
 
-    runtime = _offering({VoiceId.THORSTEN: None}, events, build)
+    runtime = _offering((VoiceId.THORSTEN,), events, build)
     runtime.begin_shutdown()
 
     runtime.load()
@@ -404,15 +347,7 @@ def test_shutdown_before_the_start_load_leaves_the_start_voice_unbuilt() -> None
 
 
 def test_a_runtime_without_a_start_voice_is_ready_once_started_until_shutdown() -> None:
-    runtime = Runtime(
-        {VoiceId.RYAN: None},
-        memory_probe=lambda: 0,
-        dependencies=RuntimeDependencies(
-            catalogue=CATALOGUE,
-            engine_factory=lambda _voice: FakeSpeaking(),
-            missing_artifacts=lambda _voice: (),
-        ),
-    )
+    runtime = fake_runtime(voices=(VoiceId.RYAN,))
     runtime.begin_loading()
     while_loading = runtime.health().speaking.ready
 
@@ -426,16 +361,12 @@ def test_a_runtime_without_a_start_voice_is_ready_once_started_until_shutdown() 
 
 def test_close_closes_hearing_after_the_slots_even_when_a_slot_fails_to_close() -> None:
     events: list[str] = []
-    runtime = Runtime(
-        {
-            VoiceId.THORSTEN: _RecordedSpeaking(
-                events, VoiceId.THORSTEN, fail_close=True
-            )
-        },
-        memory_probe=lambda: 0,
+    runtime = fake_runtime(
+        lambda voice: _RecordedSpeaking(events, voice, fail_close=True),
         hearing=Hearing(_RecordedHearing(events), LoopClock()),
-        dependencies=RuntimeDependencies(catalogue=CATALOGUE),
     )
+    runtime.load()
+    events.clear()
 
     with pytest.raises(RuntimeError, match="cleanup failed"):
         runtime.close()

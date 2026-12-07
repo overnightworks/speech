@@ -13,19 +13,17 @@ from typing import TYPE_CHECKING
 from shipped_catalogue import CATALOGUE
 from speech_client.wire import SentenceMarks, Sound, VoiceId, Word
 from speech_service import voice_slot
-from speech_service.config import Settings
-from speech_service.control import create_control_app
 from speech_service.pcm import BYTES_PER_SAMPLE
-from speech_service.service import Runtime, RuntimeDependencies
-from tests.support.identity_support import valid_callers
+from speech_service.service import Runtime
+from speech_service.voice_slot import RuntimeDependencies
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Collection, Iterator
 
     import pytest
-    from fastapi import FastAPI
 
-    from speech_service.service import SpeakingEngine
+    from speech_service.hearing import Hearing
+    from speech_service.speaking import SpeakingEngine
 
 SPEAK_SAMPLE_RATE = 22_050
 GATE_TIMEOUT_SECONDS = 5.0
@@ -300,14 +298,40 @@ def noting_slot_waits(monkeypatch: pytest.MonkeyPatch) -> threading.Event:
     return waited
 
 
-def an_app(
-    speaking: SpeakingEngine | None = None,
+def _a_fake_speaking(_voice: VoiceId) -> SpeakingEngine:
+    return FakeSpeaking()
+
+
+def _no_card_memory() -> int:
+    return 0
+
+
+def fake_dependencies(
+    build: Callable[[VoiceId], SpeakingEngine] = _a_fake_speaking,
     *,
-    memory_probe: Callable[[], int] | None = None,
-) -> FastAPI:
-    runtime = Runtime(
-        {VoiceId.THORSTEN: speaking or FakeSpeaking()},
-        memory_probe=memory_probe if memory_probe is not None else (lambda: 0),
-        dependencies=RuntimeDependencies(catalogue=CATALOGUE),
+    missing: tuple[str, ...] = (),
+) -> RuntimeDependencies:
+    """Engines from `build`, with `missing` absent for every voice."""
+    return RuntimeDependencies(
+        catalogue=CATALOGUE,
+        engine_factory=build,
+        missing_artifacts=lambda _voice: missing,
     )
-    return create_control_app(Settings(), runtime, valid_callers())
+
+
+def fake_runtime(
+    build: Callable[[VoiceId], SpeakingEngine] = _a_fake_speaking,
+    *,
+    voices: Collection[VoiceId] = (VoiceId.THORSTEN,),
+    hearing: Hearing | None = None,
+    memory_probe: Callable[[], int] = _no_card_memory,
+    load_gpu_voices_at_start: bool = False,
+) -> Runtime:
+    """A runtime offering `voices` over `build`; nothing loads until `load`."""
+    return Runtime(
+        voices,
+        dependencies=fake_dependencies(build),
+        hearing=hearing,
+        memory_probe=memory_probe,
+        load_gpu_voices_at_start=load_gpu_voices_at_start,
+    )

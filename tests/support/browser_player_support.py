@@ -26,10 +26,7 @@ from urllib.parse import urlencode
 
 from playwright.async_api import Error as PlaywrightError
 
-from shipped_catalogue import CATALOGUE
-from speech_client.wire import VoiceId
 from speech_service.pcm import BYTES_PER_SAMPLE
-from speech_service.service import Runtime, RuntimeDependencies
 from tests.support.browser_support import (
     CUT_LATE_PATH,
     CUT_PATH,
@@ -53,7 +50,7 @@ from tests.support.fakes_support import (
     PCM_FULL_SCALE,
     SPEAK_SAMPLE_RATE,
     TONE_AMPLITUDE,
-    FakeSpeaking,
+    fake_runtime,
 )
 from tests.support.tcp_server_support import serving_asgi, serving_over_tcp
 
@@ -716,11 +713,8 @@ async def _staged[StageT: Stage](
     for name, seconds in SOUND_SECONDS.items():
         write_sound(tmp_path / name, seconds)
     write_marker_sound(tmp_path / MARKER_NAME, *MARKER_SECONDS)
-    runtime = Runtime(
-        {VoiceId.THORSTEN: FakeSpeaking()},
-        memory_probe=lambda: 0,
-        dependencies=RuntimeDependencies(catalogue=CATALOGUE),
-    )
+    runtime = fake_runtime()
+    runtime.load()
     async with serving_over_tcp(runtime) as service:
         side = AppSide.new()
         app = stand_in_app(service.base_url, side, tmp_path)

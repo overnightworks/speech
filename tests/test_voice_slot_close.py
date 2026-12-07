@@ -10,11 +10,11 @@ import pytest
 from shipped_catalogue import CATALOGUE
 from speech_client.wire import VoiceId
 from speech_service.clock import LoopClock
-from speech_service.service import RuntimeDependencies
 from speech_service.voice_slot import VoiceSlot
 from tests.support.fakes_support import (
     GATE_TIMEOUT_SECONDS,
     GatedEngine,
+    fake_dependencies,
     noting_slot_waits,
 )
 
@@ -22,15 +22,13 @@ if TYPE_CHECKING:
     import threading
     from collections.abc import Iterator
 
-    from speech_service.service import SpeakingEngine
+    from speech_service.speaking import SpeakingEngine
 
 
 class _Slot:
     """A slot whose factory hands out `engines` in order and records its builds."""
 
-    def __init__(
-        self, *engines: GatedEngine, speaking: GatedEngine | None = None
-    ) -> None:
+    def __init__(self, *engines: GatedEngine) -> None:
         self.built: list[SpeakingEngine] = []
         self.fatal_calls = 0
         queue = iter(engines)
@@ -41,14 +39,7 @@ class _Slot:
             return engine
 
         self.slot = VoiceSlot(
-            CATALOGUE[VoiceId.THORSTEN],
-            RuntimeDependencies(
-                catalogue=CATALOGUE,
-                engine_factory=build,
-                missing_artifacts=lambda _voice: (),
-            ),
-            LoopClock(),
-            speaking,
+            CATALOGUE[VoiceId.THORSTEN], fake_dependencies(build), LoopClock()
         )
         self.slot.set_fatal_callback(self._fatal)
 
@@ -71,8 +62,8 @@ def _slot_whose_engine_failed(
     *fresh: GatedEngine, close_fails: bool, hold_close: bool = False
 ) -> tuple[_Slot, GatedEngine]:
     failed = GatedEngine(close_fails=close_fails, hold_close=hold_close)
-    failed.ready = True
-    owner = _Slot(*fresh, speaking=failed)
+    owner = _Slot(failed, *fresh)
+    owner.slot.load()
     failed.ready = False
     return owner, failed
 
@@ -125,14 +116,16 @@ def test_a_close_waits_for_a_running_load_and_raises_when_cleanup_failed(
 
 def test_a_dead_engine_whose_close_fails_is_fatal_and_no_engine_is_built() -> None:
     dead = GatedEngine(close_fails=True)
-    owner = _Slot(speaking=dead)
+    owner = _Slot(dead)
+    owner.slot.load()
+    dead.ready = False
 
     load = owner.slot.shared_load()
 
     assert load is not None
     assert load.result(GATE_TIMEOUT_SECONDS) is None
     assert owner.fatal_calls == 1
-    assert owner.built == []
+    assert owner.built == [dead]
     assert owner.slot.capture() is None
 
 
@@ -147,12 +140,12 @@ def test_a_shared_load_builds_no_engine_until_the_failed_engines_close_ends(
     load = owner.slot.shared_load()
     assert load is not None
     assert waited.wait(GATE_TIMEOUT_SECONDS)
-    assert owner.built == []
+    assert owner.built == [failed]
     failed.release_close.set()
 
     reconciling.result(GATE_TIMEOUT_SECONDS)
     assert load.result(GATE_TIMEOUT_SECONDS) is fresh
-    assert owner.built == [fresh]
+    assert owner.built == [failed, fresh]
 
 
 def test_a_load_asked_after_an_engine_was_published_returns_it_and_builds_none() -> (
