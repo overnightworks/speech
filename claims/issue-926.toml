@@ -1,0 +1,8 @@
+claim_id = "a0ba46b9a09743b8a883507b9b238e42"
+agent = "Claude 98c5803c-8dc0-4a3a-a077-a0d1235a81f4"
+role = "builder"
+base = "4aa0922a88630b4a2bf4558746294c9d51e9c7cd"
+branch = "claude/issue-926-release-0-32-0-with-the-callertokens-hea"
+scope = ["packages/browser/package.json", "packages/client/pyproject.toml", "providers/provider-contract/pyproject.toml", "providers/qwen/uv.lock", "pyproject.toml", "uv.lock"]
+opened_commit = "0358c1cae982ad0cc05e3a9f03f3f2ebd1eb69ba"
+whole_reason = "One version across the three distributions and the browser package, relocked together."
