@@ -763,7 +763,7 @@ def test_a_deadline_that_passes_while_the_stream_is_held_ends_it_past_the_deadli
 def test_a_speak_held_after_its_status_ends_past_the_deadline(
     beforehand: Callable[[FakeSpeechService], None],
 ) -> None:
-    """WIRE-90: the status leaves first; a release before the request opens nothing."""
+    """A hold after the start ends past the deadline; a release before the request opens nothing."""
     with FakeSpeechService() as fake:
         fake.answer_speech(AudioAnswer(held_before=0))
         beforehand(fake)
@@ -779,11 +779,17 @@ def test_an_answer_held_at_or_past_its_last_part_is_held_before_its_end(
     held_before: int,
 ) -> None:
     """The parts arrive and the last chunk does not, so the deadline ends the call."""
-    with FakeSpeechService() as fake:
-        fake.answer_speech(AudioAnswer(held_before=held_before))
-        outcome = _speak(_bounds(fake.origin, deadline_seconds=DEADLINE_SECONDS))
+    answer = AudioAnswer(held_before=held_before)
 
-    assert outcome == PastDeadline()
+    with FakeSpeechService() as fake:
+        fake.answer_speech(answer)
+        items = list(
+            speak_stream(
+                _bounds(fake.origin, deadline_seconds=DEADLINE_SECONDS), SPEECH, TOKENS
+            )
+        )
+
+    assert items == [*answer.parts, PastDeadline()]
 
 
 def test_a_stream_paused_between_its_parts_finishes_once_the_rest_comes() -> None:
