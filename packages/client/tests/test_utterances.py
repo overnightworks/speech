@@ -16,6 +16,7 @@ from packages.client.tests.support.hearing_support import (
     HEARD_TEXT,
     PERSON_TOKEN,
     WORKLOAD_TOKEN,
+    serving,
 )
 from packages.client.tests.support.utterances_support import (
     UNASKED_SESSION_UPDATE_DE,
@@ -26,15 +27,14 @@ from packages.client.tests.support.utterances_support import (
     UtteranceScenario,
     binary_message,
     delta,
-    drops_the_connection,
     ended_already,
     hear,
     hearing,
+    on_fake,
     service_answering,
     service_not_answering,
-    service_saying,
+    service_speaking_nonsense,
     sound_detected,
-    speaks_nonsense,
     started,
     stopped,
     text_message,
@@ -76,6 +76,7 @@ from speech_client.relay import (
 )
 from speech_client.testing import (
     Close,
+    Drop,
     RefusalAnswer,
     Say,
     SessionAnswer,
@@ -98,8 +99,6 @@ from speech_client.wire import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from websockets.asyncio.server import ServerConnection
-
     from speech_client.realtime_wire import ServerEvent
     from speech_client.utterances import UtteranceOutcome
 
@@ -112,25 +111,20 @@ STALLED_OPENING_SECONDS = 0.3
 
 def test_one_session_goes_to_the_origin_with_both_tokens_and_the_languages() -> None:
     languages = (Language.EN, Language.DE)
-    arrived: list[tuple[Mapping[str, str], str | bytes]] = []
 
-    async def records(connection: ServerConnection) -> None:
-        arrived.append((dict(connection.request.headers), await connection.recv()))
-
-    outcome = asyncio.run(
-        hear(
-            functools.partial(service_saying, records),
-            scenario=UtteranceScenario(languages=languages),
+    with serving(SessionAnswer(Close())) as fake:
+        outcome = asyncio.run(
+            hear(on_fake(fake), scenario=UtteranceScenario(languages=languages))
         )
-    )
 
-    (headers, first), *_ = arrived
+    (asked,) = fake.upgrades
+    (session,) = fake.sessions
     assert outcome == Closed()
     assert (
         token_headers(workload_token=WORKLOAD_TOKEN, person_token=PERSON_TOKEN).items()
-        <= {name.title(): value for name, value in headers.items()}.items()
+        <= {name.title(): value for name, value in asked.headers.items()}.items()
     )
-    assert first == (
+    assert session.frames[0] == (
         '{"type":"session.update","session":{"type":"transcription","audio":{"input":'
         '{"format":{"type":"audio/pcm","rate":24000},"transcription":{"model":"speech",'
         '"languages":["en","de"]},"turn_detection":{"type":"server_vad"}}}}}'
@@ -141,19 +135,11 @@ def test_one_session_goes_to_the_origin_with_both_tokens_and_the_languages() -> 
 def test_the_session_asks_for_sounds_only_when_the_app_passes_on_sound(
     *, asked: bool
 ) -> None:
-    arrived: list[str | bytes] = []
+    with serving(SessionAnswer(Close())) as fake:
+        asyncio.run(hear(on_fake(fake), scenario=UtteranceScenario(sounds=asked)))
 
-    async def records(connection: ServerConnection) -> None:
-        arrived.append(await connection.recv())
-
-    asyncio.run(
-        hear(
-            functools.partial(service_saying, records),
-            scenario=UtteranceScenario(sounds=asked),
-        )
-    )
-
-    (first,) = arrived
+    (session,) = fake.sessions
+    first = session.frames[0]
     asked_for = parse_client_event(first).session.audio.input.sound_detection
     assert (asked_for is not None) is asked
     if not asked:
@@ -505,7 +491,7 @@ def test_a_failure_of_the_apps_callback_is_raised_unchanged(
             id="busy",
         ),
         pytest.param(
-            functools.partial(service_saying, speaks_nonsense),
+            service_speaking_nonsense,
             (),
             Bounds(),
             Malformed(),
@@ -513,7 +499,7 @@ def test_a_failure_of_the_apps_callback_is_raised_unchanged(
             id="malformed",
         ),
         pytest.param(
-            functools.partial(service_saying, drops_the_connection),
+            functools.partial(service_answering, SessionAnswer(Drop(), opens=False)),
             (),
             Bounds(),
             Cut(),

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import functools
 from contextlib import nullcontext
 from typing import TYPE_CHECKING
 
@@ -11,20 +10,21 @@ import pytest
 from logline import current_traceparent, unit_trace
 from logline.testing import configured
 
+from packages.client.tests.support.hearing_support import header_of, serving
 from packages.client.tests.support.utterances_support import (
     Recorder,
     UtteranceDetails,
     UtteranceScenario,
     hear,
     hearing,
-    service_saying,
+    on_fake,
     utterance_of,
 )
-from speech_client.testing import transcript_completed
+from speech_client.testing import Close, SessionAnswer, transcript_completed
 from speech_client.wire import TRACEPARENT_HEADER
 
 if TYPE_CHECKING:
-    from websockets.asyncio.server import ServerConnection
+    from packages.client.tests.support.utterances_support import Peer
 
 
 @pytest.mark.parametrize(
@@ -40,14 +40,8 @@ def test_the_session_upgrade_carries_the_callers_traceparent_else_the_running_on
     a host that never configured it sends none.
     """
     given = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-    arrived: list[str | None] = []
 
-    async def records(connection: ServerConnection) -> None:
-        arrived.append(connection.request.headers.get(TRACEPARENT_HEADER))
-        await connection.recv()
-
-    async def scenario() -> str | None:
-        peer = functools.partial(service_saying, records)
+    async def scenario(peer: Peer) -> str | None:
         if trace == "none":
             await hear(peer)
             return None
@@ -61,11 +55,16 @@ def test_the_session_upgrade_carries_the_callers_traceparent_else_the_running_on
             )
             return ambient
 
-    with nullcontext() if trace == "ambient-unconfigured" else configured("speech"):
-        ambient = asyncio.run(scenario())
+    with (
+        nullcontext() if trace == "ambient-unconfigured" else configured("speech"),
+        serving(SessionAnswer(Close())) as fake,
+    ):
+        ambient = asyncio.run(scenario(on_fake(fake)))
 
     expected = {"caller's": given, "ambient": ambient}.get(trace)
-    assert arrived == [expected]
+    assert [header_of(asked, TRACEPARENT_HEADER) for asked in fake.upgrades] == [
+        expected
+    ]
 
 
 def test_an_utterance_carries_the_item_and_the_trace_of_its_transcript() -> None:

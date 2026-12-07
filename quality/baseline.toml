@@ -7,11 +7,9 @@
 [test_twins]
 "packages/client/tests/support/elapsed_support.py" = { helpers = 1 }
 "packages/client/tests/support/hearing_support.py" = { helpers = 1 }
-"packages/client/tests/support/utterances_support.py" = { helpers = 4 }
-"packages/client/tests/test_hearing.py" = { helpers = 2 }
+"packages/client/tests/support/utterances_support.py" = { helpers = 3 }
+"packages/client/tests/test_hearing.py" = { helpers = 1 }
 "packages/client/tests/test_relay.py" = { helpers = 3 }
-"packages/client/tests/test_utterances.py" = { helpers = 1 }
-"packages/client/tests/test_utterances_sustained.py" = { helpers = 1 }
 "tests/scripts/test_contract_client.py" = { helpers = 1 }
 "tests/scripts/test_hearing_client.py" = { helpers = 1 }
 "tests/scripts/test_hearing_client_served.py" = { helpers = 1 }
