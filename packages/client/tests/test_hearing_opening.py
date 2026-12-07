@@ -27,13 +27,12 @@ from packages.client.tests.support.hearing_support import (
     leaves,
     outcome_at,
     passes_the_limit,
-    session_to,
+    session_on_port,
     silent_peer,
     stalled_service,
     takes_every_event,
 )
 from packages.client.tests.support.reconnect_support import WHOLE_RUN_SECONDS
-from packages.client.tests.support.scripted_hearing_support import Visit, scripted
 from speech_client.hearing import CallerTokens, Closed
 from speech_client.outcomes import OverCap, Unreachable
 
@@ -91,7 +90,7 @@ def test_a_service_that_opened_in_time_may_stay_silent_past_the_bound() -> None:
 
         async with serve(says_created_then_waits, LOOPBACK, 0) as server:
             port = server.sockets[0].getsockname()[1]
-            session = session_to(
+            session = session_on_port(
                 port,
                 SessionScenario(deadline_seconds=10, opening_seconds=OPENING_MARGIN),
             )
@@ -121,7 +120,7 @@ def test_a_caller_timeout_during_the_wait_for_the_first_event_leaves_no_task() -
             async def stalled() -> None:
                 async with (
                     asyncio.timeout(0.2),
-                    session_to(
+                    session_on_port(
                         port, SessionScenario(deadline_seconds=30, opening_seconds=10)
                     ) as session,
                 ):
@@ -152,7 +151,7 @@ def test_audio_held_for_a_stalled_opening_never_reaches_the_peer() -> None:
 
         async with serve(never_says_created, LOOPBACK, 0) as server:
             port = server.sockets[0].getsockname()[1]
-            session = session_to(
+            session = session_on_port(
                 port,
                 SessionScenario(
                     deadline_seconds=30,
@@ -176,7 +175,7 @@ def test_audio_held_for_a_stalled_opening_never_reaches_the_peer() -> None:
 @pytest.mark.parametrize("opening_seconds", [0, -1])
 def test_an_opening_bound_of_zero_or_less_raises(opening_seconds: float) -> None:
     with pytest.raises(ValueError, match="opening_seconds"):
-        session_to(1, SessionScenario(opening_seconds=opening_seconds))
+        session_on_port(1, SessionScenario(opening_seconds=opening_seconds))
 
 
 @pytest.mark.parametrize(
@@ -191,7 +190,7 @@ def test_an_end_before_the_connection_opens_ends_the_session_at_once(
 ) -> None:
     async def scenario() -> tuple[HearingOutcome | None, float]:
         async with await asyncio.start_server(silent_peer, LOOPBACK, 0) as server:
-            session = session_to(
+            session = session_on_port(
                 server.sockets[0].getsockname()[1], SessionScenario(deadline_seconds=30)
             )
             started = time.monotonic()
@@ -231,16 +230,14 @@ def test_an_opening_that_settles_after_the_session_ended_leaves_its_outcome(
         closed_with: list[int | None] = []
         closed = asyncio.Event()
 
-        async def waits_for_the_client_to_go(
-            connection: ServerConnection, _: Visit
-        ) -> None:
+        async def waits_for_the_client_to_go(connection: ServerConnection) -> None:
             await connection.wait_closed()
             closed_with.append(connection.close_code)
             closed.set()
 
-        async with scripted(waits_for_the_client_to_go) as (port, _):
-            session = session_to(
-                port,
+        async with serve(waits_for_the_client_to_go, LOOPBACK, 0) as server:
+            session = session_on_port(
+                server.sockets[0].getsockname()[1],
                 SessionScenario(
                     deadline_seconds=30,
                     held_limit_bytes=1,
@@ -276,7 +273,7 @@ def test_a_caller_timeout_during_a_stalled_opening_leaves_no_task_behind() -> No
             async def stalled() -> None:
                 async with (
                     asyncio.timeout(0.2),
-                    session_to(
+                    session_on_port(
                         server.sockets[0].getsockname()[1],
                         SessionScenario(deadline_seconds=30),
                     ) as session,

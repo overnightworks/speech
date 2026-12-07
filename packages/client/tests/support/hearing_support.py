@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from websockets.asyncio.server import serve
+from websockets.frames import CloseCode
 
 from speech_client.hearing import (
     OPENING_SECONDS,
@@ -24,15 +25,17 @@ from speech_client.realtime_wire import (
     TranscriptDelta,
     TranscriptionSession,
 )
-from speech_client.wire import Language
+from speech_client.testing import Close, FakeSpeechService, SessionAnswer
+from speech_client.wire import DRAIN_CLOSE_CODE, Language
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 
     from websockets.asyncio.server import ServerConnection
 
     from speech_client.hearing import HearingOutcome
     from speech_client.realtime_wire import SustainedSpeech
+    from speech_client.testing import BareAnswer, RefusalAnswer, UpgradeAsked
 
 LOOPBACK = "127.0.0.1"
 WORKLOAD_TOKEN = "workload-secret"  # noqa: S105 - a scenario value
@@ -44,6 +47,25 @@ OPENING_MARGIN = 2  # met in time, below the close timeout (10 s)
 CREATED_EVENT = SessionCreated(
     session=TranscriptionSession(type="transcription")
 ).model_dump_json()
+
+
+DRAINS = SessionAnswer(Close(DRAIN_CLOSE_CODE))
+ENDS_IN_ORDER = SessionAnswer(Close(CloseCode.NORMAL_CLOSURE))
+
+
+@contextlib.contextmanager
+def serving(
+    *answers: SessionAnswer | RefusalAnswer | BareAnswer,
+) -> Iterator[FakeSpeechService]:
+    """The fake, answering the upgrades with `answers` in order."""
+    with FakeSpeechService() as fake:
+        fake.answer_upgrades(*answers)
+        yield fake
+
+
+def header_of(asked: UpgradeAsked, name: str) -> str | None:
+    """The value of the header `name` of the upgrade `asked`, if it carried one."""
+    return asked.headers.get(name.lower())
 
 
 async def fixed_tokens() -> CallerTokens:
@@ -97,12 +119,43 @@ def holding_scenario(
     )
 
 
-def session_to(
+def origin_on(port: int) -> str:
+    """The origin of the service a test serves inline on the loopback `port`."""
+    return f"http://{LOOPBACK}:{port}"
+
+
+@contextlib.asynccontextmanager
+async def serving_in_loop(
+    *handlers: Callable[[ServerConnection], Awaitable[None]],
+) -> AsyncIterator[tuple[str, list[ServerConnection]]]:
+    """Serve connection n with handler n (the last serves the rest) in the test's loop.
+
+    For the cases that move the loop's clock from inside a handler, which a fake on
+    a thread of its own cannot meet. Yield the origin and the connections so far.
+    """
+    arrivals: list[ServerConnection] = []
+
+    async def dispatch(connection: ServerConnection) -> None:
+        arrivals.append(connection)
+        await handlers[min(len(arrivals), len(handlers)) - 1](connection)
+
+    async with serve(dispatch, LOOPBACK, 0, close_timeout=0.2) as server:
+        yield origin_on(server.sockets[0].getsockname()[1]), arrivals
+
+
+def session_on_port(
     port: int, scenario: SessionScenario = SessionScenario()
+) -> HearingSession:
+    """A session to the service a test serves inline on `port`."""
+    return session_to(origin_on(port), scenario)
+
+
+def session_to(
+    origin: str, scenario: SessionScenario = SessionScenario()
 ) -> HearingSession:
     return HearingSession(
         HearingBounds(
-            f"http://{LOOPBACK}:{port}",
+            origin,
             scenario.deadline_seconds,
             scenario.held_limit_bytes,
             scenario.opening_seconds,
@@ -116,7 +169,7 @@ def session_to(
 async def outcome_at(
     port: int, deadline_seconds: float = 5, opening_seconds: float = OPENING_SECONDS
 ) -> HearingOutcome | None:
-    async with session_to(
+    async with session_on_port(
         port,
         SessionScenario(
             deadline_seconds=deadline_seconds, opening_seconds=opening_seconds
@@ -163,4 +216,5 @@ async def stalled_service(
             released.set()
 
 
-HEARD_DELTA = TranscriptDelta(item_id="i", delta=HEARD_TEXT).model_dump_json()
+HEARD_EVENT = TranscriptDelta(item_id="i", delta=HEARD_TEXT)
+HEARD_DELTA = HEARD_EVENT.model_dump_json()

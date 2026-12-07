@@ -1,12 +1,15 @@
 """The fake's own contract: a request the wire does not allow fails the exit.
 
 The fake's answers are proven where they are used, through the speaking calls
-(`test_voice_preference.py`, `test_speak.py`, `test_speak_events.py`).
+(`test_voice_preference.py`, `test_speak.py`, `test_speak_events.py`) and the
+hearing calls (`test_hearing*.py`, `test_utterances*.py`).
 """
 
 from __future__ import annotations
 
 import asyncio
+import base64
+import contextlib
 import socket
 from http import HTTPStatus
 from http.client import HTTPConnection
@@ -14,12 +17,35 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 import pytest
+from websockets.exceptions import ConnectionClosedError, InvalidStatus
+from websockets.frames import CloseCode
+from websockets.sync.client import connect
 
-from speech_client.testing import FakeSpeechService, OffWireRequestError
-from speech_client.wire import HEALTH_PATH, SPEECH_PATH
+from speech_client.realtime_wire import realtime_url, session_update
+from speech_client.testing import (
+    FakeSpeechService,
+    OffWireRequestError,
+    RefusalAnswer,
+    SessionAnswer,
+    TakeAudio,
+    health_offering,
+    wait_until,
+)
+from speech_client.wire import (
+    HEALTH_PATH,
+    REALTIME_PATH,
+    SPEECH_PATH,
+    Health,
+    Language,
+    RefusalCode,
+    VoiceId,
+    refusal,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Collection
+
+    from websockets.sync.client import ClientConnection
 
 PLANTED_HEADER_VALUE = "a-value-the-fake-must-not-repeat"
 OTHER_LOOPBACK_ADDRESS = "127.0.0.2"
@@ -113,12 +139,170 @@ def test_the_fake_listens_on_the_loopback_address_only() -> None:
             pass
 
 
-def test_a_fake_serves_again_when_entered_a_second_time() -> None:
+def test_records_and_queued_answers_carry_over_between_entries() -> None:
+    fake = FakeSpeechService()
+    fake.answer_health(
+        health_offering((VoiceId.RYAN,)), health_offering((VoiceId.KERSTIN,))
+    )
+
+    with fake:
+        first = _ask(fake.origin, "GET", HEALTH_PATH, None)
+    with fake:
+        second = _ask(fake.origin, "GET", HEALTH_PATH, None)
+
+    assert [Health.model_validate_json(body) for _, body in (first, second)] == [
+        health_offering((VoiceId.RYAN,)),
+        health_offering((VoiceId.KERSTIN,)),
+    ]
+    assert len(fake.health_requests) == len((first, second))
+
+
+def _raw_answer(origin: str, sent: bytes) -> bytes:
+    """Everything the fake answers `sent` with, read to the end of the answer."""
+    address = urlsplit(origin)
+    with socket.create_connection((address.hostname, address.port)) as peer:
+        peer.sendall(sent)
+        peer.shutdown(socket.SHUT_WR)
+        return peer.makefile("rb").read()
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [
+        pytest.param(
+            b"GET /health HTTP/1.1\r\nContent-Length: many\r\n\r\n",
+            id="a-length-that-is-no-number",
+        ),
+        pytest.param(
+            b"GET /health HTTP/1.1\r\nContent-Length: -1\r\n\r\n",
+            id="a-negative-length",
+        ),
+        pytest.param(
+            b"GET /health HTTP/1.1\r\nX-Long: " + b"a" * (64 * 1024) + b"\r\n\r\n",
+            id="a-head-over-64-kib",
+        ),
+    ],
+)
+def test_a_head_the_fake_cannot_read_is_answered_400_and_fails_the_exit(
+    sent: bytes,
+) -> None:
     fake = FakeSpeechService()
 
-    with fake:
-        _ask(fake.origin, "GET", HEALTH_PATH, None)
-    with fake:
-        answered = _ask(fake.origin, "GET", HEALTH_PATH, None)
+    with pytest.raises(ExceptionGroup) as failed, fake:
+        answered = _raw_answer(fake.origin, sent)
 
-    assert answered[0] == HTTPStatus.OK
+    assert answered.startswith(b"HTTP/1.1 400 ")
+    (defect,) = failed.value.exceptions
+    assert isinstance(defect, OffWireRequestError)
+
+
+_REALTIME_GET = f"GET {REALTIME_PATH} HTTP/1.1\r\nHost: x\r\n".encode()
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [
+        pytest.param(_REALTIME_GET + b"\r\n", id="no-upgrade-headers"),
+        pytest.param(
+            _REALTIME_GET
+            + b"Connection: Upgrade\r\nUpgrade: websocket\r\n"
+            + b"Sec-WebSocket-Key: "
+            + base64.b64encode(bytes(16))
+            + b"\r\n"
+            + b"Sec-WebSocket-Version: 7\r\n\r\n",
+            id="a-version-no-server-speaks",
+        ),
+    ],
+)
+def test_a_realtime_request_that_is_no_upgrade_fails_the_exit(sent: bytes) -> None:
+    fake = FakeSpeechService()
+
+    with pytest.raises(ExceptionGroup) as failed, fake:
+        answered = _raw_answer(fake.origin, sent)
+
+    assert not answered.startswith(b"HTTP/1.1 101 ")
+    assert fake.sessions == ()
+    (defect,) = failed.value.exceptions
+    assert isinstance(defect, OffWireRequestError)
+
+
+def _client_to(fake: FakeSpeechService) -> ClientConnection:
+    return connect(realtime_url(fake.origin), open_timeout=5)
+
+
+def _close_code_after_sending(
+    fake: FakeSpeechService, frame: str | bytes
+) -> int | None:
+    """The code the fake closes a session with when the client sends `frame`."""
+    with _client_to(fake) as client:
+        client.send(frame)
+        with pytest.raises(ConnectionClosedError) as closed:
+            client.recv(timeout=5)
+    return closed.value.rcvd.code if closed.value.rcvd else None
+
+
+@pytest.mark.parametrize(
+    "frame",
+    [
+        pytest.param(PLANTED_HEADER_VALUE, id="text-that-is-no-json"),
+        pytest.param(
+            f'{{"type": "input_audio_buffer.commit", "{PLANTED_HEADER_VALUE}": 1}}',
+            id="an-undeclared-key",
+        ),
+        pytest.param(
+            b'{"type": "input_audio_buffer.commit"}', id="a-binary-client-event"
+        ),
+        pytest.param(b"\xff\xfe", id="binary-that-is-no-utf-8"),
+    ],
+)
+def test_a_frame_that_is_no_client_event_closes_the_session_and_fails_the_exit(
+    frame: str | bytes,
+) -> None:
+    fake = FakeSpeechService()
+
+    with pytest.raises(ExceptionGroup) as failed, fake:
+        code = _close_code_after_sending(fake, frame)
+
+    assert code == CloseCode.POLICY_VIOLATION
+    assert fake.sessions[0].frames == ((frame,) if isinstance(frame, str) else ())
+    (defect,) = failed.value.exceptions
+    assert isinstance(defect, OffWireRequestError)
+    assert PLANTED_HEADER_VALUE not in str(defect)
+
+
+def test_an_upgrade_is_recorded_when_its_answer_arrives_and_a_session_with_it() -> None:
+    with FakeSpeechService() as fake, _client_to(fake):
+        url = urlsplit(realtime_url(fake.origin))
+        assert [asked.target for asked in fake.upgrades] == [f"{url.path}?{url.query}"]
+        assert [session.asked for session in fake.sessions] == list(fake.upgrades)
+
+
+def test_a_refused_upgrade_leaves_only_its_record() -> None:
+    with FakeSpeechService() as fake:
+        fake.answer_upgrades(RefusalAnswer(refusal(RefusalCode.UNAVAILABLE)))
+
+        with pytest.raises(InvalidStatus):
+            _client_to(fake)
+
+        assert len(fake.upgrades) == 1
+        assert fake.sessions == ()
+
+
+def test_a_client_that_closes_mid_session_is_no_defect() -> None:
+    with FakeSpeechService() as fake:
+        with _client_to(fake) as client:
+            client.send(session_update((Language.DE,)))
+            wait_until(lambda: fake.sessions[0].frames)
+        wait_until(lambda: fake.sessions[0].closed)
+
+
+def test_a_step_still_pending_at_the_exit_is_cancelled_without_a_defect() -> None:
+    fake = FakeSpeechService()
+    fake.answer_upgrades(SessionAnswer(TakeAudio(chunks=1)))
+
+    with contextlib.ExitStack() as clients, fake:
+        client = clients.enter_context(_client_to(fake))
+        client.send(session_update((Language.DE,)))
+        wait_until(lambda: fake.sessions[0].frames)
+
+    assert fake.sessions[0].closed

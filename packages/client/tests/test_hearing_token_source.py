@@ -16,13 +16,18 @@ from packages.client.tests.support.elapsed_support import (
     well_before,
 )
 from packages.client.tests.support.hearing_support import (
+    DRAINS,
+    ENDS_IN_ORDER,
     PERSON_TOKEN,
     WORKLOAD_TOKEN,
     SessionScenario,
     fixed_tokens,
+    header_of,
+    serving,
     session_to,
 )
 from packages.client.tests.support.reconnect_support import (
+    ANSWERS_THEN_DRAINS,
     BOUND,
     WHOLE_RUN_SECONDS,
     HearScenario,
@@ -30,12 +35,6 @@ from packages.client.tests.support.reconnect_support import (
     hear,
     hear_through,
     outcome_of,
-)
-from packages.client.tests.support.scripted_hearing_support import (
-    answers_then_drains,
-    drains,
-    ends_in_order,
-    scripted,
 )
 from speech_client.hearing import (
     CallerTokens,
@@ -56,8 +55,8 @@ from speech_client.wire import (
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from packages.client.tests.support.scripted_hearing_support import Script
     from speech_client.hearing import HearingOutcome
+    from speech_client.testing import SessionAnswer
 
 pytestmark = pytest.mark.usefixtures("quick_bound")
 
@@ -65,14 +64,14 @@ pytestmark = pytest.mark.usefixtures("quick_bound")
 def test_the_source_is_awaited_before_every_opening_and_its_tokens_travel() -> None:
     async def scenario() -> tuple[int, list[tuple[str | None, str | None]]]:
         tokens = Tokens()
-        async with scripted(drains, ends_in_order) as (port, visits):
-            await hear(port, HearScenario(token_source=tokens))
+        with serving(DRAINS, ENDS_IN_ORDER) as fake:
+            await hear(fake.origin, HearScenario(token_source=tokens))
             return tokens.calls, [
                 (
-                    visit.headers.get(WORKLOAD_TOKEN_HEADER),
-                    visit.headers.get(AUTHORIZATION_HEADER),
+                    header_of(asked, WORKLOAD_TOKEN_HEADER),
+                    header_of(asked, AUTHORIZATION_HEADER),
                 )
-                for visit in visits
+                for asked in fake.upgrades
             ]
 
     calls, sent = asyncio.run(scenario())
@@ -99,20 +98,22 @@ def test_every_opening_sends_the_callers_traceparent_over_the_running_one_or_non
     given = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 
     async def scenario() -> tuple[list[str | None], str | None]:
-        async with scripted(drains, ends_in_order) as (port, visits):
+        with serving(DRAINS, ENDS_IN_ORDER) as fake:
             if trace == "none":
-                await hear(port)
+                await hear(fake.origin)
                 ambient = None
             else:
                 with unit_trace(None):
                     ambient = current_traceparent()
                     await hear(
-                        port,
+                        fake.origin,
                         HearScenario(
                             traceparent=given if trace == "caller's" else None
                         ),
                     )
-            return [visit.headers.get(TRACEPARENT_HEADER) for visit in visits], ambient
+            return [
+                header_of(asked, TRACEPARENT_HEADER) for asked in fake.upgrades
+            ], ambient
 
     with nullcontext() if trace == "ambient-unconfigured" else configured("speech"):
         sent, ambient = asyncio.run(scenario())
@@ -125,14 +126,14 @@ def test_a_session_built_in_one_trace_sends_the_trace_it_is_entered_in() -> None
     """WIRE-149: the openings carry the trace running when the session runs."""
 
     async def scenario() -> tuple[list[str | None], str | None]:
-        async with scripted(drains, ends_in_order) as (port, visits):
+        with serving(DRAINS, ENDS_IN_ORDER) as fake:
             with unit_trace(None):
-                session = session_to(port)
+                session = session_to(fake.origin)
             with unit_trace(None):
                 entered_in = current_traceparent()
                 await hear_through(session)
             return [
-                visit.headers.get(TRACEPARENT_HEADER) for visit in visits
+                header_of(asked, TRACEPARENT_HEADER) for asked in fake.upgrades
             ], entered_in
 
     with configured("speech"):
@@ -150,11 +151,12 @@ def test_a_reconnect_carries_the_trace_entered_in_after_the_host_moved_on(
     given = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 
     async def scenario() -> tuple[list[str | None], str | None, str | None]:
-        async with scripted(drains, ends_in_order) as (port, visits):
+        with serving(DRAINS, ENDS_IN_ORDER) as fake:
             with unit_trace(None):
                 entered_in = current_traceparent()
                 session = session_to(
-                    port, SessionScenario(traceparent=given if explicit else None)
+                    fake.origin,
+                    SessionScenario(traceparent=given if explicit else None),
                 )
                 async with session:
                     with unit_trace(None):
@@ -163,7 +165,7 @@ def test_a_reconnect_carries_the_trace_entered_in_after_the_host_moved_on(
                             async for _ in session.events():
                                 pass
             return (
-                [visit.headers.get(TRACEPARENT_HEADER) for visit in visits],
+                [header_of(asked, TRACEPARENT_HEADER) for asked in fake.upgrades],
                 entered_in,
                 moved_to,
             )
@@ -184,9 +186,9 @@ def test_a_token_repr_carries_no_token() -> None:
     assert PERSON_TOKEN not in shown
 
 
-@pytest.mark.parametrize("scripts", [(ends_in_order,), (drains, ends_in_order)])
+@pytest.mark.parametrize("scripts", [(ENDS_IN_ORDER,), (DRAINS, ENDS_IN_ORDER)])
 def test_a_source_without_tokens_ends_the_hearing_with_no_token(
-    scripts: tuple[Script, ...],
+    scripts: tuple[SessionAnswer, ...],
 ) -> None:
     async def scenario() -> tuple[HearingOutcome | None, int]:
         calls = 0
@@ -198,11 +200,13 @@ def test_a_source_without_tokens_ends_the_hearing_with_no_token(
                 return None
             return await fixed_tokens()
 
-        async with scripted(*scripts) as (port, visits):
+        with serving(*scripts) as fake:
             outcome = (
-                await hear(port, HearScenario(token_source=lapses_at_the_second_call))
+                await hear(
+                    fake.origin, HearScenario(token_source=lapses_at_the_second_call)
+                )
             )[1]
-            return outcome, len(visits)
+            return outcome, len(fake.upgrades)
 
     assert asyncio.run(scenario()) == (NoToken(), len(scripts) - 1)
 
@@ -226,14 +230,14 @@ def test_an_exception_of_the_source_is_raised_from_leaving_and_opens_nothing_mor
                 raise failure
             return await fixed_tokens()
 
-        async with scripted(drains, ends_in_order) as (port, visits):
+        with serving(DRAINS, ENDS_IN_ORDER) as fake:
             session = session_to(
-                port, SessionScenario(deadline_seconds=10, token_source=raises)
+                fake.origin, SessionScenario(deadline_seconds=10, token_source=raises)
             )
             with pytest.raises(type(failure)) as raised:
                 await hear_through(session)
             assert raised.value is failure
-            return session.outcome, len(visits)
+            return session.outcome, len(fake.upgrades)
 
     assert asyncio.run(scenario()) == (None, 1 if reopening else 0)
 
@@ -243,9 +247,9 @@ def test_a_cancel_the_source_raises_propagates_with_the_closed_outcome() -> None
         async def cancels() -> CallerTokens:
             raise asyncio.CancelledError
 
-        async with scripted(ends_in_order) as (port, _):
+        with serving(ENDS_IN_ORDER) as fake:
             session = session_to(
-                port, SessionScenario(deadline_seconds=10, token_source=cancels)
+                fake.origin, SessionScenario(deadline_seconds=10, token_source=cancels)
             )
             with pytest.raises(asyncio.CancelledError):
                 await hear_through(session)
@@ -277,7 +281,7 @@ def test_a_bound_that_expires_while_the_source_runs_ends_as_that_bound_says(
     started = time.monotonic()
 
     outcome = outcome_of(
-        ends_in_order,
+        ENDS_IN_ORDER,
         scenario=HearScenario(
             token_source=source,
             deadline_seconds=SESSION_DEADLINE_SECONDS,
@@ -291,7 +295,7 @@ def test_a_bound_that_expires_while_the_source_runs_ends_as_that_bound_says(
 
 def test_a_deadline_that_expires_while_the_source_runs_is_past_deadline() -> None:
     outcome = outcome_of(
-        ends_in_order,
+        ENDS_IN_ORDER,
         scenario=HearScenario(
             token_source=_stalls, deadline_seconds=0.3, opening_seconds=5
         ),
@@ -311,10 +315,10 @@ def test_a_source_that_stalls_at_the_reopening_counts_every_attempt_as_failed() 
                 await asyncio.Event().wait()
             return await fixed_tokens()
 
-        async with scripted(answers_then_drains) as (port, _):
+        with serving(ANSWERS_THEN_DRAINS) as fake:
             outcome = (
                 await hear(
-                    port,
+                    fake.origin,
                     HearScenario(
                         token_source=stalls_from_the_second_call, opening_seconds=0.1
                     ),

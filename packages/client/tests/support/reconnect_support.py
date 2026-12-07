@@ -3,42 +3,52 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from packages.client.tests.support.hearing_support import (
     SessionScenario,
+    serving,
     session_to,
-)
-from packages.client.tests.support.scripted_hearing_support import (
-    Refusal,
-    Visit,
-    opens,
-    scripted,
-    takes_audio,
 )
 from speech_client.hearing import (
     CallerTokens,
     ReconnectBound,
     Reconnected,
 )
-from speech_client.realtime_wire import PcmFormat, ServerEvent, SessionInput
-from speech_client.wire import RefusalCode
+from speech_client.realtime_wire import (
+    AudioAppend,
+    PcmFormat,
+    ServerEvent,
+    SessionInput,
+    SpeechStarted,
+    parse_client_event,
+)
+from speech_client.testing import (
+    Close,
+    RefusalAnswer,
+    Say,
+    SessionAnswer,
+    TakeAudio,
+)
+from speech_client.wire import DRAIN_CLOSE_CODE, RefusalCode, refusal
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from websockets.asyncio.server import ServerConnection
-
-    from packages.client.tests.support.scripted_hearing_support import Script
     from speech_client.hearing import HearingOutcome, HearingSession
+    from speech_client.testing import BareAnswer, ServedSession
 
 
 BOUND = ReconnectBound(attempts=3, pause_seconds=0.05, within_seconds=3)
 CHUNK_MS = 100
 CHUNK = bytes(SessionInput().format.rate * PcmFormat.sample_bytes * CHUNK_MS // 1000)
 WHOLE_RUN_SECONDS = 15
-UNAVAILABLE = Refusal(RefusalCode.UNAVAILABLE)
+UNAVAILABLE = RefusalAnswer(refusal(RefusalCode.UNAVAILABLE))
+ANSWERS_THEN_DRAINS = SessionAnswer(
+    Say(SpeechStarted(item_id="i", audio_start_ms=0)), Close(DRAIN_CLOSE_CODE)
+)
 
 
 class Tokens:
@@ -79,9 +89,9 @@ class HearScenario(SessionScenario):
 
 
 async def hear(
-    port: int, scenario: HearScenario = HearScenario()
+    origin: str, scenario: HearScenario = HearScenario()
 ) -> tuple[list[ServerEvent | Reconnected], HearingOutcome | None]:
-    session = session_to(port, scenario)
+    session = session_to(origin, scenario)
     async with session:
         scenario.before(session)
         async with asyncio.timeout(WHOLE_RUN_SECONDS):
@@ -90,22 +100,24 @@ async def hear(
 
 
 def outcome_of(
-    *scripts: Script, scenario: HearScenario = HearScenario()
+    *answers: SessionAnswer | RefusalAnswer | BareAnswer,
+    scenario: HearScenario = HearScenario(),
 ) -> HearingOutcome | None:
     async def run() -> HearingOutcome | None:
-        async with scripted(*scripts) as (port, _):
-            return (await hear(port, scenario))[1]
+        with serving(*answers) as fake:
+            return (await hear(fake.origin, scenario))[1]
 
     return asyncio.run(run())
 
 
 def visits_and_outcome(
-    *scripts: Script, scenario: HearScenario = HearScenario()
+    *answers: SessionAnswer | RefusalAnswer | BareAnswer,
+    scenario: HearScenario = HearScenario(),
 ) -> tuple[int, HearingOutcome | None]:
     async def run() -> tuple[int, HearingOutcome | None]:
-        async with scripted(*scripts) as (port, visits):
-            outcome = (await hear(port, scenario))[1]
-            return len(visits), outcome
+        with serving(*answers) as fake:
+            outcome = (await hear(fake.origin, scenario))[1]
+            return len(fake.upgrades), outcome
 
     return asyncio.run(run())
 
@@ -150,20 +162,27 @@ async def collected(session: HearingSession) -> list[ServerEvent | Reconnected]:
     return [event async for event in session.events()]
 
 
+def audio_sent(served: ServedSession) -> list[bytes]:
+    """The audio chunks the client sent to `served`, in order."""
+    events = (parse_client_event(frame) for frame in served.frames)
+    return [
+        base64.b64decode(event.audio)
+        for event in events
+        if isinstance(event, AudioAppend)
+    ]
+
+
+def says(*events: ServerEvent, then_close: int) -> SessionAnswer:
+    """Open, say `events`, then close with `then_close`."""
+    return SessionAnswer(Say(*events), Close(then_close))
+
+
 def reads(
     chunks: int,
     *,
     moments: int = 0,
     closes_with: int = 1000,
-    says: tuple[str, ...] = (),
-) -> Script:
+    says: tuple[ServerEvent, ...] = (),
+) -> SessionAnswer:
     """Open, say `says`, take `chunks` chunks and `moments` moments, then close."""
-
-    async def play(connection: ServerConnection, visit: Visit) -> None:
-        await opens(connection, visit)
-        for event in says:
-            await connection.send(event)
-        await takes_audio(connection, visit, chunks, moments)
-        await connection.close(closes_with)
-
-    return play
+    return SessionAnswer(Say(*says), TakeAudio(chunks, moments), Close(closes_with))

@@ -12,15 +12,10 @@ import pytest
 
 import speech_client.hearing
 from packages.client.tests.support.hearing_support import (
+    DRAINS,
     HEARD_TEXT,
     PERSON_TOKEN,
     WORKLOAD_TOKEN,
-)
-from packages.client.tests.support.scripted_hearing_support import (
-    Refusal,
-    drains,
-    says,
-    scripted,
 )
 from packages.client.tests.support.utterances_support import (
     UNASKED_SESSION_UPDATE_DE,
@@ -30,14 +25,13 @@ from packages.client.tests.support.utterances_support import (
     UtteranceDetails,
     UtteranceScenario,
     binary_message,
-    completed,
     delta,
     drops_the_connection,
     ended_already,
     hear,
     hearing,
+    service_answering,
     service_not_answering,
-    service_refusing,
     service_saying,
     sound_detected,
     speaks_nonsense,
@@ -80,6 +74,13 @@ from speech_client.relay import (
     HopClose,
     RuleBroken,
 )
+from speech_client.testing import (
+    Close,
+    RefusalAnswer,
+    Say,
+    SessionAnswer,
+    transcript_completed,
+)
 from speech_client.utterances import (
     HeardSound,
     Partial,
@@ -95,15 +96,14 @@ from speech_client.wire import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Mapping
+    from collections.abc import Callable, Mapping
 
     from websockets.asyncio.server import ServerConnection
 
-    from packages.client.tests.support.scripted_hearing_support import Script
     from speech_client.realtime_wire import ServerEvent
     from speech_client.utterances import UtteranceOutcome
 
-type Peer = Callable[[], contextlib.AbstractAsyncContextManager[int]]
+type Peer = Callable[[], contextlib.AbstractAsyncContextManager[str]]
 
 DISCONNECT = {"type": "websocket.disconnect", "code": 1001}
 # Far below the session deadline, so a stalled opening is told from a late one.
@@ -183,7 +183,7 @@ def test_a_sound_reaches_on_sound_in_event_order_with_its_positions() -> None:
         hear(
             hearing(
                 sound_detected(SoundName.LAUGHTER, 500, 2500),
-                completed("a", "ha"),
+                transcript_completed("ha", item_id="a"),
                 sound_detected(SoundName.COUGH, 3000, 5000),
             ),
             None,
@@ -222,7 +222,9 @@ def test_a_completed_transcript_with_surrounding_whitespace_ends_the_hearing(
 ) -> None:
     recorder = Recorder()
     browser = Browser()
-    padded = completed("a", "Ok.").model_copy(update={"transcript": transcript})
+    padded = transcript_completed("Ok.", item_id="a").model_copy(
+        update={"transcript": transcript}
+    )
 
     outcome = asyncio.run(hear(hearing(padded, stays_open=True), browser, recorder))
 
@@ -237,7 +239,13 @@ def test_a_completed_transcript_reaches_the_app_once_with_its_text_and_language(
 ) -> None:
     recorder = Recorder()
 
-    asyncio.run(hear(hearing(completed("a", "guten Tag", language)), None, recorder))
+    asyncio.run(
+        hear(
+            hearing(transcript_completed("guten Tag", item_id="a", language=language)),
+            None,
+            recorder,
+        )
+    )
 
     assert recorder.got == [utterance_of("guten Tag", language)]
 
@@ -246,7 +254,14 @@ def test_an_empty_transcript_reaches_nobody_and_the_next_one_still_does() -> Non
     recorder = Recorder()
 
     asyncio.run(
-        hear(hearing(completed("a", ""), completed("b", "weiter")), None, recorder)
+        hear(
+            hearing(
+                transcript_completed("", item_id="a"),
+                transcript_completed("weiter", item_id="b"),
+            ),
+            None,
+            recorder,
+        )
     )
 
     assert recorder.got == [
@@ -258,29 +273,37 @@ def test_an_empty_transcript_reaches_nobody_and_the_next_one_still_does() -> Non
     ("events", "expected"),
     [
         pytest.param(
-            [started("a", 100), stopped("a", 900), completed("a", "x")],
+            [
+                started("a", 100),
+                stopped("a", 900),
+                transcript_completed("x", item_id="a"),
+            ],
             [utterance_of("x", details=UtteranceDetails(start=100, end=900))],
             id="both-positions",
         ),
         pytest.param(
-            [stopped("a", 900), completed("a", "x")],
+            [stopped("a", 900), transcript_completed("x", item_id="a")],
             [utterance_of("x", details=UtteranceDetails(end=900))],
             id="no-speech-started",
         ),
         pytest.param(
-            [started("a", 100), completed("a", "x")],
+            [started("a", 100), transcript_completed("x", item_id="a")],
             [utterance_of("x", details=UtteranceDetails(start=100))],
             id="no-speech-stopped",
         ),
-        pytest.param([completed("a", "x")], [utterance_of("x")], id="no-position"),
+        pytest.param(
+            [transcript_completed("x", item_id="a")],
+            [utterance_of("x")],
+            id="no-position",
+        ),
         pytest.param(
             [
                 started("a", 100),
                 started("b", 500),
                 stopped("a", 400),
                 stopped("b", 900),
-                completed("b", "second"),
-                completed("a", "first"),
+                transcript_completed("second", item_id="b"),
+                transcript_completed("first", item_id="a"),
             ],
             [
                 utterance_of(
@@ -294,8 +317,8 @@ def test_an_empty_transcript_reaches_nobody_and_the_next_one_still_does() -> Non
             [
                 started("a", 100),
                 stopped("a", 400),
-                completed("a", "first"),
-                completed("a", "again"),
+                transcript_completed("first", item_id="a"),
+                transcript_completed("again", item_id="a"),
             ],
             [
                 utterance_of("first", details=UtteranceDetails(start=100, end=400)),
@@ -307,8 +330,8 @@ def test_an_empty_transcript_reaches_nobody_and_the_next_one_still_does() -> Non
             [
                 started("a", 100),
                 stopped("a", 400),
-                completed("a", ""),
-                completed("a", "again"),
+                transcript_completed("", item_id="a"),
+                transcript_completed("again", item_id="a"),
             ],
             [utterance_of("again")],
             id="nothing-kept-of-an-item-that-completed-empty",
@@ -329,7 +352,11 @@ def test_an_utterance_carries_the_positions_of_its_own_item(
     ("events", "expected"),
     [
         pytest.param(
-            [delta("a", "gu"), delta("a", "ten"), completed("a", "guten")],
+            [
+                delta("a", "gu"),
+                delta("a", "ten"),
+                transcript_completed("guten", item_id="a"),
+            ],
             [Partial("gu"), Partial("guten"), utterance_of("guten")],
             id="the-text-so-far",
         ),
@@ -339,12 +366,20 @@ def test_an_utterance_carries_the_positions_of_its_own_item(
             id="two-items-interleaved",
         ),
         pytest.param(
-            [delta("a", "one"), completed("a", "one"), delta("b", "two")],
+            [
+                delta("a", "one"),
+                transcript_completed("one", item_id="a"),
+                delta("b", "two"),
+            ],
             [Partial("one"), utterance_of("one"), Partial("two")],
             id="the-next-item-starts-anew",
         ),
         pytest.param(
-            [delta("a", "one"), completed("a", ""), delta("a", "two")],
+            [
+                delta("a", "one"),
+                transcript_completed("", item_id="a"),
+                delta("a", "two"),
+            ],
             [Partial("one"), Partial("two")],
             id="the-same-id-starts-anew-after-an-empty-one",
         ),
@@ -365,7 +400,11 @@ def test_without_on_partial_nothing_of_a_delta_reaches_the_app() -> None:
 
     asyncio.run(
         hear(
-            hearing(delta("a", "gu"), delta("a", "ten"), completed("a", "guten")),
+            hearing(
+                delta("a", "gu"),
+                delta("a", "ten"),
+                transcript_completed("guten", item_id="a"),
+            ),
             None,
             recorder,
             scenario=UtteranceScenario(partials=False),
@@ -394,11 +433,16 @@ def test_a_failure_event_ends_the_hearing_as_a_service_failure_naming_only_its_c
 ) -> None:
     recorder = Recorder()
     browser = Browser()
-    after = completed("b", "never")
+    after = transcript_completed("never", item_id="b")
 
     outcome = asyncio.run(
         hear(
-            hearing(completed("a", "before"), failure, after, stays_open=True),
+            hearing(
+                transcript_completed("before", item_id="a"),
+                failure,
+                after,
+                stays_open=True,
+            ),
             browser,
             recorder,
         )
@@ -414,7 +458,9 @@ def test_a_failure_event_ends_the_hearing_as_a_service_failure_naming_only_its_c
 @pytest.mark.parametrize(
     "event",
     [
-        pytest.param(completed("a", "x"), id="the-utterance-callback"),
+        pytest.param(
+            transcript_completed("x", item_id="a"), id="the-utterance-callback"
+        ),
         pytest.param(delta("a", "x"), id="the-partial-callback"),
     ],
 )
@@ -438,7 +484,9 @@ def test_a_failure_of_the_apps_callback_is_raised_unchanged(
     [
         pytest.param(hearing(), (), Bounds(), Closed(), HopClose.NORMAL, id="closed"),
         pytest.param(
-            functools.partial(service_refusing, RefusalCode.FORBIDDEN),
+            functools.partial(
+                service_answering, RefusalAnswer(refusal(RefusalCode.FORBIDDEN))
+            ),
             (),
             Bounds(),
             Refused(refusal(RefusalCode.FORBIDDEN)),
@@ -446,7 +494,10 @@ def test_a_failure_of_the_apps_callback_is_raised_unchanged(
             id="refused",
         ),
         pytest.param(
-            functools.partial(service_refusing, RefusalCode.BUSY, ("Retry-After", "7")),
+            functools.partial(
+                service_answering,
+                RefusalAnswer(refusal(RefusalCode.BUSY), retry_after_seconds=7),
+            ),
             (),
             Bounds(),
             Busy(BusyWait(retry_after_seconds=7)),
@@ -546,7 +597,7 @@ def test_every_other_end_is_the_relays_outcome_and_closes_the_browser_with_its_c
     ("events", "recorder", "expected"),
     [
         pytest.param(
-            [completed("a", "late")],
+            [transcript_completed("late", item_id="a")],
             Recorder(ended=ended_already()),
             [],
             id="an-utterance-after-the-end-set-before-the-call",
@@ -558,7 +609,10 @@ def test_every_other_end_is_the_relays_outcome_and_closes_the_browser_with_its_c
             id="a-partial-after-the-end-set-before-the-call",
         ),
         pytest.param(
-            [completed("a", "first"), completed("b", "late")],
+            [
+                transcript_completed("first", item_id="a"),
+                transcript_completed("late", item_id="b"),
+            ],
             Recorder(ends_after_first=True),
             [utterance_of("first")],
             id="an-utterance-after-the-end-set-by-the-first",
@@ -589,7 +643,10 @@ def test_no_turn_end_reaches_the_app_after_its_utterance_set_ended() -> None:
     recorder = Recorder(ends_after_first=True)
 
     outcome = asyncio.run(
-        hear(hearing(completed("a", "first"), stays_open=True), recorder=recorder)
+        hear(
+            hearing(transcript_completed("first", item_id="a"), stays_open=True),
+            recorder=recorder,
+        )
     )
 
     assert outcome == AppEnded()
@@ -607,7 +664,7 @@ def test_no_log_and_no_outcome_carries_a_token_or_heard_text(
         hear(
             hearing(
                 delta("a", HEARD_TEXT),
-                completed("a", HEARD_TEXT),
+                transcript_completed(HEARD_TEXT, item_id="a"),
                 error_event(RefusalCode.UNAVAILABLE),
                 stays_open=True,
             ),
@@ -627,12 +684,6 @@ def test_no_log_and_no_outcome_carries_a_token_or_heard_text(
         assert secret not in repr(browser.closed_with)
 
 
-@contextlib.asynccontextmanager
-async def _playing(*scripts: Script) -> AsyncIterator[int]:
-    async with scripted(*scripts) as (port, _):
-        yield port
-
-
 @pytest.fixture
 def quick_reconnect(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
@@ -642,16 +693,12 @@ def quick_reconnect(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-def _drain_then_finish() -> tuple[Script, Script]:
-    drained = says(
-        started("a", 100).model_dump_json(),
-        delta("a", "hel").model_dump_json(),
-        then_close=DRAIN_CLOSE_CODE,
+def _drain_then_finish() -> tuple[SessionAnswer, SessionAnswer]:
+    drained = SessionAnswer(
+        Say(started("a", 100), delta("a", "hel")), Close(DRAIN_CLOSE_CODE)
     )
-    finished = says(
-        delta("a", "lo").model_dump_json(),
-        completed("a", "lo").model_dump_json(),
-        then_close=1000,
+    finished = SessionAnswer(
+        Say(delta("a", "lo"), transcript_completed("lo", item_id="a")), Close()
     )
     return drained, finished
 
@@ -662,7 +709,7 @@ def test_a_reconnect_reaches_on_reconnected_and_forgets_the_old_items() -> None:
     first, second = _drain_then_finish()
 
     outcome = asyncio.run(
-        hear(functools.partial(_playing, first, second), None, recorder)
+        hear(functools.partial(service_answering, first, second), None, recorder)
     )
 
     assert outcome == Closed()
@@ -677,7 +724,7 @@ def test_a_reconnect_without_on_reconnected_forgets_the_old_items() -> None:
 
     outcome = asyncio.run(
         hear(
-            functools.partial(_playing, first, second),
+            functools.partial(service_answering, first, second),
             None,
             recorder,
             scenario=UtteranceScenario(reconnects=False),
@@ -691,7 +738,9 @@ def test_a_reconnect_without_on_reconnected_forgets_the_old_items() -> None:
 @pytest.mark.usefixtures("quick_reconnect")
 def test_a_hearing_that_cannot_reopen_closes_the_browser_as_a_service_failure() -> None:
     browser = Browser()
-    refusing = functools.partial(_playing, drains, Refusal(RefusalCode.UNAVAILABLE))
+    refusing = functools.partial(
+        service_answering, DRAINS, RefusalAnswer(refusal(RefusalCode.UNAVAILABLE))
+    )
 
     outcome = asyncio.run(hear(refusing, browser))
 
