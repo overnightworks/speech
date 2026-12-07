@@ -1,8 +1,0 @@
-claim_id = "97812c97ea924c698eb7e59ee585ee58"
-agent = "Claude 98c5803c-8dc0-4a3a-a077-a0d1235a81f4"
-role = "builder"
-base = "bea565426ceda7ff3cde0672de7f85c41b179121"
-branch = "claude/issue-923-the-client-s-header-helpers-take-callert"
-scope = [".aco/ahead-of-caller.toml", "packages/client/src/speech_client/_speech_stream.py", "packages/client/src/speech_client/hearing.py", "packages/client/src/speech_client/wire.py", "packages/client/tests/test_speak.py", "packages/client/tests/test_utterances.py", "packages/client/tests/test_wire.py", "quality/baseline.toml", "scripts/hearing_client.py", "scripts/image_stack.py", "scripts/proof_runtime.py", "scripts/prove_hearing.py", "scripts/prove_image.py", "scripts/speaking_marks.py", "tests/support/identity_support.py", "tests/test_callers_keycloak.py", "tests/test_service_drain.py", "tests/test_wire_route_hearing.py", "tests/test_wire_route_identity.py", "tests/test_wire_route_realtime.py"]
-opened_commit = "76477bbe63066d609c868dbbafe1586a9dea2ad0"
-whole_reason = "One public signature change and every caller it breaks; splitting would leave main unbuildable."
