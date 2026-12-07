@@ -1,0 +1,8 @@
+claim_id = "7444b6ce4b444e7b9eeb2d1b60ade027"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "f10160a7608188c16b973c2918eb51730a535b34"
+branch = "claude/issue-904-release-0-30-0"
+scope = [".aco/ahead-of-caller.toml", "packages/browser/package.json", "packages/client/pyproject.toml", "providers/provider-contract/pyproject.toml", "providers/qwen/uv.lock", "pyproject.toml", "uv.lock"]
+opened_commit = "8ce29e774d735afe0ccc4c7622c3e7441281c6b5"
+whole_reason = "One version across the three distributions and the browser package, relocked together, with the kit the release publishes listed ahead of its caller."
