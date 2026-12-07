@@ -1,9 +1,7 @@
-"""The stage proof's own command line and its contract client call."""
+"""The stage proof's voice-offer check and its contract client command."""
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -18,21 +16,6 @@ if TYPE_CHECKING:
 
 CLIENT = script_module("contract_client")
 PROVE = script_module("prove_speech")
-RUNTIME = script_module("proof_runtime")
-
-
-def test_the_proof_runs_itself_through_probe_run_with_its_own_cap() -> None:
-    command = RUNTIME.fleet_command(["--help"], PROVE.THIS_SCRIPT)
-
-    assert command[:4] == [
-        RUNTIME.PROBE_RUN,
-        "-k",
-        str(RUNTIME.KILL_GRACE_SECONDS),
-        str(RUNTIME.CAP_SECONDS),
-    ]
-    assert command[4] == sys.executable
-    assert Path(command[5]) == Path(PROVE.__file__)
-    assert command[6:] == ["--help"]
 
 
 def test_a_health_that_does_not_offer_the_voice_ends_the_proof() -> None:

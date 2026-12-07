@@ -100,6 +100,7 @@ KILL_WAIT_SECONDS = 5
 SPEAK_TIMEOUT_SECONDS = 120
 CONCURRENT_EXTRA_WAIT_SECONDS = 8.0
 READY_TIMEOUT_SECONDS = float(PROVIDER_DEADLINE_SECONDS)
+HEALTH_POLL_SECONDS = 0.5
 HEALTH_DEADLINE_SECONDS = 5.0
 HEALTH_CAP_BYTES = 64 * 1024
 PIPER_FIRST_BYTE_LIMIT_S = 0.5
@@ -200,6 +201,46 @@ def reporting_health(
     return fetch_and_report
 
 
+@dataclass(frozen=True)
+class HealthReads:
+    """How a wait reads health and tells the time."""
+
+    fetch: Callable[[str], HealthOutcome] = read_health
+    clock: Callable[[], float] = time.monotonic
+    sleep: Callable[[float], None] = time.sleep
+
+
+LIVE_READS = HealthReads()
+
+
+def wait_for_health(
+    base_url: str,
+    exit_status: Callable[[], int | None],
+    ready: Callable[[Health], Health | None],
+    failure: str,
+    reads: HealthReads = LIVE_READS,
+) -> Health:
+    """Poll health until `ready` returns the health to end with.
+
+    A server that exited ends the stage at once, and so does the time limit,
+    with `failure` and the last health read.
+    """
+    deadline = reads.clock() + READY_TIMEOUT_SECONDS
+    last: Health | None = None
+    while reads.clock() < deadline:
+        require_running(exit_status, last)
+        answer = reads.fetch(base_url)
+        if isinstance(answer, Health):
+            last = answer
+            ended_with = ready(answer)
+            if ended_with is not None:
+                return ended_with
+        reads.sleep(HEALTH_POLL_SECONDS)
+    detail = "" if last is None else f": {last}"
+    message = f"{failure} within {READY_TIMEOUT_SECONDS}s{detail}"
+    raise SystemExit(message)
+
+
 def wait_for_speaking_ready(
     base_url: str,
     exit_status: Callable[[], int | None],
@@ -208,19 +249,13 @@ def wait_for_speaking_ready(
     sleep: Callable[[float], None] = time.sleep,
 ) -> Health:
     """Poll health until speaking is ready; end the stage on exit or timeout."""
-    deadline = clock() + READY_TIMEOUT_SECONDS
-    last: Health | None = None
-    while clock() < deadline:
-        require_running(exit_status, last)
-        answer = fetch(base_url)
-        if isinstance(answer, Health):
-            last = answer
-            if answer.speaking.ready:
-                return answer
-        sleep(0.5)
-    detail = "" if last is None else f": {last}"
-    message = f"speaking not ready within {READY_TIMEOUT_SECONDS}s{detail}"
-    raise SystemExit(message)
+    return wait_for_health(
+        base_url,
+        exit_status,
+        lambda health: health if health.speaking.ready else None,
+        "speaking not ready",
+        HealthReads(fetch, clock, sleep),
+    )
 
 
 def measured_on(
