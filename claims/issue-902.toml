@@ -3,6 +3,6 @@ agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
 role = "builder"
 base = "f10160a7608188c16b973c2918eb51730a535b34"
 branch = "claude/issue-902-proof-health-wait"
-scope = ["scripts/proof_runtime.py", "scripts/prove_hearing.py", "tests/scripts/test_proof_runtime.py", "tests/scripts/test_prove_hearing_wait.py", "tests/scripts/test_prove_speech.py"]
+scope = ["scripts/proof_runtime.py", "scripts/prove_hearing.py", "tests/scripts/test_proof_runtime.py", "tests/scripts/test_proof_runtime_card.py", "tests/scripts/test_prove_hearing_wait.py", "tests/scripts/test_prove_speech.py"]
 opened_commit = "19e832feaa3ba13c807276256c3bcc8c6a190031"
 whole_reason = "One loop replaces two, so both proof scripts and both test modules that prove the loop change together; the fleet-command test and the docstrings sit in the same runtime test module."
