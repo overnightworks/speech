@@ -25,6 +25,7 @@ from speech_client import hearing as hearing_module
 from speech_client import speak as speak_module
 from speech_client import utterances as utterances_module
 from speech_client import voice_preference as voice_preference_module
+from speech_client._speech_stream import request_headers, speech_chunks
 from speech_client._transport import base_origin, body_pieces, exchange_stream
 from speech_client.speak import (
     Busy,
@@ -44,6 +45,13 @@ from speech_client.testing import (
     AudioAnswer,
     FakeSpeechService,
     RefusalAnswer,
+)
+from speech_client.wav_framing import (
+    DATA_TAG,
+    FMT_TAG,
+    RIFF_TAG,
+    STREAMING_DATA_SIZE,
+    WAVE_TAG,
 )
 from speech_client.wav_head import wav_header
 from speech_client.wire import (
@@ -507,6 +515,33 @@ def test_a_chunked_ogg_with_the_ogg_signature_is_spoken_when_opus_is_ordered(
     assert outcome == Spoken(_OGG_BODY)
 
 
+def _sends_then_stalls(raw: bytes) -> Answer:
+    def answer(connection: socket.socket, stopped: threading.Event) -> None:
+        connection.sendall(raw)
+        stopped.wait(HOLD_SECONDS)
+
+    return answer
+
+
+def test_an_opus_answer_is_judged_after_its_four_signature_bytes(
+    raw_listener: RawListener,
+) -> None:
+    """An answer that begins `OggS` is audio before the rest of its head arrives."""
+    begun = _OGG_BODY[:7]
+    raw = _OGG_HEAD + chunk(begun)
+    with raw_listener(_sends_then_stalls(raw)) as (base_url, _):
+        chunks = speech_chunks(
+            _bounds(base_url, deadline_seconds=DEADLINE_SECONDS),
+            SPEECH,
+            request_headers(TOKENS, None),
+            ResponseFormat.OPUS,
+        )
+        first = next(chunks)
+        chunks.close()
+
+    assert first == begun
+
+
 @pytest.mark.parametrize("ordered", list(ResponseFormat))
 def test_the_request_orders_the_format_it_was_given(
     ordered: ResponseFormat, raw_listener: RawListener
@@ -697,6 +732,41 @@ def test_the_stream_ends_with_the_exact_seconds_whatever_the_chunking(
 
     assert b"".join(pieces) == wav
     assert end == Finished(len(pcm) // 2 / SAMPLE_RATE)
+
+
+def test_a_format_chunk_after_another_chunk_still_gives_the_exact_seconds() -> None:
+    pcm = b"\x01\x00" * 4410
+    header = wav_header(SAMPLE_RATE)
+    junk = struct.pack("<4sI", b"junk", 4) + b"abcd"
+    wav = header[:12] + junk + header[12:] + pcm
+    parts = tuple(wav[at : at + 1] for at in range(len(wav)))
+
+    with FakeSpeechService() as fake:
+        fake.answer_speech(AudioAnswer(parts))
+        *pieces, end = _streamed_from(fake.origin)
+
+    assert b"".join(pieces) == wav
+    assert end == Finished(len(pcm) // 2 / SAMPLE_RATE)
+
+
+def test_a_head_whose_format_chunk_is_shorter_than_its_fields_is_malformed() -> None:
+    wav = struct.pack(
+        "<4sI4s4sI4sI",
+        RIFF_TAG,
+        STREAMING_DATA_SIZE,
+        WAVE_TAG,
+        FMT_TAG,
+        0,
+        DATA_TAG,
+        STREAMING_DATA_SIZE,
+    )
+    parts = tuple(wav[at : at + 1] for at in range(len(wav)))
+
+    with FakeSpeechService() as fake:
+        fake.answer_speech(AudioAnswer(parts))
+        streamed = _streamed_from(fake.origin)
+
+    assert streamed[-1] == Malformed()
 
 
 def test_a_wav_without_audio_data_is_malformed_in_the_stream_and_the_blocking_call(

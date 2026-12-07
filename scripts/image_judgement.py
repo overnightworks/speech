@@ -24,6 +24,7 @@ from speech_client.outcomes import (
     refusal_outcome,
 )
 from speech_client.realtime_wire import SoundName
+from speech_client.wav_framing import DATA_TAG, riff_chunks
 from speech_client.wire import (
     AI_MARK,
     REFUSAL_STATUS,
@@ -37,7 +38,7 @@ from speech_client.wire import (
 )
 from speech_service.config import app_group
 from speech_service.hearing_models import HearingModel, voiced_floor
-from wav_audio import pcm_from_wav, riff_chunks
+from wav_audio import pcm_from_wav
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -163,19 +164,26 @@ def minting_for(
 
 def ai_mark_of(wav: bytes) -> str | None:
     """The RIFF INFO comment before the `data` chunk, or None."""
-    for chunk_id, start, end in riff_chunks(wav):
-        if chunk_id == b"data":
+    for chunk in riff_chunks(wav):
+        if chunk.tag == DATA_TAG:
             return None
-        if chunk_id == MARK_CHUNK and wav[start + 8 : start + 12] == b"INFO":
-            return wav[start + 20 : end].split(b"\0", 1)[0].decode("ascii", "replace")
+        if (
+            chunk.tag == MARK_CHUNK
+            and wav[chunk.start + 8 : chunk.start + 12] == b"INFO"
+        ):
+            return (
+                wav[chunk.start + 20 : chunk.end]
+                .split(b"\0", 1)[0]
+                .decode("ascii", "replace")
+            )
     return None
 
 
 def without_mark(wav: bytes) -> bytes:
     """The same WAV with its INFO chunk cut out; a WAV with none is no input."""
-    for chunk_id, start, end in riff_chunks(wav):
-        if chunk_id == MARK_CHUNK:
-            return wav[:start] + wav[end:]
+    for chunk in riff_chunks(wav):
+        if chunk.tag == MARK_CHUNK:
+            return wav[: chunk.start] + wav[chunk.end :]
     message = "the WAV has no INFO chunk to cut, so its negative check proves nothing"
     raise SystemExit(message)
 
@@ -199,8 +207,8 @@ def require_marked_wav(wav: bytes) -> None:
         message = "the WAV does not carry the AI mark"
         raise SystemExit(message)
     if not any(
-        chunk_id == b"data" and _audio_bytes(wav, start) > 0
-        for chunk_id, start, _ in riff_chunks(wav)
+        chunk.tag == DATA_TAG and _audio_bytes(wav, chunk.start) > 0
+        for chunk in riff_chunks(wav)
     ):
         message = "the WAV holds no audio"
         raise SystemExit(message)

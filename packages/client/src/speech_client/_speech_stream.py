@@ -25,6 +25,12 @@ from speech_client.outcomes import (
     refusal_outcome,
 )
 from speech_client.realtime_wire import PcmFormat
+from speech_client.wav_framing import (
+    CHUNK_HEADER_BYTES,
+    DATA_TAG,
+    riff_chunks,
+    wav_format,
+)
 from speech_client.wire import (
     EVENT_END,
     SPEECH_PATH,
@@ -44,11 +50,6 @@ if TYPE_CHECKING:
     from http.client import HTTPConnection, HTTPResponse
 
 _REFUSAL_BODY_LIMIT: Final = 64 * 1024
-# The longest container signature: `RIFF`, a size and `WAVE`.
-_SIGNATURE_BYTES: Final = 12
-_CHUNK_HEADER_BYTES: Final = 8
-_RIFF_HEADER_BYTES: Final = 12
-_SAMPLE_RATE_AT: Final = slice(24, 28)
 _EVENT_END_BYTES: Final = EVENT_END.encode()
 # What an event may carry beyond its audio: the envelope and one sentence's marks.
 _EVENT_EXTRA_BYTES: Final = 64 * 1024
@@ -159,7 +160,9 @@ def _signed(
             head += item
         if isinstance(item, OverCap | Malformed | Cut):
             yield item
-        elif not isinstance(item, bytes) or len(head) >= _SIGNATURE_BYTES:
+        elif (
+            not isinstance(item, bytes) or len(head) >= response_format.signature_bytes
+        ):
             yield _judged_head(head, response_format)
             yield from remaining
             return
@@ -207,20 +210,13 @@ def _answer(
         yield _refusal(response)
 
 
-def _data_offset(head: bytes) -> int | None:
-    """Where the PCM begins in `head`, or `None` while the `data` header is partial."""
-    position = _RIFF_HEADER_BYTES
-    formatted = False
-    while position + _CHUNK_HEADER_BYTES <= len(head):
-        chunk_id = head[position : position + 4]
-        size = int.from_bytes(
-            head[position + 4 : position + _CHUNK_HEADER_BYTES], "little"
-        )
-        if chunk_id == b"data":
-            return position + _CHUNK_HEADER_BYTES if formatted else None
-        formatted = formatted or chunk_id == b"fmt "
-        # RIFF chunks are padded to an even size.
-        position += _CHUNK_HEADER_BYTES + size + size % 2
+def _wav_start(head: bytes) -> tuple[int, int] | None:
+    """The PCM offset and rate of `head`, or `None` until a `fmt ` precedes `data`."""
+    for chunk in riff_chunks(head):
+        if chunk.tag == DATA_TAG:
+            pcm_at = chunk.start + CHUNK_HEADER_BYTES
+            format_chunk = wav_format(head[: chunk.start])
+            return None if format_chunk is None else (pcm_at, format_chunk.rate)
     return None
 
 
@@ -238,11 +234,11 @@ class _WavLength:
             self._pcm_bytes += len(piece)
             return
         self._head += piece
-        pcm_at = _data_offset(bytes(self._head))
-        if pcm_at is not None:
+        start = _wav_start(bytes(self._head))
+        if start is not None:
+            pcm_at, self._sample_rate = start
             self._in_data = True
             self._pcm_bytes = len(self._head) - pcm_at
-            self._sample_rate = int.from_bytes(self._head[_SAMPLE_RATE_AT], "little")
             self._head.clear()
 
     def seconds(self) -> float | None:

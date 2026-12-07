@@ -171,9 +171,9 @@ def test_a_proof_client_rejects_a_service_that_does_not_trust_its_key(
 
 
 SPOKEN_WAV = wav_header(SPEAK_SAMPLE_RATE) + b"\x00\x40" * 4
-# The shortest head the client's own reader accepts, a format chunk of four bytes,
-# which the scripts' WAV reader refuses as shorter than a header.
-UNREADABLE_WAV = (
+# A head whose format chunk is shorter than the sixteen bytes a format needs, which
+# the client ends as Malformed.
+SHORT_FORMAT_WAV = (
     b"RIFF\x00\x00\x00\x00WAVEfmt \x04\x00\x00\x00\x00\x00\x00\x00data\x00\x00\x00\x00"
 )
 SILENT_WAV = wav_header(SPEAK_SAMPLE_RATE) + b"\x00\x00" * 4
@@ -244,9 +244,9 @@ def _recording_speech_service(
         ),
         pytest.param(
             health_of(voices={PIPER_VOICES[0]: True}, languages=(Language.DE,)),
-            UNREADABLE_WAV,
-            "not a WAV body",
-            id="an answer that is no WAV",
+            SHORT_FORMAT_WAV,
+            "speak ended as Malformed",
+            id="an answer whose format chunk is too short",
         ),
         pytest.param(
             health_of(voices={PIPER_VOICES[0]: True}, languages=(Language.DE,)),

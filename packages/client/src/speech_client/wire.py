@@ -30,7 +30,7 @@ from pydantic import (
     model_serializer,
 )
 
-from speech_client.wav_framing import RIFF_TAG, WAVE_TAG
+from speech_client.wav_framing import RIFF_HEADER_BYTES, RIFF_TAG, WAVE_TAG
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -68,6 +68,9 @@ _INPUT_WITHOUT_CONTENT: Final = "input must hold a letter or a digit"
 MAX_INSTRUCTIONS_CHARACTERS: Final = 500
 
 
+_OGG_TAG: Final = b"OggS"
+
+
 class ResponseFormat(StrEnum):
     """The audio formats the service speaks, each with its media type and signature."""
 
@@ -79,11 +82,16 @@ class ResponseFormat(StrEnum):
         """The `Content-Type` of a 200 in this format."""
         return _MEDIA_TYPES[self]
 
+    @property
+    def signature_bytes(self) -> int:
+        """How many leading bytes this format's container signature spans."""
+        return RIFF_HEADER_BYTES if self is ResponseFormat.WAV else len(_OGG_TAG)
+
     def begins_like_container(self, body: bytes) -> bool:
         """Whether `body` begins with this format's container signature."""
         if self is ResponseFormat.WAV:
             return body[:4] == RIFF_TAG and body[8:12] == WAVE_TAG
-        return body[:4] == b"OggS"
+        return body[: len(_OGG_TAG)] == _OGG_TAG
 
 
 _MEDIA_TYPES: Final = {

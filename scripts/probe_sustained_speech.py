@@ -52,7 +52,7 @@ from sustained_figures import (
     Tally,
     Timed,
 )
-from wav_audio import FLOAT_TAG, PCM_TAG, pcm_from_wav, wav_format
+from wav_audio import FLOAT_TAG, PCM_TAG, format_and_pcm_from_wav
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -334,8 +334,7 @@ def parse_xml(data: bytes) -> Element:
 
 def decode_wav(data: bytes) -> tuple[int, np.ndarray]:
     """Sample rate and the samples of a mono WAV of 16-bit PCM or 32-bit float."""
-    _, payload = pcm_from_wav(data)
-    fmt = wav_format(data)
+    fmt, payload = format_and_pcm_from_wav(data)
     if fmt.channels != PcmFormat.channels:
         message = f"a WAV with {fmt.channels} channels: the probe reads one"
         raise ValueError(message)
