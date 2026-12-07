@@ -56,7 +56,7 @@ def _host_pins(project: dict[str, Any]) -> tuple[str, ...]:
         if "@" not in requirement
     )
     return tuple(
-        f"{name} @ git+{sources[name]['git']}@{sources[name]['rev']}"
+        f"{name} @ git+{sources[name]['git']}@{sources[name]['tag']}"
         for name in by_name_only
         if name in sources
     )
