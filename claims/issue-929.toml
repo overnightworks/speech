@@ -1,0 +1,8 @@
+claim_id = "7cf7394e67df41a1ba06050dc64b130d"
+agent = "Claude 98c5803c-8dc0-4a3a-a077-a0d1235a81f4"
+role = "builder"
+base = "6260e9d1c8d4c760a49f3d700f03dafa16d0b6b4"
+branch = "claude/issue-929-the-client-owns-the-one-riff-walk"
+scope = ["packages/client/src/speech_client/_speech_stream.py", "packages/client/src/speech_client/wav_framing.py", "packages/client/src/speech_client/wav_head.py", "packages/client/src/speech_client/wire.py", "packages/client/tests/test_speak.py", "scripts/image_judgement.py", "scripts/probe_sustained_speech.py", "scripts/wav_audio.py", "tests/scripts/test_probe_sustained_speech.py", "tests/scripts/test_wav_audio.py"]
+opened_commit = "2c6de6dea61c561c230642aa811764c5c13f2ffc"
+whole_reason = "One concept, the RIFF walk, moves into its owner and every caller switches in the same change; a split would leave a re-export or two walks."
