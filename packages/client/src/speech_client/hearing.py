@@ -678,7 +678,7 @@ class HearingSession:
             case SpeechStopped():
                 moved = event.audio_end_ms + wire.offset_ms
                 wire.stopped[event.item_id] = moved
-                return event.model_copy(update={"audio_end_ms": moved})
+                event = event.model_copy(update={"audio_end_ms": moved})
             case TranscriptCompleted():
                 if event.item_id in wire.stopped:
                     wire.last_turn_end_ms = wire.stopped.pop(event.item_id)
@@ -691,7 +691,7 @@ class HearingSession:
                 | AudioCommitted()
                 | ItemCreated()
             ):
-                pass
+                return event
             case unreachable:
                 assert_never(unreachable)
         return event
