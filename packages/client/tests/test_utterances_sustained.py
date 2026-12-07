@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-import functools
-from typing import TYPE_CHECKING
 
 import pytest
 
-from packages.client.tests.support.hearing_support import CREATED_EVENT
+from packages.client.tests.support.hearing_support import serving
 from packages.client.tests.support.utterances_support import (
     UNASKED_SESSION_UPDATE_DE,
     Browser,
@@ -19,7 +17,7 @@ from packages.client.tests.support.utterances_support import (
     binary_message,
     hear,
     hearing,
-    service_saying,
+    on_fake,
     started,
     stopped,
     sustained,
@@ -32,9 +30,16 @@ from speech_client.realtime_wire import (
     SoundDetection,
     SpeechSustainedFrom,
     SustainedSpeech,
+    SustainFrom,
     parse_client_event,
 )
-from speech_client.testing import transcript_completed
+from speech_client.testing import (
+    Close,
+    Say,
+    SessionAnswer,
+    TakeAudio,
+    transcript_completed,
+)
 from speech_client.utterances import (
     HearingBounds,
     HearingCallbacks,
@@ -50,9 +55,6 @@ from speech_client.utterances import (
 FIRST_FRAME_MS = 100
 SEVEN_WINDOWS_MS = 224
 
-if TYPE_CHECKING:
-    from websockets.asyncio.server import ServerConnection
-
 
 @pytest.mark.parametrize(
     ("callback", "ask"),
@@ -64,19 +66,11 @@ if TYPE_CHECKING:
 def test_the_session_asks_for_sustained_speech_only_when_the_app_passes_the_callback(
     *, callback: bool, ask: SustainedSpeech | None
 ) -> None:
-    arrived: list[str | bytes] = []
+    with serving(SessionAnswer(Close())) as fake:
+        asyncio.run(hear(on_fake(fake), scenario=UtteranceScenario(sustained=callback)))
 
-    async def records(connection: ServerConnection) -> None:
-        arrived.append(await connection.recv())
-
-    asyncio.run(
-        hear(
-            functools.partial(service_saying, records),
-            scenario=UtteranceScenario(sustained=callback),
-        )
-    )
-
-    (first,) = arrived
+    (session,) = fake.sessions
+    (first,) = session.frames
     assert parse_client_event(first).session.audio.input.sustained_speech == ask
     if callback:
         assert b"duration_ms" not in first.encode()
@@ -85,19 +79,16 @@ def test_the_session_asks_for_sustained_speech_only_when_the_app_passes_the_call
 
 
 def test_a_session_with_both_callbacks_asks_for_sounds_and_sustained_speech() -> None:
-    arrived: list[str | bytes] = []
-
-    async def records(connection: ServerConnection) -> None:
-        arrived.append(await connection.recv())
-
-    asyncio.run(
-        hear(
-            functools.partial(service_saying, records),
-            scenario=UtteranceScenario(sounds=True, sustained=True),
+    with serving(SessionAnswer(Close())) as fake:
+        asyncio.run(
+            hear(
+                on_fake(fake),
+                scenario=UtteranceScenario(sounds=True, sustained=True),
+            )
         )
-    )
 
-    (first,) = arrived
+    (session,) = fake.sessions
+    (first,) = session.frames
     asked = parse_client_event(first).session.audio.input
     assert asked.sound_detection == SoundDetection(type="audioset")
     assert asked.sustained_speech == SustainedSpeech()
@@ -201,28 +192,33 @@ def test_the_event_of_the_moment_the_app_named_reaches_its_callback() -> None:
     browser = NamingBrowser(moments, (binary_message(4800),))
     recorder = Recorder(ends_after_first=True)
 
-    async def answers_the_moment(connection: ServerConnection) -> None:
-        await connection.recv()
-        await connection.send(CREATED_EVENT)
-        async for frame in connection:
-            if "sustain_from" in str(frame):
-                from_ms = parse_client_event(str(frame)).from_ms
-                await connection.send(
-                    SpeechSustainedFrom(
-                        item_id="a", from_ms=from_ms, audio_end_ms=from_ms + 224
-                    ).model_dump_json()
-                )
-
-    asyncio.run(
-        hear(
-            functools.partial(service_saying, answers_the_moment),
-            browser,
-            recorder,
-            scenario=UtteranceScenario(sustained=True, moments=moments),
-        )
+    answer = SessionAnswer(
+        TakeAudio(chunks=1, moments=1),
+        Say(
+            SpeechSustainedFrom(
+                item_id="a",
+                from_ms=FIRST_FRAME_MS,
+                audio_end_ms=FIRST_FRAME_MS + SEVEN_WINDOWS_MS,
+            )
+        ),
     )
 
+    with serving(answer) as fake:
+        asyncio.run(
+            hear(
+                on_fake(fake),
+                browser,
+                recorder,
+                scenario=UtteranceScenario(sustained=True, moments=moments),
+            )
+        )
+
+        sent = [parse_client_event(frame) for frame in fake.sessions[0].frames]
+
     assert browser.position == FIRST_FRAME_MS
+    assert [event.from_ms for event in sent if isinstance(event, SustainFrom)] == [
+        FIRST_FRAME_MS
+    ]
     assert recorder.got == [SustainedFrom("a", FIRST_FRAME_MS + SEVEN_WINDOWS_MS)]
 
 

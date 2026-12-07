@@ -1,4 +1,10 @@
-"""The scripted browser, recorder and services the utterance tests share."""
+"""The scripted browser, recorder and services the utterance tests share.
+
+The services are the loopback fake of `speech_client.testing`. Two cases stay
+on a raw peer because the fake serves only what the wire allows: the silent TCP
+peer (`service_not_answering`) and the service that speaks off the wire
+(`service_speaking_nonsense`).
+"""
 
 from __future__ import annotations
 
@@ -43,14 +49,14 @@ from speech_client.utterances import (
 from speech_client.wire import Language
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+    from collections.abc import AsyncIterator, Callable, Mapping
 
     from websockets.asyncio.server import ServerConnection
 
     from speech_client.hearing import Reconnected, TokenSource
     from speech_client.moments import SustainMoments
     from speech_client.realtime_wire import ServerEvent
-    from speech_client.testing import BareAnswer, RefusalAnswer
+    from speech_client.testing import BareAnswer, FakeSpeechService, RefusalAnswer
     from speech_client.utterances import UtteranceOutcome
 
 type Peer = Callable[[], contextlib.AbstractAsyncContextManager[str]]
@@ -245,20 +251,14 @@ class Bounds:
     opening_seconds: float = 5
 
 
-async def speaks_nonsense(connection: ServerConnection) -> None:
+async def _speaks_nonsense(connection: ServerConnection) -> None:
     await connection.send("not json")
     await connection.wait_closed()
 
 
-async def drops_the_connection(connection: ServerConnection) -> None:
-    connection.transport.abort()
-
-
 @contextlib.asynccontextmanager
-async def service_saying(
-    handler: Callable[[ServerConnection], Awaitable[None]],
-) -> AsyncIterator[str]:
-    async with serving_in_loop(handler) as (origin, _):
+async def service_speaking_nonsense() -> AsyncIterator[str]:
+    async with serving_in_loop(_speaks_nonsense) as (origin, _):
         yield origin
 
 
@@ -269,6 +269,16 @@ async def service_answering(
     """The fake, answering the upgrades with `answers`, as a service to hear."""
     with serving(*answers) as fake:
         yield fake.origin
+
+
+def on_fake(fake: FakeSpeechService) -> Peer:
+    """The peer of a fake the test entered itself, to read what it was asked."""
+
+    @contextlib.asynccontextmanager
+    async def peer() -> AsyncIterator[str]:
+        yield fake.origin
+
+    return peer
 
 
 @contextlib.asynccontextmanager
