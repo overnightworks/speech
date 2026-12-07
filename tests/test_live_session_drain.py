@@ -23,7 +23,6 @@ from speech_service.voice_activity import WINDOW_SECONDS
 from tests.support.clock_support import FakeClock
 from tests.support.hear_support import (
     FakeHearing,
-    hear_app,
     hear_runtime,
     loaded,
     multipart_body,
@@ -39,7 +38,7 @@ from tests.support.live_support import (
     commit,
     started,
 )
-from tests.support.speak_support import assert_refusal_body
+from tests.support.speak_support import app_over, assert_refusal_body
 
 _ANNOUNCED_AND_COMPLETED = [
     SessionCreated,
@@ -272,7 +271,7 @@ def test_a_runtime_that_began_to_shut_down_reports_not_ready_and_refuses_new_wor
 ):
     """WIRE-103, WIRE-124, WIRE-129, WIRE-144: the drain refuses new work."""
     runtime = hear_runtime(FakeHearing())
-    client = TestClient(hear_app(runtime))
+    client = TestClient(app_over(runtime))
     runtime.begin_shutdown()
 
     health = client.get("/health").json()

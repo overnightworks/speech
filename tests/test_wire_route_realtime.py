@@ -51,7 +51,6 @@ from tests.support.hear_support import (
     HEARD_TEXT,
     WAIT_SECONDS,
     FakeHearing,
-    hear_app,
     hear_runtime,
     hearing_gate_is_free,
     multipart_body,
@@ -78,7 +77,7 @@ from tests.support.live_support import (
     update,
     windows,
 )
-from tests.support.speak_support import assert_refusal_body
+from tests.support.speak_support import app_over, assert_refusal_body
 
 URL = f"{REALTIME_PATH}?intent=transcription"
 
@@ -88,7 +87,7 @@ def _received(socket: WebSocketTestSession) -> ServerEvent:
 
 
 def _client(engine: FakeHearing | None = None, **settings: float) -> TestClient:
-    return TestClient(hear_app(hear_runtime(engine or FakeHearing()), **settings))
+    return TestClient(app_over(hear_runtime(engine or FakeHearing()), **settings))
 
 
 def _denied(
@@ -373,7 +372,7 @@ def test_a_caller_without_tokens_is_told_so_before_anything_else() -> None:
     """WIRE-50, WIRE-51, WIRE-97: a caller without tokens is told so first."""
     runtime = hear_runtime(None)
     assert runtime.hearing.open_session(1)
-    client = TestClient(hear_app(runtime, max_hearing_sessions=1))
+    client = TestClient(app_over(runtime, max_hearing_sessions=1))
 
     denial = _denied(client, headers={})
 
@@ -428,7 +427,7 @@ def test_an_upgrade_that_is_not_the_one_route_is_denied(
 
 def test_hearing_that_is_unavailable_denies_the_upgrade() -> None:
     """WIRE-51, WIRE-103: hearing that is unavailable denies the upgrade."""
-    client = TestClient(hear_app(hear_runtime(None)))
+    client = TestClient(app_over(hear_runtime(None)))
 
     _assert_denied(
         _denied(client),
@@ -483,7 +482,7 @@ def _upgrade_scope() -> dict[str, object]:
 def test_a_session_cancelled_twice_frees_its_place_and_hears_no_final() -> None:
     engine = FakeHearing()
     runtime = hear_runtime(engine)
-    app = hear_app(runtime, max_hearing_sessions=1)
+    app = app_over(runtime, max_hearing_sessions=1)
     messages = [
         {"type": "websocket.connect"},
         {"type": "websocket.receive", "text": append(audio(0.5))},

@@ -21,8 +21,8 @@
 "tests/scripts/test_prove_image.py" = { helpers = 1 }
 "tests/support/elapsed_support.py" = { helpers = 1 }
 "tests/support/gpu_voice_support.py" = { helpers = 1 }
-"tests/support/hear_support.py" = { helpers = 2 }
-"tests/support/speak_support.py" = { helpers = 3 }
+"tests/support/hear_support.py" = { helpers = 1 }
+"tests/support/speak_support.py" = { helpers = 2 }
 "tests/test_admission_gate.py" = { helpers = 1 }
 "tests/test_admission_gate_finals.py" = { helpers = 1 }
 "tests/test_card.py" = { helpers = 1 }

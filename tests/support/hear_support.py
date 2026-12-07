@@ -15,12 +15,10 @@ from speech_client.wire import (
     Language,
 )
 from speech_service.clock import LoopClock
-from speech_service.config import Settings
-from speech_service.control import create_control_app
 from speech_service.hearing import DRAIN_TURN_SECONDS, Heard, Hearing
 from tests.support.detector_support import LevelDetector
 from tests.support.fakes_support import fake_runtime, sine_pcm
-from tests.support.identity_support import valid_callers, valid_headers
+from tests.support.identity_support import valid_headers
 from tests.support.poll_support import wait_until_on_loop
 from tests.support.speak_support import SpeakCall, speak_scope
 from wav_audio import pcm_from_wav
@@ -171,11 +169,6 @@ def hear_runtime(engine: FakeHearing | None, clock: Clock | None = None) -> Runt
     runtime = fake_runtime(hearing=Hearing(engine, clock or LoopClock()))
     runtime.load()
     return runtime
-
-
-def hear_app(runtime: Runtime, **settings: float) -> FastAPI:
-    """The private app over `runtime`."""
-    return create_control_app(Settings(**settings), runtime, valid_callers())
 
 
 def recording(seconds: float = 0.5) -> bytes:

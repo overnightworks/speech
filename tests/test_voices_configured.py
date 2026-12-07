@@ -11,7 +11,6 @@ from starlette.websockets import WebSocketDisconnect
 
 from shipped_catalogue import PIPER_VOICES
 from speech_client.wire import VOICES, Health, Language, VoiceId
-from speech_service.config import Settings
 from speech_service.control import create_control_app
 from tests.support.fakes_support import FakeSpeaking
 from tests.support.gpu_voice_support import (
@@ -24,7 +23,6 @@ from tests.support.identity_support import (
     MINTING,
     OTHER_MINTING,
     callers_of_two_apps,
-    valid_callers,
     valid_headers,
 )
 from tests.support.launcher_support import SERVER_WAIT_SECONDS, received_requests
@@ -34,8 +32,8 @@ from tests.support.speak_support import (
     app_over,
     assert_unavailable,
     post_speech,
+    speak_app,
     speak_body,
-    speaking_runtime,
     wav_body,
 )
 from wav_audio import pcm_from_wav
@@ -214,9 +212,7 @@ def test_a_selection_file_from_an_older_build_is_ignored_and_nothing_is_written(
 def test_voice_administration_is_not_mounted(method: str, path: str) -> None:
     """WIRE-130: voice administration is not mounted."""
     speaking = FakeSpeaking()
-    client = TestClient(
-        create_control_app(Settings(), speaking_runtime(speaking), valid_callers())
-    )
+    client = TestClient(speak_app(speaking))
 
     response = client.request(method, path)
 
@@ -226,9 +222,7 @@ def test_voice_administration_is_not_mounted(method: str, path: str) -> None:
 
 def test_hearing_is_not_mounted() -> None:
     """WIRE-130: hearing is not mounted."""
-    client = TestClient(
-        create_control_app(Settings(), speaking_runtime(), valid_callers())
-    )
+    client = TestClient(speak_app())
 
     with pytest.raises(WebSocketDisconnect), client.websocket_connect("/hear"):
         pass
