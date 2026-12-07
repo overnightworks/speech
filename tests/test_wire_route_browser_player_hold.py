@@ -7,6 +7,7 @@ see the shared stage.
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 from typing import TYPE_CHECKING
 
@@ -27,6 +28,7 @@ from tests.support.browser_player_support import (
     MARKER_STREAMED,
     MIN_QUANTA_CHECKED,
     OTHER,
+    PAUSED_SOUND,
     RESUMES_FOR_START_AND_RESUME,
     SHORT,
     SILENT_PEAK,
@@ -129,6 +131,7 @@ def test_pause_ramps_the_output_down_without_a_click_and_holds_the_sound(
         )
     )
 
+    assert seen.keys() == json.loads(PAUSED_SOUND.read_text()).keys()
     [paused_at] = action_times(seen, "pause")
     edge = edge_peaks(seen, "pause")
     assert largest_step(edge) < CLICK_STEP

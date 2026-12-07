@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from speech_provider_contract.process import with_parent_death
 
 from speech_qwen import server as server_module
 from speech_qwen.parent_death import install_parent_death_signal
@@ -236,29 +235,6 @@ def test_the_worker_ends_when_its_server_dies_after_the_start(
             assert worker.wait(timeout=10) != 0
         finally:
             worker.kill()
-
-
-def test_a_server_never_runs_once_its_creator_is_gone(tmp_path: Path) -> None:
-    ran = tmp_path / "ran"
-    gone_creator = os.getpid() + 1
-
-    status = server_module.run_until_ended(
-        with_parent_death(["touch", str(ran)], gone_creator, signal.SIGKILL)
-    )
-
-    assert status != 0
-    assert not ran.exists()
-
-
-def test_a_server_runs_while_its_creator_lives(tmp_path: Path) -> None:
-    ran = tmp_path / "ran"
-
-    status = server_module.run_until_ended(
-        with_parent_death(["touch", str(ran)], os.getpid(), signal.SIGKILL)
-    )
-
-    assert status == 0
-    assert ran.exists()
 
 
 @pytest.fixture

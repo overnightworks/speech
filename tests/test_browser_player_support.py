@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from tests.support import browser_player_support
 from tests.support.browser_player_support import (
+    PAUSED_SOUND,
     Recording,
     SteppedStage,
     action_times,
@@ -22,11 +22,9 @@ from tests.support.browser_player_support import (
 from tests.support.browser_support import AppSide
 
 if TYPE_CHECKING:
-    from playwright.async_api import Page
+    from pathlib import Path
 
-# What the page showed a cell that heard a sound and paused it: the page's
-# `snapshot()` as the pause cell returned it, recorded again when its shape changes.
-PAUSED_SOUND = Path(__file__).parent / "fixtures" / "browser" / "paused_sound.json"
+    from playwright.async_api import Page
 
 
 class StalledPage:
