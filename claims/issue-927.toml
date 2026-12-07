@@ -1,7 +1,0 @@
-claim_id = "c9ffaa3156794ae38e9c466f094e2119"
-agent = "Claude 98c5803c-8dc0-4a3a-a077-a0d1235a81f4"
-role = "builder"
-base = "6260e9d1c8d4c760a49f3d700f03dafa16d0b6b4"
-branch = "claude/issue-927-speech-takes-webauth-0-58-0"
-scope = ["pyproject.toml", "tests/support/browser_support.py", "uv.lock"]
-opened_commit = "7cc266b8cb503d40f16564251c691405c152e63f"
