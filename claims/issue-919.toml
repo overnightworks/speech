@@ -1,8 +1,0 @@
-claim_id = "30a942c6b8e8416daee004a192aad137"
-agent = "Claude 98c5803c-8dc0-4a3a-a077-a0d1235a81f4"
-role = "builder"
-base = "f52dd6d2e5ea4d65acf95acce0dc7389c6420955"
-branch = "claude/issue-919-the-reconnect-verdicts-and-speakingbound"
-scope = ["packages/client/src/speech_client/_reconnect.py", "packages/client/src/speech_client/_speech_stream.py", "packages/client/src/speech_client/hearing.py", "packages/client/src/speech_client/speak.py", "packages/client/tests/test_hearing.py", "packages/client/tests/test_speak.py"]
-opened_commit = "2e8af3ac295942996312c82607210ad4e87b59c2"
-whole_reason = "Two record-home moves inside the client's speak and hearing modules whose tests follow them; split, each half edits the same four modules."
