@@ -25,6 +25,7 @@ from speech_client.wire import (
     AUTHENTICATE_HEADER,
     AUTHORIZATION_HEADER,
     WORKLOAD_TOKEN_HEADER,
+    CallerTokens,
     RefusalCode,
     speech_request_headers,
 )
@@ -433,7 +434,7 @@ def test_a_valid_pair_with_an_invalid_body_is_unprocessable() -> None:
     response = post_speech(
         issuer.client,
         b"{}",
-        speech_request_headers(workload_token=workload, person_token=person),
+        speech_request_headers(CallerTokens(workload, person)),
     )
 
     assert response.status_code == HTTP_422_UNPROCESSABLE_CONTENT
@@ -498,7 +499,7 @@ def test_no_log_record_holds_a_token_a_subject_or_the_input(
         "SENTINEL-KEY-SET-CREDENTIAL",
     ]
     body = speak_body(text="Zebrakuchen")
-    headers = speech_request_headers(workload_token=workload, person_token=person)
+    headers = speech_request_headers(CallerTokens(workload, person))
     post_speech(issuer.client, body, headers)
     post_speech(issuer.client, body, {})
     post_speech(issuer.client, body, headers | {WORKLOAD_TOKEN_HEADER: person})

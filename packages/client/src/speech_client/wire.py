@@ -499,19 +499,19 @@ class CallerTokens:
     person_token: str = field(repr=False)
 
 
-def token_headers(*, workload_token: str, person_token: str) -> dict[str, str]:
+def token_headers(tokens: CallerTokens) -> dict[str, str]:
     """The app's token and the person's, for a request whose transport sets the type."""
     return {
-        WORKLOAD_TOKEN_HEADER: workload_token,
-        AUTHORIZATION_HEADER: f"Bearer {person_token}",
+        WORKLOAD_TOKEN_HEADER: tokens.workload_token,
+        AUTHORIZATION_HEADER: f"Bearer {tokens.person_token}",
     }
 
 
-def speech_request_headers(*, workload_token: str, person_token: str) -> dict[str, str]:
+def speech_request_headers(tokens: CallerTokens) -> dict[str, str]:
     """The headers a caller posts with the body: the content type and both tokens."""
     return {
         CONTENT_TYPE_HEADER: JSON_MEDIA_TYPE,
-        **token_headers(workload_token=workload_token, person_token=person_token),
+        **token_headers(tokens),
     }
 
 

@@ -604,9 +604,7 @@ def test_the_request_is_the_wires_body_and_headers() -> None:
     assert asked.request.model_dump_json().encode() == speech_request_body(
         SPEECH, ResponseFormat.WAV
     )
-    expected = speech_request_headers(
-        workload_token=WORKLOAD_TOKEN, person_token=PERSON_TOKEN
-    )
+    expected = speech_request_headers(TOKENS)
     assert all(asked.headers[name.lower()] == value for name, value in expected.items())
 
 

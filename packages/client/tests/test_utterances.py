@@ -123,7 +123,7 @@ def test_one_session_goes_to_the_origin_with_both_tokens_and_the_languages() -> 
     (session,) = fake.sessions
     assert outcome == Closed()
     assert (
-        token_headers(workload_token=WORKLOAD_TOKEN, person_token=PERSON_TOKEN).items()
+        token_headers(CallerTokens(WORKLOAD_TOKEN, PERSON_TOKEN)).items()
         <= {name.title(): value for name, value in asked.headers.items()}.items()
     )
     assert session.frames[0] == (

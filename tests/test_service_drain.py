@@ -106,9 +106,7 @@ class _Pair:
     def headers(self) -> dict[str, str]:
         """The request headers of freshly minted tokens the processes accept."""
         tokens = mint_pair(load_minting(self.minting_path))
-        return speech_request_headers(
-            workload_token=tokens.workload_token, person_token=tokens.person_token
-        )
+        return speech_request_headers(tokens)
 
 
 @pytest.fixture

@@ -255,9 +255,7 @@ class _WavLength:
 def request_headers(tokens: CallerTokens, traceparent: str | None) -> dict[str, str]:
     """The headers of one speak request: the content type, both tokens and the trace."""
     return {
-        **speech_request_headers(
-            workload_token=tokens.workload_token, person_token=tokens.person_token
-        ),
+        **speech_request_headers(tokens),
         **given_traceparent_headers(traceparent),
     }
 

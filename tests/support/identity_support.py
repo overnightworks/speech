@@ -244,9 +244,7 @@ def valid_headers(
 ) -> dict[str, str]:
     """The wire headers of a valid pair, without the content type."""
     tokens = valid_tokens(clock, minting)
-    return speech_request_headers(
-        workload_token=tokens.workload_token, person_token=tokens.person_token
-    )
+    return speech_request_headers(tokens)
 
 
 def altered(

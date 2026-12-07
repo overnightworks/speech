@@ -19,6 +19,7 @@ from starlette.status import (
 
 from speech_client.wire import (
     WORKLOAD_TOKEN_HEADER,
+    CallerTokens,
     RefusalCode,
     speech_request_headers,
 )
@@ -103,7 +104,7 @@ def speak(wire: TestClient, workload: str, person: str | None) -> ClientResponse
     if person is None:
         headers = {WORKLOAD_TOKEN_HEADER: workload}
     else:
-        headers = speech_request_headers(workload_token=workload, person_token=person)
+        headers = speech_request_headers(CallerTokens(workload, person))
     return post_speech(wire, speak_body(), headers)
 
 

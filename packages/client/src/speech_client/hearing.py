@@ -571,10 +571,7 @@ class HearingSession:
         return await _Connect(
             self._url,
             additional_headers={
-                **token_headers(
-                    workload_token=tokens.workload_token,
-                    person_token=tokens.person_token,
-                ),
+                **token_headers(tokens),
                 **self._traceparent_headers,
             },
             open_timeout=None,
