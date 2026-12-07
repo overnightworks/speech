@@ -1,8 +1,0 @@
-claim_id = "c58dc1eccdbb43e4abdb3a6be38acb61"
-agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
-role = "builder"
-base = "6943a3602f4379d4cff74b802b299d431ee8362c"
-branch = "claude/issue-898-one-app-over"
-scope = ["quality/baseline.toml", "tests/support/hear_support.py", "tests/support/speak_support.py", "tests/test_hearing_submission.py", "tests/test_live_session_drain.py", "tests/test_service_hearing.py", "tests/test_voices_configured.py", "tests/test_wire_route_early_leave.py", "tests/test_wire_route_hearing.py", "tests/test_wire_route_hearing_places.py", "tests/test_wire_route_realtime.py"]
-opened_commit = "d31ad07ecae2254a77fcc76776e494ec0b49f48c"
-whole_reason = "The twin goes only when every hearing caller imports the one helper and the baseline falls with it, so the two support modules, the hearing and inline-copy modules and the baseline change together."
