@@ -63,7 +63,7 @@ if TYPE_CHECKING:
 
 # An opening bound a stalled service passes at once, far below the deadline.
 STALLED_OPENING_SECONDS = 0.3
-SECRET_WORDS = "heard-secret-words"  # noqa: S105 - a scenario value
+SECRET_WORDS = "heard-secret-words"
 DISCONNECT = {"type": "websocket.disconnect", "code": 1001}
 
 

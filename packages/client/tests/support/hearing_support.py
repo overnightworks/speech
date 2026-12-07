@@ -38,8 +38,8 @@ if TYPE_CHECKING:
     from speech_client.testing import BareAnswer, RefusalAnswer, UpgradeAsked
 
 LOOPBACK = "127.0.0.1"
-WORKLOAD_TOKEN = "workload-secret"  # noqa: S105 - a scenario value
-PERSON_TOKEN = "person-secret"  # noqa: S105 - a scenario value
+WORKLOAD_TOKEN = "workload-secret"
+PERSON_TOKEN = "person-secret"
 HEARD_TEXT = "heard-secret-words"
 OPENING_MARGIN = 2  # met in time, below the close timeout (10 s)
 

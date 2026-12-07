@@ -93,6 +93,8 @@ select = ["ALL"]
 ignore = [
     "COM812",
     "CPY001",
+    # A password text at a name is quality's secret rule's to judge.
+    "S105",
 ]
 
 [tool.ruff.lint.flake8-type-checking]

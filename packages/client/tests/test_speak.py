@@ -73,8 +73,8 @@ if TYPE_CHECKING:
     from support.listener_support import Answer, RawListener
 
 VOICE = VoiceId.THORSTEN
-WORKLOAD_TOKEN = "workload-token"  # noqa: S105 - a stand-in the raw listener never checks
-PERSON_TOKEN = "person-token"  # noqa: S105 - a stand-in the raw listener never checks
+WORKLOAD_TOKEN = "workload-token"
+PERSON_TOKEN = "person-token"
 DEADLINE_SECONDS = 0.5
 # How long a dripping server holds the call: the long wait a deadline must cut short.
 HOLD_SECONDS = 30.0
