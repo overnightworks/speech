@@ -17,6 +17,12 @@ INT16_SCALE: Final = PcmFormat.full_scale
 LIVE_INPUT_RATE: Final = SessionInput().format.rate
 # The rate Whisper, Silero and the sound model take.
 HEARING_SAMPLE_RATE: Final = 16_000
+_MILLISECONDS_PER_SECOND: Final = 1000
+
+
+def whole_milliseconds(samples: int, rate: int = HEARING_SAMPLE_RATE) -> int:
+    """The whole milliseconds `samples` span at `rate`, the rest cut off."""
+    return samples * _MILLISECONDS_PER_SECOND // rate
 
 
 class Resampler:

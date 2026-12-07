@@ -85,7 +85,7 @@ trace the session was entered in does, as for `HearingSession`.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from speech_client.hearing import (
     HearingBounds,
@@ -95,8 +95,12 @@ from speech_client.hearing import (
 )
 from speech_client.moments import SustainMoments
 from speech_client.realtime_wire import (
-    ErrorEvent,
+    AudioCommitted,
+    FailedEvent,
+    ItemCreated,
     ServerEventError,
+    SessionCreated,
+    SessionUpdated,
     SoundDetected,
     SoundName,
     SpeechStarted,
@@ -106,7 +110,6 @@ from speech_client.realtime_wire import (
     SustainedSpeech,
     TranscriptCompleted,
     TranscriptDelta,
-    TranscriptFailed,
 )
 from speech_client.relay import HopClose, RelayOutcome, relay
 from speech_client.wire import CallerTokens
@@ -271,16 +274,28 @@ class _Mapping:
                 await self._on_sound(event)
             case SpeechSustained():
                 await self._on_sustained(event)
-            case TranscriptDelta() if self.callbacks.on_partial is not None:
-                text = self.items.text.get(event.item_id, "") + event.delta
-                self.items.text[event.item_id] = text
-                await self.callbacks.on_partial(Partial(text))
+            case TranscriptDelta():
+                await self._on_delta(event)
             case TranscriptCompleted():
                 await self._completed(event)
-            case TranscriptFailed() | ErrorEvent():
-                raise _ServiceFailedError(event.error.code)
-            case _:
+            case failed if isinstance(failed, FailedEvent.__value__):
+                raise _ServiceFailedError(failed.error.code)
+            case (
+                SessionCreated()
+                | SessionUpdated()
+                | SpeechSustainedFrom()
+                | AudioCommitted()
+                | ItemCreated()
+            ):
                 return
+            case unreachable:
+                assert_never(unreachable)
+
+    async def _on_delta(self, event: TranscriptDelta) -> None:
+        if self.callbacks.on_partial is not None:
+            text = self.items.text.get(event.item_id, "") + event.delta
+            self.items.text[event.item_id] = text
+            await self.callbacks.on_partial(Partial(text))
 
     async def _on_speech(self, event: SpeechStarted | SpeechStopped) -> None:
         match event:

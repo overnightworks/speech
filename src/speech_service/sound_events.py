@@ -16,7 +16,7 @@ import numpy as np
 
 from speech_client.realtime_wire import SoundName
 from speech_service.config import setting_variable
-from speech_service.pcm import HEARING_SAMPLE_RATE, INT16_SCALE
+from speech_service.pcm import HEARING_SAMPLE_RATE, INT16_SCALE, whole_milliseconds
 from speech_service.voice_activity import one_thread_session
 
 if TYPE_CHECKING:
@@ -132,8 +132,8 @@ class SoundStream:
         window = self._tail[offset : offset + WINDOW_SAMPLES]
         return SoundWindow(
             (window.astype(np.float32) / INT16_SCALE)[None],
-            start * 1000 // HEARING_SAMPLE_RATE,
-            (start + WINDOW_SAMPLES) * 1000 // HEARING_SAMPLE_RATE,
+            whole_milliseconds(start),
+            whole_milliseconds(start + WINDOW_SAMPLES),
         )
 
     def scored(self, window: SoundWindow, scores: Scores) -> list[DetectedSound]:
