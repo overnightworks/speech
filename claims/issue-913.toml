@@ -1,0 +1,8 @@
+claim_id = "852943022b5c4d3787c6e345d3a725cc"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "22ffab1018bfdea82260d1a524d54693995f95c8"
+branch = "claude/issue-913-say-text"
+scope = ["packages/browser/package.json", "packages/client/pyproject.toml", "packages/client/src/speech_client/testing", "packages/client/tests", "providers/provider-contract/pyproject.toml", "providers/qwen/uv.lock", "pyproject.toml", "quality/baseline.toml", "uv.lock"]
+opened_commit = "bbae086488e3ff97fe1a9276ad026580bd8fdb54"
+whole_reason = "One kit step, its two callers in speech's tests and the version that ships it to presentator in one release."
