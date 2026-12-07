@@ -1,0 +1,8 @@
+claim_id = "5335f4cbad9c4e639693371037239469"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "f10160a7608188c16b973c2918eb51730a535b34"
+branch = "claude/issue-903-tests-stop-restating"
+scope = ["providers/qwen/tests/test_server.py", "tests/scripts/test_voice_lines.py", "tests/support/browser_player_support.py", "tests/test_browser_player_support.py", "tests/test_wire_route_browser_player_hold.py"]
+opened_commit = "0eb713ede6bf761c10787405f3360b1c0276e7e2"
+whole_reason = "Three test-only findings of one audit slice, each a few lines in its own file, land as one lane because none alone earns a review round."
