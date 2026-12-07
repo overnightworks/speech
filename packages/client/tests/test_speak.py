@@ -25,6 +25,7 @@ from speech_client import hearing as hearing_module
 from speech_client import speak as speak_module
 from speech_client import utterances as utterances_module
 from speech_client import voice_preference as voice_preference_module
+from speech_client._speech_stream import request_headers, speech_chunks
 from speech_client._transport import base_origin, body_pieces, exchange_stream
 from speech_client.speak import (
     Busy,
@@ -512,6 +513,33 @@ def test_a_chunked_ogg_with_the_ogg_signature_is_spoken_when_opus_is_ordered(
         outcome = _speak(_bounds(base_url), response_format=ResponseFormat.OPUS)
 
     assert outcome == Spoken(_OGG_BODY)
+
+
+def _sends_then_stalls(raw: bytes) -> Answer:
+    def answer(connection: socket.socket, stopped: threading.Event) -> None:
+        connection.sendall(raw)
+        stopped.wait(HOLD_SECONDS)
+
+    return answer
+
+
+def test_an_opus_answer_is_judged_after_its_four_signature_bytes(
+    raw_listener: RawListener,
+) -> None:
+    """An answer that begins `OggS` is audio before the rest of its head arrives."""
+    begun = _OGG_BODY[:7]
+    raw = _OGG_HEAD + chunk(begun)
+    with raw_listener(_sends_then_stalls(raw)) as (base_url, _):
+        chunks = speech_chunks(
+            _bounds(base_url, deadline_seconds=DEADLINE_SECONDS),
+            SPEECH,
+            request_headers(TOKENS, None),
+            ResponseFormat.OPUS,
+        )
+        first = next(chunks)
+        chunks.close()
+
+    assert first == begun
 
 
 @pytest.mark.parametrize("ordered", list(ResponseFormat))
