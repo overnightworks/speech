@@ -774,6 +774,18 @@ def test_a_speak_held_after_its_status_ends_past_the_deadline(
     assert time.monotonic() - began < well_before(HOLD_SECONDS)
 
 
+@pytest.mark.parametrize("held_before", [2, 99], ids=["at-the-end", "past-the-end"])
+def test_an_answer_held_at_or_past_its_last_part_is_held_before_its_end(
+    held_before: int,
+) -> None:
+    """The parts arrive and the last chunk does not, so the deadline ends the call."""
+    with FakeSpeechService() as fake:
+        fake.answer_speech(AudioAnswer(held_before=held_before))
+        outcome = _speak(_bounds(fake.origin, deadline_seconds=DEADLINE_SECONDS))
+
+    assert outcome == PastDeadline()
+
+
 def test_a_stream_paused_between_its_parts_finishes_once_the_rest_comes() -> None:
     """The first part reaches the caller while the rest is held."""
     first = wav_header(SAMPLE_RATE) + b"\x01\x00" * 100

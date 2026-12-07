@@ -44,6 +44,7 @@ from speech_client.testing import (
     wait_until,
 )
 from speech_client.wire import (
+    CONTENT_TYPE_HEADER,
     HEALTH_PATH,
     REALTIME_PATH,
     SPEECH_PATH,
@@ -51,9 +52,11 @@ from speech_client.wire import (
     Health,
     Language,
     RefusalCode,
+    ResponseFormat,
     Speech,
     VoiceId,
     refusal,
+    speech_request_body,
 )
 
 if TYPE_CHECKING:
@@ -329,12 +332,49 @@ def test_an_audio_append_that_is_no_pcm16_ends_the_session_and_fails_the_exit(
     assert audio not in str(defect)
 
 
+def test_a_hold_before_the_first_chunk_leaves_the_status_and_headers_out() -> None:
+    """WIRE-90: the 200 and its headers leave while the body is held."""
+    answer = AudioAnswer(held_before=0)
+    body = speech_request_body(SPEECH, ResponseFormat.WAV)
+
+    with FakeSpeechService() as fake:
+        fake.answer_speech(answer)
+        connection = HTTPConnection(urlsplit(fake.origin).netloc, timeout=5)
+        try:
+            connection.request("POST", SPEECH_PATH, body)
+            response = connection.getresponse()
+            head = (
+                response.status,
+                response.getheader("Transfer-Encoding"),
+                response.getheader(CONTENT_TYPE_HEADER),
+            )
+            fake.release()
+            sent = response.read()
+        finally:
+            connection.close()
+
+    assert head == (HTTPStatus.OK, "chunked", ResponseFormat.WAV.media_type)
+    assert sent == b"".join(answer.parts)
+
+
+def test_release_outside_the_context_has_nothing_to_open() -> None:
+    fake = FakeSpeechService()
+    fake.release()
+    with fake:
+        pass
+    fake.release()
+
+
 def test_a_held_answer_still_held_at_the_exit_is_cancelled_without_a_defect() -> None:
     fake = FakeSpeechService()
     fake.answer_speech(AudioAnswer(held_before=1))
 
     with fake:
-        stream = speak_stream(SpeakingBounds(fake.origin, 5, 1024), SPEECH, TOKENS)
+        stream = speak_stream(
+            SpeakingBounds(fake.origin, deadline_seconds=5, cap_bytes=1024),
+            SPEECH,
+            TOKENS,
+        )
         next(stream)
 
     assert list(stream) == [Cut()]

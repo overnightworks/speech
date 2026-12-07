@@ -129,6 +129,7 @@ class FakeSpeechService:
     def __init__(self) -> None:
         """Offer every voice of the catalogue as ready and answer a WAV."""
         self._lock = threading.Lock()
+        self._serving = False
         self._health_answers = deque([health_offering(VOICES)])
         self._speech_answers: deque[AudioAnswer | RefusalAnswer] = deque(
             [AudioAnswer()]
@@ -166,8 +167,13 @@ class FakeSpeechService:
             self._upgrade_answers = deque([first, *rest])
 
     def release(self) -> None:
-        """Open the hold of every speak answer taken so far; later ones hold on."""
+        """Open the hold of every speak answer taken so far; later ones hold on.
+
+        Outside the context no answer is held, so it opens nothing.
+        """
         with self._lock:
+            if not self._serving:
+                return
             opened, self._gate = self._gate, asyncio.Event()
         self._loop.call_soon_threadsafe(opened.set)
 
@@ -208,10 +214,14 @@ class FakeSpeechService:
         )
         port = self._server.sockets[0].getsockname()[1]
         self.origin = urlunsplit(("http", f"{_LOOPBACK}:{port}", "", "", ""))
+        with self._lock:
+            self._serving = True
         return self
 
     def __exit__(self, *_error: object) -> None:
         """Stop, then raise what the fake took off the wire."""
+        with self._lock:
+            self._serving = False
         failures = asyncio.run_coroutine_threadsafe(self._stop(), self._loop).result(
             timeout=_STOP_SECONDS
         )
