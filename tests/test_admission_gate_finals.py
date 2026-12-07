@@ -4,14 +4,10 @@ import asyncio
 
 from speech_service.admission_gate import AdmissionGate
 from tests.support.clock_support import FakeClock
+from tests.support.poll_support import settle
 
 MANY_WAITERS = 100
 WAIT_SECONDS = 5.0
-
-
-async def _settle() -> None:
-    for _ in range(3):
-        await asyncio.sleep(0)
 
 
 def test_finals_are_served_in_arrival_order_before_every_waiting_file_job() -> None:
@@ -37,10 +33,10 @@ def test_finals_are_served_in_arrival_order_before_every_waiting_file_job() -> N
             lease.close()
 
         tasks = [asyncio.create_task(file_job())]
-        await _settle()
+        await settle()
         for name in ("first", "second"):
             tasks.append(asyncio.create_task(final(name)))
-            await _settle()
+            await settle()
         running.close()
         await asyncio.wait_for(asyncio.gather(*tasks), WAIT_SECONDS)
         return served
@@ -79,7 +75,7 @@ def test_a_final_that_expires_in_the_queue_leaves_the_running_lease_alone() -> N
         next_job = asyncio.create_task(
             gate.acquire(clock.now() + WAIT_SECONDS, MANY_WAITERS)
         )
-        await _settle()
+        await settle()
         running.close()
         served_after = await asyncio.wait_for(next_job, WAIT_SECONDS) is not None
         return expired, still_held, served_after
@@ -119,11 +115,11 @@ def test_a_cancelled_final_leaves_the_gate_to_the_next_final() -> None:
         running = gate.try_acquire()
         assert running is not None
         cancelled = asyncio.create_task(gate.acquire_final(clock.now() + WAIT_SECONDS))
-        await _settle()
+        await settle()
         next_in_line = asyncio.create_task(
             gate.acquire_final(clock.now() + WAIT_SECONDS)
         )
-        await _settle()
+        await settle()
         cancelled.cancel()
         await asyncio.gather(cancelled, return_exceptions=True)
         running.close()

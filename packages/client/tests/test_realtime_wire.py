@@ -6,7 +6,7 @@ from typing import get_args
 
 import pytest
 
-from packages.client.tests.support.hearing_support import each_server_event
+from packages.client.tests.support.server_events_support import each_server_event
 from speech_client.realtime_wire import (
     AudioAppend,
     AudioCommit,

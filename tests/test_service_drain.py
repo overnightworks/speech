@@ -61,8 +61,8 @@ from tests.support.drain_server_support import (
     HEARING_HOLD_FILE_VARIABLE,
     RELEASE_FILE_VARIABLE,
 )
-from tests.support.fakes_support import SPEAK_SAMPLE_RATE, sine_pcm
-from tests.support.hear_support import HEARD_TEXT, MULTIPART, multipart_body, recording
+from tests.support.fakes_support import SPEAK_SAMPLE_RATE
+from tests.support.hear_support import HEARD_TEXT, MULTIPART, multipart_body
 from tests.support.live_support import (
     SPEECH_LEVEL,
     append,
@@ -72,6 +72,7 @@ from tests.support.live_support import (
 from tests.support.poll_support import wait_until, wait_until_async
 from tests.support.speak_support import speak_body
 from tests.support.tcp_server_support import free_loopback_port, wait_until_listening
+from tests.support.tone_support import recording, sine_pcm
 from wav_audio import pcm_from_wav
 
 if TYPE_CHECKING:

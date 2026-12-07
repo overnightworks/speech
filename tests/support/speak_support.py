@@ -25,8 +25,9 @@ from speech_client.wire import (
 )
 from speech_service.config import Settings
 from speech_service.control import create_control_app
-from tests.support.fakes_support import FakeSpeaking, fake_runtime, sine_pcm
+from tests.support.fakes_support import FakeSpeaking, fake_runtime
 from tests.support.identity_support import valid_callers, valid_headers
+from tests.support.tone_support import sine_pcm
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping

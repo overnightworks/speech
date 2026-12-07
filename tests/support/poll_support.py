@@ -92,3 +92,9 @@ async def wait_until_on_loop(
 ) -> None:
     """`wait_until` for a condition that must run on the event loop, not in a thread."""
     assert await poll_on_loop(condition, within=within, interval=interval), waited_for
+
+
+async def settle() -> None:
+    """Lets the tasks that are ready on the running loop take their steps."""
+    for _ in range(3):
+        await asyncio.sleep(0)

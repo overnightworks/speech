@@ -1,11 +1,16 @@
 """GET /health answers the contract, including while the model is still loading."""
 
+from typing import TYPE_CHECKING
+
 import pytest
 from fastapi.testclient import TestClient
 from speech_provider_contract import QWEN_SAMPLE_RATE
 
 from shipped_catalogue import PIPER_VOICES
 from speech_client.wire import VOICES, GivesMarks, VoiceHealth, VoiceId
+from speech_service.config import Settings
+from speech_service.service import Runtime
+from tests.support.catalogue_support import piper_table, qwen_table, write_catalogue
 from tests.support.fakes_support import (
     SPEAK_SAMPLE_RATE,
     FakeMarkingSpeaking,
@@ -13,6 +18,9 @@ from tests.support.fakes_support import (
     fake_runtime,
 )
 from tests.support.speak_support import app_over
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 CARD_MEMORY_MB = 9
 
@@ -114,3 +122,26 @@ def test_health_reports_the_marks_a_voice_gives(
 
     voice = body["speaking"]["voices"][VoiceId.THORSTEN.value]
     assert voice["gives_marks"] == {"words": marks, "sounds": marks}
+
+
+def test_a_catalogue_whose_known_ids_carry_other_names_is_shown_in_health(
+    tmp_path: Path,
+) -> None:
+    path = write_catalogue(
+        tmp_path,
+        piper_table(name="Scenario Thorsten", languages='["en"]'),
+        qwen_table(name="Scenario Ryan"),
+    )
+    settings = Settings(
+        catalogue_file=path, voices=frozenset({VoiceId.THORSTEN, VoiceId.RYAN})
+    )
+
+    voices = Runtime.from_settings(settings).health().speaking.voices
+
+    assert {
+        voice: (reported.name, [*reported.languages])
+        for voice, reported in voices.items()
+    } == {
+        VoiceId.THORSTEN.value: ("Scenario Thorsten", ["en"]),
+        VoiceId.RYAN.value: ("Scenario Ryan", ["de", "en"]),
+    }

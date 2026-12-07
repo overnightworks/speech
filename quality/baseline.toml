@@ -20,8 +20,6 @@
 "tests/support/gpu_voice_support.py" = { helpers = 1 }
 "tests/support/hear_support.py" = { helpers = 1 }
 "tests/support/speak_support.py" = { helpers = 2 }
-"tests/test_admission_gate.py" = { helpers = 1 }
-"tests/test_admission_gate_finals.py" = { helpers = 1 }
 "tests/test_card.py" = { helpers = 1 }
 "tests/test_fetch_voice.py" = { helpers = 1 }
 "tests/test_provider_process.py" = { helpers = 2 }

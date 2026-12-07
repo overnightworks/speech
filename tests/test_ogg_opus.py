@@ -10,7 +10,7 @@ import pytest
 
 from speech_client.wire import SentenceMarks
 from speech_service.ogg_opus import ogg_opus_chunks
-from tests.support.fakes_support import sine_pcm
+from tests.support.tone_support import sine_pcm
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

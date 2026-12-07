@@ -6,12 +6,14 @@ caller of the wire and may not import `speech_service`.
 
 from __future__ import annotations
 
+import io
 import struct
+import wave
 from array import array
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
-from speech_client.realtime_wire import PcmFormat
+from speech_client.realtime_wire import PcmFormat, SessionInput
 from speech_client.wire import ResponseFormat
 
 if TYPE_CHECKING:
@@ -24,6 +26,7 @@ FLOAT_TAG: Final = 3
 _CHUNK_HEADER_BYTES: Final = 8
 _FMT_FIELDS: Final = struct.Struct("<HHIIHH")
 _FMT_OFFSET: Final = 20
+_LIVE_INPUT_RATE: Final = SessionInput().format.rate
 
 
 @dataclass(frozen=True)
@@ -77,3 +80,14 @@ def rms(pcm: bytes) -> float:
         return 0.0
     total = sum(sample * sample for sample in samples)
     return (total / len(samples)) ** 0.5 / PcmFormat.full_scale
+
+
+def wav_of(pcm: bytes) -> bytes:
+    """A WAV file around 24 kHz PCM16 mono."""
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as writer:
+        writer.setnchannels(PcmFormat.channels)
+        writer.setsampwidth(PcmFormat.sample_bytes)
+        writer.setframerate(_LIVE_INPUT_RATE)
+        writer.writeframes(pcm)
+    return buffer.getvalue()

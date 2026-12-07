@@ -7,8 +7,6 @@ import pytest
 from shipped_catalogue import CATALOGUE
 from speech_client.wire import VOICES, VoiceId
 from speech_service.catalogue import PACKAGED_CATALOGUE, CatalogueError, load_catalogue
-from speech_service.config import Settings, catalogue_of
-from speech_service.service import Runtime
 from tests.support.catalogue_support import (
     PiperPin,
     piper_table,
@@ -42,37 +40,6 @@ def test_the_client_catalogue_and_the_shipped_one_agree_through_the_wire_model()
     }
 
     assert shipped == client
-
-
-def test_a_catalogue_whose_known_ids_carry_other_names_is_shown_in_health(
-    tmp_path: Path,
-) -> None:
-    path = write_catalogue(
-        tmp_path,
-        piper_table(name="Scenario Thorsten", languages='["en"]'),
-        qwen_table(name="Scenario Ryan"),
-    )
-    settings = Settings(
-        catalogue_file=path, voices=frozenset({VoiceId.THORSTEN, VoiceId.RYAN})
-    )
-
-    voices = Runtime.from_settings(settings).health().speaking.voices
-
-    assert {
-        voice: (reported.name, [*reported.languages])
-        for voice, reported in voices.items()
-    } == {
-        VoiceId.THORSTEN.value: ("Scenario Thorsten", ["en"]),
-        VoiceId.RYAN.value: ("Scenario Ryan", ["de", "en"]),
-    }
-
-
-def test_an_offered_voice_the_catalogue_lacks_stops_the_start(tmp_path: Path) -> None:
-    path = write_catalogue(tmp_path, piper_table())
-    settings = Settings(catalogue_file=path, voices=frozenset({VoiceId.RYAN}))
-
-    with pytest.raises(CatalogueError, match=VoiceId.RYAN.value):
-        Runtime.from_settings(settings)
 
 
 @pytest.mark.parametrize(
@@ -120,18 +87,3 @@ def test_a_catalogue_that_is_not_toml_fails_loud_naming_the_file(
 
     with pytest.raises(CatalogueError, match=r"catalogue\.toml"):
         load_catalogue(path)
-
-
-def test_the_catalogue_file_must_be_absolute(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SPEECH_CATALOGUE_FILE", "catalogue.toml")
-
-    with pytest.raises(ValueError, match=r"catalogue file must be absolute"):
-        Settings()
-
-
-def test_an_unset_catalogue_file_reads_the_catalogue_the_package_ships(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.delenv("SPEECH_CATALOGUE_FILE", raising=False)
-
-    assert catalogue_of(Settings()).keys() == set(VoiceId)

@@ -14,10 +14,11 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pytest
 
-from hearing_figures import LiveTurn, wav_of
+from hearing_figures import LiveTurn
 from shipped_catalogue import CATALOGUE, ON_DEMAND_VOICES, PIPER_VOICES, first_language
 from speech_client.wire import Language
 from tests.support.script_support import script_module
+from wav_audio import wav_of
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterator

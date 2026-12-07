@@ -8,7 +8,7 @@ from speech_service.recording import (
     UndecodableRecordingError,
     decode_recording,
 )
-from tests.support.hear_support import recording
+from tests.support.tone_support import recording
 
 NO_LIMIT_SECONDS = 60.0
 

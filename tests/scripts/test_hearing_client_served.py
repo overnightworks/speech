@@ -22,10 +22,10 @@ from speech_client.realtime_wire import (
 )
 from speech_client.wire import Language, RefusalCode, refusal
 from tests.support.detector_support import LevelDetector
-from tests.support.fakes_support import sine_pcm
 from tests.support.hear_support import HEARD_TEXT, FakeHearing, hear_runtime
 from tests.support.hearing_service_support import service_of
 from tests.support.script_support import script_module
+from tests.support.tone_support import sine_pcm
 
 if TYPE_CHECKING:
     import threading

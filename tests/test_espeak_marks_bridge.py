@@ -205,6 +205,14 @@ def test_the_words_of_real_sentences_are_the_spans_of_the_input(
     assert words_of(voice, loaded(voice), text) == expected
 
 
+def words_off_reasons(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        record.reason
+        for record in caplog.records
+        if record.name == espeak_marks.logger.name
+    ]
+
+
 @pytest.mark.parametrize(
     ("reason", "bridge"),
     [
@@ -250,11 +258,11 @@ def test_an_unexpected_bridge_switches_words_off_once_and_loudly(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """WIRE-156: a failed load check is one error line; the audio plays on."""
-    with caplog.at_level(logging.ERROR):
+    with caplog.at_level(logging.ERROR, logger=espeak_marks.logger.name):
         events = load_espeak_events(a_voice("en-us"), bridge)
 
     assert events is None
-    assert [record.reason for record in caplog.records] == [reason.value]
+    assert words_off_reasons(caplog) == [reason.value]
 
 
 def test_a_voice_without_the_alignment_output_switches_words_off() -> None:
@@ -281,11 +289,11 @@ def test_a_lock_that_piper_does_not_have_switches_words_off(
     else:
         monkeypatch.setattr(piper.voice, "_ESPEAK_PHONEMIZER_LOCK", replacement)
 
-    with caplog.at_level(logging.ERROR):
+    with caplog.at_level(logging.ERROR, logger=espeak_marks.logger.name):
         events = load_espeak_events(a_voice("en-us"))
 
     assert events is None
-    assert [record.reason for record in caplog.records] == [reason.value]
+    assert words_off_reasons(caplog) == [reason.value]
 
 
 @pytest.mark.parametrize(

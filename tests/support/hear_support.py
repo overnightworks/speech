@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from hearing_figures import to_wire_rate
-from speech_client.wav_head import wav_header
 from speech_client.wire import (
     MODEL,
     TRANSCRIPTIONS_PATH,
@@ -17,10 +16,11 @@ from speech_client.wire import (
 from speech_service.clock import LoopClock
 from speech_service.hearing import DRAIN_TURN_SECONDS, Heard, Hearing
 from tests.support.detector_support import LevelDetector
-from tests.support.fakes_support import fake_runtime, sine_pcm
+from tests.support.fakes_support import fake_runtime
 from tests.support.identity_support import valid_headers
 from tests.support.poll_support import wait_until_on_loop
 from tests.support.speak_support import SpeakCall, speak_scope
+from tests.support.tone_support import recording
 from wav_audio import pcm_from_wav
 
 if TYPE_CHECKING:
@@ -39,7 +39,6 @@ if TYPE_CHECKING:
 NEIN_DANKE = Path(__file__).parents[1] / "fixtures" / "speech" / "nein_danke.wav"
 BOUNDARY = "recording-boundary"
 MULTIPART = f"multipart/form-data; boundary={BOUNDARY}"
-RECORDING_RATE = 22_050
 HEARD_TEXT = "Guten Tag"
 WAIT_SECONDS = 5.0
 PIPER_WIRE_RATE = 24_000
@@ -169,12 +168,6 @@ def hear_runtime(engine: FakeHearing | None, clock: Clock | None = None) -> Runt
     runtime = fake_runtime(hearing=Hearing(engine, clock or LoopClock()))
     runtime.load()
     return runtime
-
-
-def recording(seconds: float = 0.5) -> bytes:
-    """A WAV file of a tone `seconds` long."""
-    pcm = sine_pcm(seconds, RECORDING_RATE)
-    return wav_header(RECORDING_RATE, len(pcm)) + pcm
 
 
 def multipart_body(

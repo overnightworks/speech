@@ -8,9 +8,11 @@ from pydantic import ValidationError
 
 from shipped_catalogue import CATALOGUE, PIPER_VOICES
 from speech_client.wire import VoiceId
-from speech_service.config import Settings
+from speech_service.catalogue import CatalogueError
+from speech_service.config import Settings, catalogue_of
 from speech_service.hearing_models import HearingModel
 from speech_service.service import Runtime
+from tests.support.catalogue_support import piper_table, write_catalogue
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -293,3 +295,26 @@ def test_provider_root_is_optional_for_the_default_piper_process(
 ) -> None:
     monkeypatch.delenv("SPEECH_PROVIDER_ROOT", raising=False)
     assert Settings().provider_root is None
+
+
+def test_an_offered_voice_the_catalogue_lacks_stops_the_start(tmp_path: Path) -> None:
+    path = write_catalogue(tmp_path, piper_table())
+    settings = Settings(catalogue_file=path, voices=frozenset({VoiceId.RYAN}))
+
+    with pytest.raises(CatalogueError, match=VoiceId.RYAN.value):
+        Runtime.from_settings(settings)
+
+
+def test_the_catalogue_file_must_be_absolute(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SPEECH_CATALOGUE_FILE", "catalogue.toml")
+
+    with pytest.raises(ValueError, match=r"catalogue file must be absolute"):
+        Settings()
+
+
+def test_an_unset_catalogue_file_reads_the_catalogue_the_package_ships(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("SPEECH_CATALOGUE_FILE", raising=False)
+
+    assert catalogue_of(Settings()).keys() == set(VoiceId)
