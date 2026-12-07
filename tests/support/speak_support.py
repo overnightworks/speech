@@ -79,7 +79,7 @@ def speak_app(
 
 def speak_response(runtime: Runtime, voice: VoiceId = VoiceId.THORSTEN) -> Response:
     """Drive the wire route's endpoint with the default body for `voice`."""
-    app = create_control_app(Settings(), runtime, valid_callers())
+    app = app_over(runtime)
     route = next(
         route
         for route in app.routes

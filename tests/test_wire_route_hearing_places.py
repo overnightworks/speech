@@ -16,7 +16,6 @@ from tests.support.clock_support import FakeClock
 from tests.support.hear_support import (
     WAIT_SECONDS,
     FakeHearing,
-    hear_app,
     hear_call,
     hear_call_begun,
     hear_runtime,
@@ -24,7 +23,7 @@ from tests.support.hear_support import (
     recording,
 )
 from tests.support.poll_support import wait_until_on_loop
-from tests.support.speak_support import SpeakCall, assert_call_refusal
+from tests.support.speak_support import SpeakCall, app_over, assert_call_refusal
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -64,7 +63,7 @@ def test_an_upload_beyond_the_kept_recordings_is_busy_and_never_heard(
 
     async def scenario() -> tuple[SpeakCall, FakeHearing, list[int]]:
         engine = FakeHearing()
-        app = hear_app(hear_runtime(engine), hearing_max_waiting_requests=waiting)
+        app = app_over(hear_runtime(engine), hearing_max_waiting_requests=waiting)
         holders = await _hold_every_place(app, waiting)
         beyond = hear_call(app)
         await beyond.finish()
@@ -86,7 +85,7 @@ def test_an_upload_beyond_the_places_is_busy_though_a_place_frees_in_its_upload(
     """WIRE-160: busy even when a place frees while the upload is still arriving."""
 
     async def scenario() -> tuple[SpeakCall, SpeakCall]:
-        app = hear_app(hear_runtime(FakeHearing()), hearing_max_waiting_requests=0)
+        app = app_over(hear_runtime(FakeHearing()), hearing_max_waiting_requests=0)
         (holder,) = await _hold_every_place(app, 0)
         beyond = hear_call_begun(app)
         await _arrived(beyond)
@@ -106,7 +105,7 @@ def test_with_every_place_kept_a_body_over_the_cap_is_still_too_large() -> None:
     cap = len(_valid())
 
     async def scenario() -> tuple[SpeakCall, SpeakCall]:
-        app = hear_app(
+        app = app_over(
             hear_runtime(FakeHearing()),
             hearing_max_waiting_requests=0,
             max_recording_bytes=cap,
@@ -166,7 +165,7 @@ def test_a_kept_place_is_freed_when_its_request_ends(ending: str) -> None:
         )
         engine = FakeHearing(hold=ending == "leaves-mid-decode")
         runtime = hear_runtime(engine)
-        app = hear_app(
+        app = app_over(
             runtime,
             hearing_max_waiting_requests=int(ending == "cancelled-waiting"),
             hearing_busy_wait_seconds=SHORT_WAIT_SECONDS,
@@ -204,7 +203,7 @@ def test_a_caller_leaving_while_its_request_waits_for_the_decode_frees_its_place
 
     async def scenario() -> int:
         runtime = hear_runtime(FakeHearing())
-        app = hear_app(runtime, hearing_max_waiting_requests=1)
+        app = app_over(runtime, hearing_max_waiting_requests=1)
         taken = runtime.hearing.gate.try_acquire()
         leaver = hear_call(app)
         await _arrived(leaver)
@@ -227,7 +226,7 @@ def test_a_complete_upload_whose_caller_left_is_never_heard_and_frees_its_place(
 
     async def scenario() -> tuple[int, int]:
         engine = FakeHearing()
-        app = hear_app(hear_runtime(engine), hearing_max_waiting_requests=0)
+        app = app_over(hear_runtime(engine), hearing_max_waiting_requests=0)
         leaver = hear_call_begun(app)
         await _arrived(leaver)
         leaver.disconnect()
@@ -253,7 +252,7 @@ def test_a_place_is_kept_while_the_decode_runs_though_the_caller_left() -> None:
     async def scenario() -> tuple[int, int]:
         engine = FakeHearing(hold=True)
         runtime = hear_runtime(engine)
-        app = hear_app(runtime, hearing_max_waiting_requests=0)
+        app = app_over(runtime, hearing_max_waiting_requests=0)
         running = hear_call(app)
         await asyncio.to_thread(engine.entered.wait, WAIT_SECONDS)
         running.task.cancel()
@@ -278,7 +277,7 @@ def test_an_upload_whose_wait_runs_out_hands_its_place_on_and_is_busy() -> None:
         clock = FakeClock()
         engine = FakeHearing()
         runtime = hear_runtime(engine, clock)
-        app = hear_app(
+        app = app_over(
             runtime,
             hearing_max_waiting_requests=0,
             hearing_busy_wait_seconds=SHORT_WAIT_SECONDS,
@@ -322,7 +321,7 @@ def test_an_upload_ending_after_its_wait_is_busy_though_its_timer_has_not_run() 
     async def scenario() -> tuple[SpeakCall, FakeHearing]:
         clock = FakeClock()
         engine = FakeHearing()
-        app = hear_app(
+        app = app_over(
             hear_runtime(engine, clock), hearing_busy_wait_seconds=SHORT_WAIT_SECONDS
         )
         upload = hear_call_begun(app)
@@ -342,7 +341,7 @@ def test_a_whole_body_is_heard_on_an_idle_service_when_the_wait_is_zero() -> Non
     """WIRE-118: with no wait, an idle decode is still taken, as for speaking."""
 
     async def scenario() -> SpeakCall:
-        app = hear_app(
+        app = app_over(
             hear_runtime(FakeHearing(), FakeClock()), hearing_busy_wait_seconds=0
         )
         upload = hear_call(app)
@@ -356,7 +355,7 @@ def test_an_upload_within_its_wait_on_an_idle_service_is_heard() -> None:
     """WIRE-162: an upload that ends within the busy wait is heard."""
 
     async def scenario() -> SpeakCall:
-        app = hear_app(hear_runtime(FakeHearing()))
+        app = app_over(hear_runtime(FakeHearing()))
         upload = hear_call_begun(app)
         await _arrived(upload)
         upload.finish_upload()
@@ -368,7 +367,7 @@ def test_an_upload_within_its_wait_on_an_idle_service_is_heard() -> None:
 
 def test_a_caller_leaving_mid_upload_raises_nothing_and_frees_its_place() -> None:
     async def scenario() -> int:
-        app = hear_app(hear_runtime(FakeHearing()), hearing_max_waiting_requests=0)
+        app = app_over(hear_runtime(FakeHearing()), hearing_max_waiting_requests=0)
         leaver = hear_call_begun(app)
         await _arrived(leaver)
         leaver.disconnect()

@@ -27,7 +27,7 @@ from tests.support.identity_support import (
     valid_headers,
     valid_token_source,
 )
-from tests.support.speak_support import speak_app, speak_scope
+from tests.support.speak_support import app_over, speak_app, speak_scope
 from tests.support.tcp_server_support import serving_asgi
 
 if TYPE_CHECKING:
@@ -183,9 +183,7 @@ def test_a_session_start_failure_with_the_client_still_there_is_logged(
     monkeypatch.setattr(LiveSession, "start", failing_start)
 
     async def scenario() -> list[logging.LogRecord]:
-        app = create_control_app(
-            Settings(), hear_runtime(FakeHearing()), valid_callers()
-        )
+        app = app_over(hear_runtime(FakeHearing()))
         watched = _FirstUpgradeWatched(app)
         async with serving_asgi(watched) as base_url:
             with _failures_logged() as failures:

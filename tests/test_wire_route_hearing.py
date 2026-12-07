@@ -37,7 +37,6 @@ from tests.support.hear_support import (
     MULTIPART,
     WAIT_SECONDS,
     FakeHearing,
-    hear_app,
     hear_call,
     hear_runtime,
     hearing_gate_is_free,
@@ -54,6 +53,7 @@ from tests.support.identity_support import (
     valid_tokens,
 )
 from tests.support.speak_support import (
+    app_over,
     assert_call_refusal,
     assert_refusal,
     gate_is_free,
@@ -74,7 +74,7 @@ ENGLISH = {"model": MODEL, "language": Language.EN.value}
 
 
 def _client(engine: FakeHearing | None = None, **settings: float) -> TestClient:
-    return TestClient(hear_app(hear_runtime(engine or FakeHearing()), **settings))
+    return TestClient(app_over(hear_runtime(engine or FakeHearing()), **settings))
 
 
 def _valid() -> bytes:
@@ -227,7 +227,7 @@ def test_a_caller_without_tokens_is_told_so_before_anything_else(
     runtime = hear_runtime(engine)
     if arrange is not None:
         arrange(runtime)
-    client = TestClient(hear_app(runtime, **settings))
+    client = TestClient(app_over(runtime, **settings))
 
     response = post_recording(client, body, headers={})
 
@@ -250,7 +250,7 @@ def test_a_refused_transcription_writes_a_line_with_its_reason(
     reason: RefusalCode,
 ) -> None:
     caplog.set_level(logging.INFO)
-    client = TestClient(hear_app(hear_runtime(engine)))
+    client = TestClient(app_over(hear_runtime(engine)))
 
     post_recording(client, multipart_body(), headers=headers)
 
@@ -322,7 +322,7 @@ def test_the_route_answers_the_wrong_version_before_anything_else() -> None:
 def test_without_a_hearing_model_hearing_is_unavailable_and_speaking_works() -> None:
     """WIRE-40, WIRE-103: without a hearing model hearing is unavailable."""
     runtime = hear_runtime(None)
-    client = TestClient(hear_app(runtime))
+    client = TestClient(app_over(runtime))
 
     transcription = post_recording(client, _valid())
     speech = post_speech(client, speak_body(VoiceId.THORSTEN))
@@ -338,7 +338,7 @@ def test_a_request_that_finds_the_decode_taken_waits_then_is_told_to_retry_after
 ):
     """WIRE-43, WIRE-102: a request finding the decode taken waits, then busy."""
     runtime = hear_runtime(FakeHearing())
-    client = TestClient(hear_app(runtime, hearing_busy_wait_seconds=SHORT_WAIT_SECONDS))
+    client = TestClient(app_over(runtime, hearing_busy_wait_seconds=SHORT_WAIT_SECONDS))
     _hold_the_decode(runtime)
 
     response = post_recording(client, _valid())
@@ -352,7 +352,7 @@ def test_a_request_beyond_the_waiting_places_is_told_busy_at_once() -> None:
 
     async def scenario() -> tuple[FakeHearing, object, float]:
         engine = FakeHearing(hold=True)
-        app = hear_app(
+        app = app_over(
             hear_runtime(engine),
             hearing_busy_wait_seconds=WAIT_SECONDS,
             hearing_max_waiting_requests=0,
@@ -379,7 +379,7 @@ def test_a_malformed_form_waits_for_the_decode_and_frees_it_for_the_one_behind()
 
     async def scenario() -> tuple[bool, int, int]:
         runtime = hear_runtime(FakeHearing())
-        app = hear_app(runtime, hearing_busy_wait_seconds=WAIT_SECONDS)
+        app = app_over(runtime, hearing_busy_wait_seconds=WAIT_SECONDS)
         held = runtime.hearing.gate.try_acquire()
         assert held is not None
         malformed = hear_call(app, b"not a multipart body")
@@ -405,7 +405,7 @@ def test_an_error_in_the_parse_frees_the_decode_for_the_next_recording(
 
     async def scenario() -> tuple[bool, int]:
         runtime = hear_runtime(FakeHearing())
-        app = hear_app(runtime)
+        app = app_over(runtime)
         with monkeypatch.context() as broken:
             broken.setattr(Request, "form", unreadable_form)
             failing = hear_call(app)
@@ -428,7 +428,7 @@ def test_speaking_and_hearing_run_side_by_side_each_under_its_own_bound() -> Non
     async def scenario() -> tuple[int, int]:
         engine = FakeHearing(hold=True)
         runtime = hear_runtime(engine)
-        app = hear_app(runtime, hearing_max_waiting_requests=0, max_waiting_requests=0)
+        app = app_over(runtime, hearing_max_waiting_requests=0, max_waiting_requests=0)
         hearing = hear_call(app)
         await asyncio.to_thread(engine.entered.wait, WAIT_SECONDS)
         speaking = await asyncio.to_thread(
@@ -448,7 +448,7 @@ def test_a_held_synthesis_does_not_refuse_a_recording() -> None:
     runtime = hear_runtime(FakeHearing())
     held = synthesis_gate(runtime).try_acquire()
     assert held is not None
-    client = TestClient(hear_app(runtime, max_waiting_requests=0))
+    client = TestClient(app_over(runtime, max_waiting_requests=0))
 
     response = post_recording(client, _valid())
 
@@ -459,7 +459,7 @@ def test_a_held_decode_does_not_refuse_speaking() -> None:
     """WIRE-21: a held decode does not refuse speaking."""
     runtime = hear_runtime(FakeHearing())
     _hold_the_decode(runtime)
-    client = TestClient(hear_app(runtime, hearing_max_waiting_requests=0))
+    client = TestClient(app_over(runtime, hearing_max_waiting_requests=0))
 
     response = post_speech(client, speak_body(VoiceId.THORSTEN))
 
@@ -484,7 +484,7 @@ def test_a_finished_request_leaves_the_decode_free(
     arrange(engine)
     runtime = hear_runtime(engine)
 
-    post_recording(TestClient(hear_app(runtime)), _valid())
+    post_recording(TestClient(app_over(runtime)), _valid())
 
     assert hearing_gate_is_free(runtime)
     assert gate_is_free(runtime)
@@ -508,7 +508,7 @@ def test_the_decode_is_held_until_the_engine_returns_though_the_caller_left() ->
     async def scenario() -> tuple[bool, Lease | None]:
         engine = FakeHearing(hold=True)
         runtime = hear_runtime(engine)
-        call = hear_call(hear_app(runtime))
+        call = hear_call(app_over(runtime))
         await asyncio.to_thread(engine.entered.wait, WAIT_SECONDS)
         call.task.cancel()
         await asyncio.gather(call.task, return_exceptions=True)

@@ -27,7 +27,6 @@ from speech_service.sound_events import SoundModelMissingError, SoundTaggers
 from tests.support.fakes_support import fake_runtime
 from tests.support.hear_support import (
     FakeHearing,
-    hear_app,
     multipart_body,
     post_recording,
     recording,
@@ -40,7 +39,12 @@ from tests.support.sound_support import (
     opener_of,
     write_model_directory,
 )
-from tests.support.speak_support import assert_refusal, post_speech, speak_body
+from tests.support.speak_support import (
+    app_over,
+    assert_refusal,
+    post_speech,
+    speak_body,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -58,7 +62,7 @@ def test_a_load_that_lacks_the_resource_leaves_speaking_up_hearing_unavailable()
     runtime = _starting(engine)
 
     runtime.load()
-    client = TestClient(hear_app(runtime))
+    client = TestClient(app_over(runtime))
 
     health = client.get("/health").json()
     transcription = post_recording(client, multipart_body(file=recording()))
