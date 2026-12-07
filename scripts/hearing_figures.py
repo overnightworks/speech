@@ -8,10 +8,8 @@ a clip through the service's own turn detection, with the shipped Silero model.
 from __future__ import annotations
 
 import functools
-import io
 import re
 import statistics
-import wave
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from http import HTTPStatus
@@ -19,7 +17,6 @@ from typing import TYPE_CHECKING, Final
 
 import numpy as np
 
-from speech_client.realtime_wire import PcmFormat
 from speech_client.wire import Language, RefusalCode
 from speech_service.config import DEFAULT_LIVE_SILENCE_SECONDS
 from speech_service.hearing_session import (
@@ -326,17 +323,6 @@ def to_wire_rate(pcm: bytes, rate: int) -> bytes:
     positions = np.arange(count) * rate / LIVE_INPUT_RATE
     resampled = np.interp(positions, np.arange(len(samples)), samples)
     return resampled.round().astype("<i2").tobytes()
-
-
-def wav_of(pcm: bytes) -> bytes:
-    """A WAV file around 24 kHz PCM16 mono."""
-    buffer = io.BytesIO()
-    with wave.open(buffer, "wb") as writer:
-        writer.setnchannels(PcmFormat.channels)
-        writer.setsampwidth(BYTES_PER_SAMPLE)
-        writer.setframerate(LIVE_INPUT_RATE)
-        writer.writeframes(pcm)
-    return buffer.getvalue()
 
 
 def wire_frames(pcm: bytes) -> list[bytes]:

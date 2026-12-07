@@ -17,9 +17,9 @@ from packages.client.tests.support.hearing_support import (
     PERSON_TOKEN,
     SAYS_NONSENSE,
     WORKLOAD_TOKEN,
-    each_server_event,
     serving,
 )
+from packages.client.tests.support.server_events_support import each_server_event
 from packages.client.tests.support.utterances_support import (
     UNASKED_SESSION_UPDATE_DE,
     Bounds,

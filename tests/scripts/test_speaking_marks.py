@@ -14,11 +14,12 @@ from shipped_catalogue import PIPER_VOICES
 from speech_client.wav_head import wav_header
 from speech_client.wire import AudioEventType, GivesMarks, Language, ResponseFormat
 from speech_service.ogg_opus import ogg_opus_chunks
-from tests.support.fakes_support import SPEAK_SAMPLE_RATE, FakeMarkingSpeaking, sine_pcm
+from tests.support.fakes_support import SPEAK_SAMPLE_RATE, FakeMarkingSpeaking
 from tests.support.identity_support import callers_trusting
 from tests.support.speak_support import speaking_runtime
 from tests.support.speaking_health_support import health_of
 from tests.support.tcp_server_support import serving_over_tcp
+from tests.support.tone_support import sine_pcm
 
 if TYPE_CHECKING:
     from collections.abc import Callable

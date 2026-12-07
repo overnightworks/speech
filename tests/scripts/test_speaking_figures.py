@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pytest
 
-import hearing_figures
 import speaking_figures as figures
+import wav_audio
 from shipped_catalogue import PIPER_VOICES, first_language
 from speech_client.realtime_wire import PcmFormat
 from speech_client.wire import Language
@@ -31,7 +31,7 @@ REFERENCE = "wie spät ist es und wann beginnt die nächste sitzung"
 def wav(seconds: float, amplitude: int = LOUD) -> bytes:
     count = round(seconds * RATE)
     wave_form = amplitude * np.sin(2 * np.pi * 440 * np.arange(count) / RATE)
-    return hearing_figures.wav_of(wave_form.astype("<i2").tobytes())
+    return wav_audio.wav_of(wave_form.astype("<i2").tobytes())
 
 
 def answer(

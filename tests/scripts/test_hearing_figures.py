@@ -16,7 +16,7 @@ from speech_service.config import DEFAULT_LIVE_SILENCE_SECONDS
 from speech_service.pcm import LIVE_INPUT_RATE
 from speech_service.voice_activity import PRE_ROLL_SECONDS, START_WINDOWS
 from tests.support.hear_support import NEIN_DANKE
-from wav_audio import pcm_from_wav
+from wav_audio import pcm_from_wav, wav_of
 
 RATE = LIVE_INPUT_RATE
 LOUD = 8000
@@ -276,7 +276,7 @@ def test_resampling_gives_the_samples_of_the_wire_rate() -> None:
 def test_a_wav_carries_the_clip_at_the_wire_rate() -> None:
     clip = tone(0.5)
 
-    with wave.open(io.BytesIO(figures.wav_of(clip))) as reader:
+    with wave.open(io.BytesIO(wav_of(clip))) as reader:
         assert reader.getframerate() == RATE
         assert reader.getnchannels() == 1
         assert reader.readframes(reader.getnframes()) == clip

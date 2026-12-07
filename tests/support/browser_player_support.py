@@ -49,10 +49,10 @@ from tests.support.browser_support import (
 from tests.support.fakes_support import (
     PCM_FULL_SCALE,
     SPEAK_SAMPLE_RATE,
-    TONE_AMPLITUDE,
     fake_runtime,
 )
 from tests.support.tcp_server_support import serving_asgi, serving_over_tcp
+from tests.support.tone_support import TONE_AMPLITUDE
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable, Mapping

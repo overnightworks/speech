@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 import httpx2
 
 import hearing_figures as figures
+import wav_audio
 from hearing_figures import LiveTurn
 from proof_minting import Minting, mint_pair, minted_tokens
 from speech_client.hearing import HearingBounds, HearingOpening, HearingSession
@@ -77,7 +78,7 @@ def post_recording(service: Service, language: Language, pcm: bytes) -> httpx2.R
             TRANSCRIPTIONS_PATH,
             headers=minted_headers(service.minting),
             data=form.model_dump(mode="json"),
-            files={"file": ("recording.wav", figures.wav_of(pcm), "audio/wav")},
+            files={"file": ("recording.wav", wav_audio.wav_of(pcm), "audio/wav")},
         )
 
 

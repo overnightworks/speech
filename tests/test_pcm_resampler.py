@@ -6,10 +6,10 @@ import struct
 
 import pytest
 
-from hearing_figures import wav_of
 from speech_service.pcm import Resampler
 from speech_service.recording import decode_recording
-from tests.support.fakes_support import sine_pcm
+from tests.support.tone_support import sine_pcm
+from wav_audio import wav_of
 
 INPUT_RATE = 24_000
 OUTPUT_RATE = 16_000
