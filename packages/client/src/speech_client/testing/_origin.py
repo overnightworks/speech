@@ -165,6 +165,12 @@ class FakeSpeechService:
         with self._lock:
             self._upgrade_answers = deque([first, *rest])
 
+    def release(self) -> None:
+        """Open the hold of every speak answer taken so far; later ones hold on."""
+        with self._lock:
+            opened, self._gate = self._gate, asyncio.Event()
+        self._loop.call_soon_threadsafe(opened.set)
+
     @property
     def health_requests(self) -> tuple[HealthAsked, ...]:
         """The health reads taken so far."""
@@ -192,6 +198,7 @@ class FakeSpeechService:
     def __enter__(self) -> Self:
         """Serve on a thread of its own and set `origin`."""
         self._loop = asyncio.new_event_loop()
+        self._gate = asyncio.Event()
         self._thread = threading.Thread(
             target=self._loop.run_forever, name="fake-speech-service", daemon=True
         )
@@ -290,9 +297,10 @@ class FakeSpeechService:
             with self._lock:
                 self._speech_requests.append(SpeechAsked(request.headers, speech))
                 answer = _take(self._speech_answers)
+                gate = self._gate
             if isinstance(answer, RefusalAnswer):
                 return partial(send_refusal, answer)
-            return partial(send_audio, answer, speech)
+            return partial(send_audio, answer, speech, gate)
         if route == ("GET", REALTIME_PATH):
             return self._upgraded(request, reader)
         message = f"{request.method} {request.path}"

@@ -69,12 +69,15 @@ class AudioAnswer:
     A raw request is answered under its `response_format`'s media type. An
     `sse` request is answered with one audio event per part, one marks event of
     `marks`, then `done`. `cut` ends the answer without its end: no `done` and
-    no last chunk. The default parts are a WAV, right only for `wav`.
+    no last chunk. `held_before` holds the answer after the status and headers
+    have left, before the chunk or event of that index, until the fake's
+    `release()`. The default parts are a WAV, right only for `wav`.
     """
 
     parts: tuple[bytes, ...] = (wav_header(SAMPLE_RATE), _FOUR_SAMPLES)
     marks: SentenceMarks = field(default_factory=SentenceMarks)
     cut: bool = False
+    held_before: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,8 +196,12 @@ def _pieces(answer: AudioAnswer, speech: SpeechRequest) -> tuple[bytes, ...]:
 
 
 async def send_audio(
-    answer: AudioAnswer, speech: SpeechRequest, writer: asyncio.StreamWriter
+    answer: AudioAnswer,
+    speech: SpeechRequest,
+    gate: asyncio.Event,
+    writer: asyncio.StreamWriter,
 ) -> None:
+    """Answer with `answer`, held at `held_before` until `gate` is set."""
     writer.write(
         _head(
             HTTPStatus.OK,
@@ -202,7 +209,10 @@ async def send_audio(
             ("Transfer-Encoding", "chunked"),
         )
     )
-    for piece in _pieces(answer, speech):
+    await writer.drain()
+    for index, piece in enumerate(_pieces(answer, speech)):
+        if index == answer.held_before:
+            await gate.wait()
         writer.write(b"%x\r\n%b\r\n" % (len(piece), piece))
         await writer.drain()
     if not answer.cut:

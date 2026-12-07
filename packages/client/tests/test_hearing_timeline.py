@@ -148,10 +148,10 @@ def test_the_needed_hold_covers_the_opening_bound_and_the_reconnect_bound() -> N
     ("extra_bytes", "outcome", "reaching_the_new_session"),
     [
         pytest.param(0, Closed(), NEEDED_HOLD_BYTES, id="at-the-limit"),
-        pytest.param(1, OverCap(), 0, id="one-byte-over"),
+        pytest.param(2, OverCap(), 0, id="one-sample-over"),
     ],
 )
-def test_the_needed_hold_is_held_through_a_reconnect_and_one_byte_more_is_not(
+def test_the_needed_hold_is_held_through_a_reconnect_and_one_sample_more_is_not(
     extra_bytes: int, outcome: HearingOutcome, reaching_the_new_session: int
 ) -> None:
     async def scenario() -> tuple[HearingOutcome | None, list[ServedSession]]:
@@ -162,8 +162,8 @@ def test_the_needed_hold_is_held_through_a_reconnect_and_one_byte_more_is_not(
             )
             async with session:
                 await tokens.reached(2)
-                session.send(bytes(NEEDED_HOLD_BYTES - 1))
-                session.send(bytes(1 + extra_bytes))
+                session.send(bytes(NEEDED_HOLD_BYTES - 2))
+                session.send(bytes(2 + extra_bytes))
                 tokens.release(2)
                 async with asyncio.timeout(WHOLE_RUN_SECONDS):
                     async for _ in session.events():
@@ -184,18 +184,18 @@ def test_audio_held_while_reconnecting_reaches_the_new_session_in_order_once() -
         with serving(reads(2, closes_with=DRAIN_CLOSE_CODE), reads(2)) as fake:
             session = session_to(fake.origin, holding_scenario(10, tokens))
             async with session:
-                session.send(b"a")
-                session.send(b"b")
+                session.send(b"aa")
+                session.send(b"bb")
                 await tokens.reached(2)
-                session.send(b"c")
-                session.send(b"d")
+                session.send(b"cc")
+                session.send(b"dd")
                 tokens.release(2)
                 async with asyncio.timeout(WHOLE_RUN_SECONDS):
                     async for _ in session.events():
                         pass
             return [audio_sent(visit) for visit in fake.sessions]
 
-    assert asyncio.run(scenario()) == [[b"a", b"b"], [b"c", b"d"]]
+    assert asyncio.run(scenario()) == [[b"aa", b"bb"], [b"cc", b"dd"]]
 
 
 async def _positions_of(

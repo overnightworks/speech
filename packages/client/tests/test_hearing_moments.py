@@ -98,7 +98,7 @@ async def _until_moments_sent(fake: FakeSpeechService, count: int) -> None:
     [
         pytest.param((len(CHUNK),) * 2, 200, id="whole-chunks"),
         pytest.param((len(CHUNK), 100), 102, id="rounded-down"),
-        pytest.param((47,), 0, id="under-a-millisecond"),
+        pytest.param((46,), 0, id="under-a-millisecond"),
     ],
 )
 def test_a_moment_is_written_after_the_audio_before_it_at_its_position(

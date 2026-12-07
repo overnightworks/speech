@@ -371,8 +371,8 @@ def test_a_first_event_that_is_not_session_created_is_malformed(
 
 def test_no_audio_reaches_a_session_before_its_session_created() -> None:
     def send(session: HearingSession) -> None:
-        session.send(b"a")
-        session.send(b"b")
+        session.send(b"aa")
+        session.send(b"bb")
 
     async def scenario() -> list[bytes]:
         with serving(SessionAnswer(opens=False)) as fake:
@@ -390,7 +390,7 @@ def test_no_audio_reaches_a_session_before_its_session_created() -> None:
             await hearing_run
             return audio_sent(served)
 
-    assert asyncio.run(scenario()) == [b"a", b"b"]
+    assert asyncio.run(scenario()) == [b"aa", b"bb"]
 
 
 @pytest.mark.parametrize(

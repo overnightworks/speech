@@ -19,10 +19,12 @@ from speech_client.realtime_wire import (
     TranscriptCompleted,
     TranscriptionSession,
     TranscriptLanguage,
+    appended_pcm,
+    error_event,
     parse_client_event,
 )
 from speech_client.testing._speaking import OffWireRequestError
-from speech_client.wire import REALTIME_PATH, Language
+from speech_client.wire import REALTIME_PATH, Language, RefusalCode
 
 if TYPE_CHECKING:
     import threading
@@ -196,6 +198,12 @@ class Conversation(ServedSession):
             # Reported first: the exit may cancel this task during the close.
             self._report(OffWireRequestError(message))
             await connection.close(CloseCode.POLICY_VIOLATION)
+        elif isinstance(event, AudioAppend) and appended_pcm(event.audio) is None:
+            message = f"{REALTIME_PATH} audio append is no PCM16 in base64"
+            self._report(OffWireRequestError(message))
+            failure = error_event(RefusalCode.INVALID_REQUEST, "audio", event.event_id)
+            await connection.send(failure.model_dump_json())
+            await connection.close(CloseCode.NORMAL_CLOSURE)
         else:
             self._chunks += isinstance(event, AudioAppend)
             self._moments += isinstance(event, SustainFrom)
