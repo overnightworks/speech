@@ -8,14 +8,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 import hearing_figures as figures
-from shipped_catalogue import CATALOGUE
-from speech_service.service import Runtime, RuntimeDependencies
 from speech_service.voices import piper_voice_paths
 from tests.support.fakes_support import FakeSpeaking
 from tests.support.hear_support import NEIN_DANKE, VoiceWithDurationNoise
 from tests.support.hearing_service_support import service_of
 from tests.support.piper_support import install_fake_piper
 from tests.support.script_support import script_module
+from tests.support.speak_support import speaking_runtime
 from wav_audio import pcm_from_wav
 
 if TYPE_CHECKING:
@@ -48,11 +47,7 @@ async def clip_made(
     minting: Minting, identity: ProofIdentity, make: Callable[[Any], bytes]
 ) -> bytes:
     """The clip `make` returns for a service serving the recorded voice."""
-    runtime = Runtime(
-        {HEARING.PIPER_PROOF_VOICE: SpeakingARecording()},
-        memory_probe=lambda: 0,
-        dependencies=RuntimeDependencies(catalogue=CATALOGUE),
-    )
+    runtime = speaking_runtime(SpeakingARecording(), HEARING.PIPER_PROOF_VOICE)
     async with service_of(runtime, minting, identity) as service:
         return await asyncio.to_thread(make, service)
 

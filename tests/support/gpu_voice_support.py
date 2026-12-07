@@ -63,7 +63,7 @@ if TYPE_CHECKING:
     import pytest
     from fastapi import FastAPI
 
-    from speech_service.service import SpeakingEngine
+    from speech_service.speaking import SpeakingEngine
 
 PIPER_SAMPLE_RATE = 22_050
 PIPER_PCM = b"\x00\x01"

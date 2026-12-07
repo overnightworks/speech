@@ -33,9 +33,9 @@ from tests.support.speak_support import (
     SpeakCall,
     app_over,
     assert_unavailable,
-    fake_runtime,
     post_speech,
     speak_body,
+    speaking_runtime,
     wav_body,
 )
 from wav_audio import pcm_from_wav
@@ -215,7 +215,7 @@ def test_voice_administration_is_not_mounted(method: str, path: str) -> None:
     """WIRE-130: voice administration is not mounted."""
     speaking = FakeSpeaking()
     client = TestClient(
-        create_control_app(Settings(), fake_runtime(speaking), valid_callers())
+        create_control_app(Settings(), speaking_runtime(speaking), valid_callers())
     )
 
     response = client.request(method, path)
@@ -226,7 +226,9 @@ def test_voice_administration_is_not_mounted(method: str, path: str) -> None:
 
 def test_hearing_is_not_mounted() -> None:
     """WIRE-130: hearing is not mounted."""
-    client = TestClient(create_control_app(Settings(), fake_runtime(), valid_callers()))
+    client = TestClient(
+        create_control_app(Settings(), speaking_runtime(), valid_callers())
+    )
 
     with pytest.raises(WebSocketDisconnect), client.websocket_connect("/hear"):
         pass

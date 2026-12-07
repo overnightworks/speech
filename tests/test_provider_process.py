@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING
 import pytest
 from speech_provider_contract import QwenSpeaker
 
-from shipped_catalogue import CATALOGUE
 from speech_client.wire import Language, VoiceId
 from speech_service.__main__ import StopPolicy
 from speech_service.provider_process import (
@@ -29,9 +28,9 @@ from speech_service.provider_process import (
     ProviderNotReadyError,
     ProviderProcess,
 )
-from speech_service.service import Runtime, RuntimeDependencies
 from speech_service.speaking import QwenSpeaking
 from tests.support.elapsed_support import well_before
+from tests.support.fakes_support import fake_runtime
 from tests.support.launcher_support import (
     LoadOutcome,
     assert_reaped,
@@ -56,17 +55,6 @@ if TYPE_CHECKING:
 
 _SCRATCH_VARIABLES = ("NUMBA_CACHE_DIR", "TMPDIR", "HOME")
 _OWNER = "speech_service.provider_process"
-
-
-def _runtime(factory: Callable[[VoiceId], QwenSpeaking]) -> Runtime:
-    return Runtime(
-        {VoiceId.THORSTEN: None},
-        dependencies=RuntimeDependencies(
-            catalogue=CATALOGUE,
-            engine_factory=factory,
-            missing_artifacts=lambda _voice: (),
-        ),
-    )
 
 
 def _finishes_within_timeout(target: Callable[[], object]) -> bool:
@@ -326,7 +314,7 @@ def test_shutdown_during_the_health_wait_closes_pending_without_publication(
     tmp_path: Path,
 ) -> None:
     root, cache = closed_provider(tmp_path, "held-ready")
-    runtime = _runtime(
+    runtime = fake_runtime(
         lambda _voice: qwen_voice(root, cache, QwenSpeaker.RYAN, (Language.DE,))
     )
 
@@ -349,7 +337,7 @@ def test_shutdown_during_the_health_wait_closes_pending_without_publication(
 
 def test_a_missing_launcher_leaves_no_retained_engine(tmp_path: Path) -> None:
     fatal = threading.Event()
-    runtime = _runtime(
+    runtime = fake_runtime(
         lambda _voice: QwenSpeaking(
             ProviderProcess(
                 ProviderLaunch(executable=tmp_path / "missing", arguments=())

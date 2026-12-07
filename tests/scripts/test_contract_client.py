@@ -25,11 +25,10 @@ from speech_client.wire import (
     SpeechRequest,
     VoiceId,
 )
-from speech_service.service import Runtime, RuntimeDependencies
 from tests.support.fakes_support import SPEAK_SAMPLE_RATE, FakeSpeaking
 from tests.support.identity_support import callers_trusting
 from tests.support.script_support import script_module
-from tests.support.speak_support import FailingSpeaking
+from tests.support.speak_support import FailingSpeaking, speaking_runtime
 from tests.support.speaking_health_support import health_of
 from tests.support.tcp_server_support import serving_over_tcp
 from wav_audio import pcm_from_wav
@@ -74,11 +73,7 @@ def test_both_proof_scripts_reach_a_running_speech_over_tcp(
     minting: Minting, identity: ProofIdentity
 ) -> None:
     async def scenario() -> tuple[object, bytes, bytes]:
-        runtime = Runtime(
-            {PIPER_VOICES[0]: FakeSpeaking()},
-            memory_probe=lambda: 0,
-            dependencies=RuntimeDependencies(catalogue=CATALOGUE),
-        )
+        runtime = speaking_runtime(FakeSpeaking(), PIPER_VOICES[0])
         callers = callers_trusting(identity.configuration_path, minting)
         async with serving_over_tcp(runtime, callers) as server:
             return (
@@ -116,11 +111,7 @@ def speak_against_the_service(
     """Speak once to a TCP service; the call must end the proof with `failure`."""
 
     async def scenario() -> None:
-        runtime = Runtime(
-            {PIPER_VOICES[0]: voice},
-            memory_probe=lambda: 0,
-            dependencies=RuntimeDependencies(catalogue=CATALOGUE),
-        )
+        runtime = speaking_runtime(voice, PIPER_VOICES[0])
         async with serving_over_tcp(runtime, callers) as server:
             with pytest.raises(SystemExit, match=failure):
                 await asyncio.to_thread(
@@ -301,11 +292,7 @@ def test_the_contract_client_refuses_a_process_that_imported_the_service() -> No
 async def _contract_proof_against_a_service(
     minting: Minting, identity: ProofIdentity, *, trusting_caller: bool
 ) -> None:
-    runtime = Runtime(
-        {PIPER_VOICES[0]: FakeSpeaking()},
-        memory_probe=lambda: 0,
-        dependencies=RuntimeDependencies(catalogue=CATALOGUE),
-    )
+    runtime = speaking_runtime(FakeSpeaking(), PIPER_VOICES[0])
     callers = (
         callers_trusting(identity.configuration_path, minting)
         if trusting_caller

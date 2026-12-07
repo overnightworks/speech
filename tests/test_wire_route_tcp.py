@@ -24,7 +24,6 @@ from starlette.status import (
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
 
-from shipped_catalogue import CATALOGUE
 from speech_client.wire import (
     AI_MARK,
     AUTHORIZATION_HEADER,
@@ -33,10 +32,8 @@ from speech_client.wire import (
     TRACEPARENT_HEADER,
     RefusalCode,
     ResponseFormat,
-    VoiceId,
 )
 from speech_service.pcm import BYTES_PER_SAMPLE
-from speech_service.service import Runtime, RuntimeDependencies
 from tests.support.fakes_support import (
     GATE_TIMEOUT_SECONDS,
     SPEAK_SAMPLE_RATE,
@@ -51,6 +48,7 @@ from tests.support.speak_support import (
     assert_refusal_body,
     gate_is_free,
     speak_body,
+    speaking_runtime,
     synthesis_gate,
 )
 from tests.support.tcp_server_support import TcpServer, serving_over_tcp
@@ -162,14 +160,6 @@ def _address(server: TcpServer) -> tuple[str, int]:
     return address.hostname or "", address.port or 0
 
 
-def _gated_runtime(voice: FakeSpeaking | GatedSpeaking) -> Runtime:
-    return Runtime(
-        {VoiceId.THORSTEN: voice},
-        memory_probe=lambda: 0,
-        dependencies=RuntimeDependencies(catalogue=CATALOGUE),
-    )
-
-
 async def _first_chunk(chunks: AsyncIterator[bytes]) -> bytes:
     first = b""
     while len(first) <= WAV_HEADER_BYTES:
@@ -205,7 +195,7 @@ def test_tcp_streams_speak_while_the_voice_is_still_synthesizing() -> None:
         voice = GatedSpeaking(hold_last_chunk=True)
         voice.release_first_step.set()
         async with (
-            serving_over_tcp(_gated_runtime(voice)) as server,
+            serving_over_tcp(speaking_runtime(voice)) as server,
             _client(server) as client,
             _gates_released(voice),
             client.stream("POST", SPEECH_PATH, content=_SPEAK_BODY) as response,
@@ -239,7 +229,7 @@ def test_tcp_streams_opus_pages_while_the_voice_is_still_synthesizing() -> None:
     async def scenario() -> tuple[httpx2.Response, bool, bytes]:
         voice = _LongVoice()
         async with (
-            serving_over_tcp(_gated_runtime(voice)) as server,
+            serving_over_tcp(speaking_runtime(voice)) as server,
             _client(server) as client,
             _gates_released(voice),
             client.stream("POST", SPEECH_PATH, content=_OPUS_BODY) as response,
@@ -267,7 +257,7 @@ def test_tcp_streams_opus_pages_while_the_voice_is_still_synthesizing() -> None:
 def _opus_answer(voice: _LongVoice) -> httpx2.Response:
     async def scenario() -> httpx2.Response:
         async with (
-            serving_over_tcp(_gated_runtime(voice)) as server,
+            serving_over_tcp(speaking_runtime(voice)) as server,
             _client(server) as client,
         ):
             return await client.post(SPEECH_PATH, content=_OPUS_BODY)
@@ -308,7 +298,7 @@ def test_tcp_speak_disconnect_frees_the_voice_for_the_next_caller(
         voice = GatedSpeaking(hold_last_chunk=True)
         voice.release_first_step.set()
         async with (
-            serving_over_tcp(_gated_runtime(voice)) as server,
+            serving_over_tcp(speaking_runtime(voice)) as server,
             _client(server) as client,
             _gates_released(voice),
         ):
@@ -336,7 +326,7 @@ def test_a_speak_holds_the_one_synthesis_gate() -> None:
 
     async def scenario() -> tuple[GatedSpeaking, bool, httpx2.Response, bool]:
         voice = GatedSpeaking()
-        runtime = _gated_runtime(voice)
+        runtime = speaking_runtime(voice)
         async with (
             serving_over_tcp(runtime) as server,
             _client(server) as socket_client,
@@ -370,7 +360,7 @@ def test_tcp_speak_failure_aborts_the_body_and_the_next_request_is_whole(
     async def scenario() -> tuple[bool, httpx2.Response]:
         voice = FailingSpeaking(chunks_before_failing=chunks_before_failing)
         async with (
-            serving_over_tcp(_gated_runtime(voice)) as server,
+            serving_over_tcp(speaking_runtime(voice)) as server,
             _client(server) as client,
         ):
             try:
@@ -396,7 +386,7 @@ def test_tcp_opus_failure_after_audio_pages_sends_no_end_page() -> None:
         received = bytearray()
         async with (
             serving_over_tcp(
-                _gated_runtime(
+                speaking_runtime(
                     FailingSpeaking(
                         chunks_before_failing=1, chunk_seconds=_LONG_CHUNK_SECONDS
                     )
@@ -434,7 +424,7 @@ def test_tcp_serves_no_api_documentation(path: str) -> None:
 
     async def scenario() -> httpx2.Response:
         async with (
-            serving_over_tcp(_gated_runtime(GatedSpeaking())) as server,
+            serving_over_tcp(speaking_runtime(GatedSpeaking())) as server,
             _client(server) as client,
         ):
             return await client.get(path)
@@ -449,7 +439,7 @@ def test_tcp_refuses_a_speak_without_the_persons_token() -> None:
         headers = valid_headers()
         del headers[AUTHORIZATION_HEADER]
         async with (
-            serving_over_tcp(_gated_runtime(FakeSpeaking())) as server,
+            serving_over_tcp(speaking_runtime(FakeSpeaking())) as server,
             _client(server, headers) as client,
             _client(server) as admitted,
         ):
@@ -487,7 +477,7 @@ def test_tcp_answers_without_tokens_only_health_and_the_wires_plain_refusals(
 
     async def scenario() -> httpx2.Response:
         async with (
-            serving_over_tcp(_gated_runtime(FakeSpeaking())) as server,
+            serving_over_tcp(speaking_runtime(FakeSpeaking())) as server,
             _client(server, {}) as client,
         ):
             return await client.request(method, path, content=_SPEAK_BODY)
@@ -509,7 +499,7 @@ def test_tcp_refuses_a_websocket_upgrade_off_the_wire() -> None:
     )
 
     async def scenario() -> bytes:
-        async with serving_over_tcp(_gated_runtime(FakeSpeaking())) as server:
+        async with serving_over_tcp(speaking_runtime(FakeSpeaking())) as server:
             host, port = _address(server)
             reader, writer = await asyncio.open_connection(host, port)
             writer.write(upgrade)
@@ -528,7 +518,7 @@ def test_tcp_denies_a_realtime_upgrade_without_tokens_in_the_error_form() -> Non
     """WIRE-51, WIRE-97: a realtime upgrade without tokens is denied as 401."""
 
     async def scenario() -> tuple[int, dict[str, dict[str, object]]]:
-        async with serving_over_tcp(_gated_runtime(FakeSpeaking())) as server:
+        async with serving_over_tcp(speaking_runtime(FakeSpeaking())) as server:
             host, port = _address(server)
             url = f"ws://{host}:{port}{REALTIME_PATH}?intent=transcription"
             with pytest.raises(InvalidStatus) as denied:
@@ -550,7 +540,7 @@ def test_tcp_logs_a_denied_realtime_upgrade_as_one_refusal_and_no_error(
 
     async def scenario() -> None:
         async with serving_over_tcp(
-            _gated_runtime(FakeSpeaking()), production_logging=True
+            speaking_runtime(FakeSpeaking()), production_logging=True
         ) as server:
             host, port = _address(server)
             url = f"ws://{host}:{port}{REALTIME_PATH}?intent=transcription"
@@ -583,7 +573,7 @@ def test_tcp_refused_upgrade_lines_share_one_trace_and_name_the_route(
 
     async def scenario() -> None:
         async with serving_over_tcp(
-            _gated_runtime(FakeSpeaking()), production_logging=True
+            speaking_runtime(FakeSpeaking()), production_logging=True
         ) as server:
             host, port = _address(server)
             url = f"ws://{host}:{port}{REALTIME_PATH}?intent=transcription"

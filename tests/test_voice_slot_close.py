@@ -162,3 +162,19 @@ def test_a_load_asked_after_an_engine_was_published_returns_it_and_builds_none()
     assert again is not None
     assert again.result(GATE_TIMEOUT_SECONDS) is published
     assert owner.built == [published]
+
+
+class _NeverReady(GatedEngine):
+    def load(self) -> None:
+        """Finish the load without becoming ready."""
+
+
+def test_an_engine_published_before_it_is_ready_is_not_closed_as_failed() -> None:
+    unready = _NeverReady()
+    owner = _Slot(unready)
+    owner.slot.load()
+
+    owner.slot.reconcile_failed_active()
+
+    assert not unready.entered_close.is_set()
+    assert owner.slot.capture() is None
