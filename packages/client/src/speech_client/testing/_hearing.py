@@ -67,6 +67,17 @@ class Say:
         object.__setattr__(self, "events", events)
 
 
+@dataclass(frozen=True, slots=True, init=False)
+class SayText:
+    """Say these text frames verbatim, in order, unparsed and unchecked."""
+
+    frames: tuple[str, ...]
+
+    def __init__(self, *frames: str) -> None:
+        """Say `frames`."""
+        object.__setattr__(self, "frames", frames)
+
+
 @dataclass(frozen=True, slots=True)
 class TakeAudio:
     """Wait until the client sent `chunks` audio chunks and `moments` moments."""
@@ -88,7 +99,7 @@ class Drop:
     """Abort the connection, with no close handshake."""
 
 
-type Step = Open | Say | TakeAudio | Close | Drop
+type Step = Open | Say | SayText | TakeAudio | Close | Drop
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -224,6 +235,9 @@ class Conversation(ServedSession):
             case Say(events=events):
                 for event in events:
                     await connection.send(event.model_dump_json())
+            case SayText(frames=frames):
+                for frame in frames:
+                    await connection.send(frame)
             case TakeAudio(chunks=chunks, moments=moments):
                 await self._wait_for(
                     lambda: self._chunks >= chunks and self._moments >= moments

@@ -41,7 +41,7 @@ from speech_client.realtime_wire import (
     error_event,
     item_failure,
 )
-from speech_client.testing import Close, FakeSpeechService, SessionAnswer
+from speech_client.testing import Close, FakeSpeechService, SayText, SessionAnswer
 from speech_client.wire import DRAIN_CLOSE_CODE, Language, RefusalCode
 
 if TYPE_CHECKING:
@@ -67,6 +67,7 @@ CREATED_EVENT = SessionCreated(
 
 DRAINS = SessionAnswer(Close(DRAIN_CLOSE_CODE))
 ENDS_IN_ORDER = SessionAnswer(Close(CloseCode.NORMAL_CLOSURE))
+SAYS_NONSENSE = SessionAnswer(SayText("not json"), opens=False)
 
 
 @contextlib.contextmanager
@@ -182,11 +183,13 @@ def session_to(
     )
 
 
-async def outcome_at(
-    port: int, deadline_seconds: float = 5, opening_seconds: float = OPENING_SECONDS
+async def outcome_of(
+    origin: str,
+    deadline_seconds: float = 5,
+    opening_seconds: float = OPENING_SECONDS,
 ) -> HearingOutcome | None:
-    async with session_on_port(
-        port,
+    async with session_to(
+        origin,
         SessionScenario(
             deadline_seconds=deadline_seconds, opening_seconds=opening_seconds
         ),
@@ -195,6 +198,12 @@ async def outcome_at(
             async for _ in session.events():
                 pass
         return session.outcome
+
+
+async def outcome_at(
+    port: int, deadline_seconds: float = 5, opening_seconds: float = OPENING_SECONDS
+) -> HearingOutcome | None:
+    return await outcome_of(origin_on(port), deadline_seconds, opening_seconds)
 
 
 @contextlib.asynccontextmanager

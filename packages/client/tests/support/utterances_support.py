@@ -1,9 +1,8 @@
 """The scripted browser, recorder and services the utterance tests share.
 
-The services are the loopback fake of `speech_client.testing`. Two cases stay
+The services are the loopback fake of `speech_client.testing`. One case stays
 on a raw peer because the fake serves only what the wire allows: the silent TCP
-peer (`service_not_answering`) and the service that speaks off the wire
-(`service_speaking_nonsense`).
+peer (`service_not_answering`).
 """
 
 from __future__ import annotations
@@ -19,7 +18,6 @@ from packages.client.tests.support.hearing_support import (
     fixed_tokens,
     origin_on,
     serving,
-    serving_in_loop,
     silent_peer,
 )
 from speech_client.realtime_wire import (
@@ -50,8 +48,6 @@ from speech_client.wire import Language
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Mapping
-
-    from websockets.asyncio.server import ServerConnection
 
     from speech_client.hearing import Reconnected, TokenSource
     from speech_client.moments import SustainMoments
@@ -249,17 +245,6 @@ class Bounds:
     deadline_seconds: float = 5
     held_limit_bytes: int = 2 * HOP_FRAME_BYTES
     opening_seconds: float = 5
-
-
-async def _speaks_nonsense(connection: ServerConnection) -> None:
-    await connection.send("not json")
-    await connection.wait_closed()
-
-
-@contextlib.asynccontextmanager
-async def service_speaking_nonsense() -> AsyncIterator[str]:
-    async with serving_in_loop(_speaks_nonsense) as (origin, _):
-        yield origin
 
 
 @contextlib.asynccontextmanager
