@@ -2,16 +2,18 @@
 
 import json
 import traceback
+from typing import get_args
 
 import pytest
 
+from packages.client.tests.support.hearing_support import each_server_event
 from speech_client.realtime_wire import (
     AudioAppend,
     AudioCommit,
     AudioCommitted,
     ClientEventError,
     DurationUsage,
-    ItemCreated,
+    FailedEvent,
     ServerEvent,
     ServerEventError,
     SessionCreated,
@@ -20,7 +22,6 @@ from speech_client.realtime_wire import (
     SoundDetected,
     SoundName,
     SpeechStarted,
-    SpeechStopped,
     SpeechSustained,
     SpeechSustainedFrom,
     SustainFrom,
@@ -421,33 +422,14 @@ def test_the_committed_item_with_no_predecessor_names_null() -> None:
     assert event["previous_item_id"] is None
 
 
-def _each_server_event() -> list[ServerEvent]:
-    session = TranscriptionSession(type="transcription")
-    return [
-        SessionCreated(session=session),
-        SessionUpdated(session=session),
-        SpeechStarted(item_id="item", audio_start_ms=10),
-        TranscriptDelta(item_id="item", delta="Wie"),
-        SpeechStopped(item_id="item", audio_end_ms=900),
-        AudioCommitted(item_id="item", previous_item_id=None),
-        ItemCreated(previous_item_id=None, item={"id": "item"}),
-        TranscriptCompleted(
-            item_id="item",
-            transcript="Wie spät",
-            usage=DurationUsage(seconds=1.5),
-            languages=(TranscriptLanguage(code=Language.DE),),
-        ),
-        TranscriptFailed(
-            item_id="item", error=item_failure(RefusalCode.BUSY, param="audio")
-        ),
-        error_event(RefusalCode.BUSY, param="audio"),
-        SoundDetected(sound=SoundName.LAUGHTER, audio_start_ms=1500, audio_end_ms=3500),
-        SpeechSustained(item_id="item", audio_end_ms=416),
-        SpeechSustainedFrom(item_id="item", from_ms=96, audio_end_ms=416),
-    ]
+def test_the_examples_hold_every_server_event_and_every_failed_event() -> None:
+    examples = {type(event) for event in each_server_event()}
+
+    assert examples == set(get_args(ServerEvent))
+    assert set(get_args(FailedEvent.__value__)) <= examples
 
 
-@pytest.mark.parametrize("event", _each_server_event(), ids=lambda e: e.type)
+@pytest.mark.parametrize("event", each_server_event(), ids=lambda e: e.type)
 def test_a_server_event_is_parsed_into_its_own_class(event: ServerEvent) -> None:
     parsed = parse_server_event(event.model_dump_json())
 

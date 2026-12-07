@@ -52,6 +52,7 @@ from speech_service.failures import failure_fields, payload_free_chain
 from speech_service.hearing_session import (
     DEFAULT_SUSTAINED_SPEECH_MS,
     POLL_WAIT_SECONDS,
+    Announcement,
     HearingSession,
     SchedulerEvent,
     SpeechStart,
@@ -381,9 +382,7 @@ class LiveSession:
         if backlog and not self._ended:
             await self._end_locked(RefusalCode.BUSY)
 
-    def _announcement(
-        self, event: SpeechStart | SpeechSustain | SpeechSustainFrom
-    ) -> BaseModel:
+    def _announcement(self, event: Announcement) -> BaseModel:
         """The event of the open item that `event` announces."""
         item_id = self._open_item_id()
         match event:
