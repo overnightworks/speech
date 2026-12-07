@@ -753,6 +753,43 @@ def test_a_deadline_that_passes_while_the_stream_is_held_ends_it_past_the_deadli
     assert rest == [PastDeadline()]
 
 
+@pytest.mark.parametrize(
+    "beforehand",
+    [
+        pytest.param(lambda _fake: None, id="never-released"),
+        pytest.param(FakeSpeechService.release, id="released-before-the-request-came"),
+    ],
+)
+def test_a_speak_held_after_its_status_ends_past_the_deadline(
+    beforehand: Callable[[FakeSpeechService], None],
+) -> None:
+    """WIRE-90: the status leaves first; a release before the request opens nothing."""
+    with FakeSpeechService() as fake:
+        fake.answer_speech(AudioAnswer(held_before=0))
+        beforehand(fake)
+        began = time.monotonic()
+        outcome = _speak(_bounds(fake.origin, deadline_seconds=DEADLINE_SECONDS))
+
+    assert outcome == PastDeadline()
+    assert time.monotonic() - began < well_before(HOLD_SECONDS)
+
+
+def test_a_stream_paused_between_its_parts_finishes_once_the_rest_comes() -> None:
+    """The first part reaches the caller while the rest is held."""
+    first = wav_header(SAMPLE_RATE) + b"\x01\x00" * 100
+    rest = b"\x01\x00" * 100
+
+    with FakeSpeechService() as fake:
+        fake.answer_speech(AudioAnswer((first, rest), held_before=1))
+        stream = speak_stream(_bounds(fake.origin), SPEECH, TOKENS)
+        arrived = next(stream)
+        fake.release()
+        remaining = list(stream)
+
+    assert arrived == first
+    assert remaining == [rest, Finished(200 / SAMPLE_RATE)]
+
+
 def test_a_stream_cut_off_after_audio_ends_cut_not_finished() -> None:
     """WIRE-90: the chunks that came stay, and the end is the failure."""
     wav = wav_header(SAMPLE_RATE) + b"\x01\x00" * 100
