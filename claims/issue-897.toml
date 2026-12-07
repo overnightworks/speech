@@ -1,0 +1,7 @@
+claim_id = "8aa11c6cd06d42eface53f32859a451f"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "6943a3602f4379d4cff74b802b299d431ee8362c"
+branch = "claude/issue-897-fatal-callback-at-build"
+scope = ["src/speech_service/voice_slot.py", "tests/test_voice_slot_load.py"]
+opened_commit = "334d29e478708bd776d29c55a123ab67789bdcbe"
