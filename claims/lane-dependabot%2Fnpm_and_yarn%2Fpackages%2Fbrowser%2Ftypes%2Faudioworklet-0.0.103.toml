@@ -1,7 +1,0 @@
-claim_id = "c53dba2c2fb34517850e4458e81a450b"
-agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
-role = "builder"
-base = "abf6964550b558196fbcabaca7636a60547844c8"
-branch = "dependabot/npm_and_yarn/packages/browser/types/audioworklet-0.0.103"
-scope = ["packages/browser/package.json", "packages/browser/pnpm-lock.yaml"]
-opened_commit = "21a9880f2c382af96c2dbc023182fca608b80c18"
