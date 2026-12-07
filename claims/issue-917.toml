@@ -1,8 +1,0 @@
-claim_id = "09156f392d0f42118b3b7ef0d85a49ed"
-agent = "antigravity-e7a98c23"
-role = "builder"
-base = "2e1f5de1fb60d833fbf0ad5ad7d9ab14bc8c5b2e"
-branch = "antigravity-e7a98c23/issue-917-quality-v0-35-0"
-scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release-distributions.yml", ".github/workflows/release.yml"]
-opened_commit = "6057e0b87a6f63ee9f871978fa938c2a63639469"
-whole_reason = "All four workflow files carry the single quality release pin and must move from v0.33.0 to v0.35.0 together."
