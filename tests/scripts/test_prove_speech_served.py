@@ -14,12 +14,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 import speaking_figures as figures
-from shipped_catalogue import CATALOGUE, ON_DEMAND_VOICES, PIPER_VOICES
+from shipped_catalogue import ON_DEMAND_VOICES, PIPER_VOICES
+from speech_service.clock import LoopClock
+from speech_service.hearing import Hearing
 from speech_service.hearing_models import HearingModel
-from speech_service.service import Runtime, RuntimeDependencies
 from tests.support.clock_support import FakeClock
-from tests.support.fakes_support import FakeSentenceVoice
-from tests.support.hear_support import FakeHearing, loaded
+from tests.support.fakes_support import FakeSentenceVoice, fake_runtime
+from tests.support.hear_support import FakeHearing
 from tests.support.hearing_service_support import service_of
 from tests.support.script_support import script_module
 
@@ -27,6 +28,7 @@ if TYPE_CHECKING:
     from proof_identity import ProofIdentity
     from proof_minting import Minting
     from speech_client.wire import VoiceId
+    from speech_service.service import Runtime
 
 PROVE = script_module("prove_speech")
 RUNTIME = script_module("proof_runtime")
@@ -34,12 +36,14 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
 
 def served_runtime(voices: set[VoiceId], hearing: FakeHearing | None) -> Runtime:
-    return Runtime(
-        {voice: FakeSentenceVoice() for voice in voices},
-        memory_probe=lambda: 0,
-        hearing=None if hearing is None else loaded(hearing),
-        dependencies=RuntimeDependencies(catalogue=CATALOGUE),
+    runtime = fake_runtime(
+        lambda _voice: FakeSentenceVoice(),
+        voices=tuple(voices),
+        hearing=None if hearing is None else Hearing(hearing, LoopClock()),
+        load_gpu_voices_at_start=True,
     )
+    runtime.load()
+    return runtime
 
 
 def printed_by_the_proof(

@@ -45,9 +45,12 @@ def fetch_voice_files(
 
     A file there that fails its hash is removed first. Both files are downloaded
     into a staging directory inside `directory`, with no token and no read of a
-    user's cache, and moved in only after every hash matches, so a failure leaves
-    nothing at a final path. A voice already there and matching is not fetched
-    again. `download` is the Hugging Face file downloader.
+    user's cache, and moved in only after every hash matches, so a failed download
+    or hash check moves nothing to a final path. The two moves are not one step:
+    when the second fails, the `.onnx` stands at its final path without its
+    `.onnx.json`, so the voice counts as not installed until a later fetch places
+    both. A voice already there and matching is not fetched again. `download` is
+    the Hugging Face file downloader.
 
     Raises `VoiceHashMismatchError` naming the first file whose hash differs.
     """

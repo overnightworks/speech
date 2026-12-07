@@ -8,7 +8,6 @@ from fastapi.testclient import TestClient
 from faster_whisper import WhisperModel
 from starlette.status import HTTP_200_OK, HTTP_503_SERVICE_UNAVAILABLE
 
-from shipped_catalogue import CATALOGUE
 from speech_client.wire import HearingHealth, RefusalCode, VoiceId
 from speech_service import hearing_models
 from speech_service.clock import LoopClock
@@ -23,9 +22,9 @@ from speech_service.hearing_models import (
     HearingModel,
     HearingModelMissingError,
 )
-from speech_service.service import Runtime, RuntimeDependencies
+from speech_service.service import Runtime
 from speech_service.sound_events import SoundModelMissingError, SoundTaggers
-from tests.support.fakes_support import FakeSpeaking
+from tests.support.fakes_support import fake_runtime
 from tests.support.hear_support import (
     FakeHearing,
     hear_app,
@@ -48,16 +47,7 @@ if TYPE_CHECKING:
 
 
 def _starting(hearing: FakeHearing | None) -> Runtime:
-    return Runtime(
-        {VoiceId.THORSTEN: None},
-        memory_probe=lambda: 0,
-        dependencies=RuntimeDependencies(
-            catalogue=CATALOGUE,
-            engine_factory=lambda _voice: FakeSpeaking(),
-            missing_artifacts=lambda _voice: (),
-        ),
-        hearing=Hearing(hearing, LoopClock()),
-    )
+    return fake_runtime(hearing=Hearing(hearing, LoopClock()))
 
 
 def test_a_load_that_lacks_the_resource_leaves_speaking_up_hearing_unavailable() -> (

@@ -23,13 +23,13 @@ from tests.support.speak_support import (
     DisconnectingReceive,
     HoldingSend,
     app_over,
-    fake_runtime,
     gate_acquisition_began,
     post_speech,
     speak_app,
     speak_body,
     speak_once,
     speak_scope,
+    speaking_runtime,
     sse_body,
     status_of,
     synthesis_gate,
@@ -309,7 +309,7 @@ def test_a_request_refused_before_its_voice_is_known_writes_a_speak_line_without
 def test_a_request_refused_before_streaming_writes_a_speak_line_with_its_reason(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    runtime = fake_runtime()
+    runtime = speaking_runtime()
     runtime.begin_shutdown()
     caplog.set_level(logging.INFO)
 
@@ -415,7 +415,7 @@ def test_a_request_cancelled_at_any_await_writes_one_speak_line_as_cancelled(
 
     async def scenario() -> None:
         blocked = asyncio.Event()  # never set: the request waits until cancelled
-        runtime = fake_runtime(voice=voice)
+        runtime = speaking_runtime(voice=voice)
         callers = valid_callers()
         reached = await _held_at(await_point, runtime, callers, blocked)
         held = (

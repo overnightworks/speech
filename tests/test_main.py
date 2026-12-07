@@ -15,7 +15,6 @@ import pytest
 from fastapi.testclient import TestClient
 from speech_provider_contract import QwenSpeaker
 
-from shipped_catalogue import CATALOGUE
 from speech_client.wire import VOICES, Language, VoiceId
 from speech_service import __main__
 from speech_service.__main__ import StopPolicy
@@ -24,9 +23,8 @@ from speech_service.config import Settings
 from speech_service.hearing import Hearing
 from speech_service.onnxruntime_telemetry import ONNXRUNTIME_TELEMETRY_SWITCH
 from speech_service.provider_process import ProviderLaunch, ProviderProcess
-from speech_service.service import Runtime, RuntimeDependencies
 from speech_service.speaking import QwenSpeaking
-from tests.support.fakes_support import FakeSpeaking
+from tests.support.fakes_support import FakeSpeaking, fake_runtime
 from tests.support.gpu_voice_support import started_service
 from tests.support.hear_support import WAIT_SECONDS, FakeHearing, loaded
 from tests.support.identity_support import write_caller_configuration
@@ -43,6 +41,8 @@ from tests.support.tcp_server_support import free_loopback_port, listens_on
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
     from pathlib import Path
+
+    from speech_service.service import Runtime
 
 
 def _serving_settings(directory: Path, **changes: object) -> Settings:
@@ -94,14 +94,10 @@ class _HealthServer:
 
 
 class _ShutdownOnlyServer:
-    """A server that ends only when its orchestrator requests shutdown.
+    """A server that ends only when its orchestrator requests shutdown."""
 
-    `once_serving` runs once serving starts, before the server waits.
-    """
-
-    def __init__(self, once_serving: Callable[[], object] | None = None) -> None:
+    def __init__(self) -> None:
         self._stopped = asyncio.Event()
-        self._once_serving = once_serving
 
     @property
     def should_exit(self) -> bool:
@@ -114,8 +110,6 @@ class _ShutdownOnlyServer:
 
     async def serve(self, *, sockets: list[socket.socket] | None = None) -> None:
         del sockets
-        if self._once_serving is not None:
-            self._once_serving()
         await asyncio.wait_for(self._stopped.wait(), WAIT_SECONDS)
 
 
@@ -174,14 +168,7 @@ def test_the_process_writes_its_ready_and_stop_lines(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    runtime = Runtime(
-        {VoiceId.THORSTEN: None},
-        dependencies=RuntimeDependencies(
-            catalogue=CATALOGUE,
-            engine_factory=lambda _voice: FakeSpeaking(),
-            missing_artifacts=lambda _voice: (),
-        ),
-    )
+    runtime = fake_runtime(lambda _voice: FakeSpeaking())
     ready = _ReadyLine()
     caplog.set_level(logging.INFO)
     logging.getLogger(__main__.__name__).addHandler(ready)
@@ -205,14 +192,7 @@ def test_the_process_writes_its_ready_and_stop_lines(
 
 
 def test_failed_loader_stops_the_server_and_closes_the_listener(tmp_path: Path) -> None:
-    runtime = Runtime(
-        {VoiceId.THORSTEN: None},
-        dependencies=RuntimeDependencies(
-            catalogue=CATALOGUE,
-            engine_factory=lambda _voice: FakeSpeaking(fail=True),
-            missing_artifacts=lambda _voice: (),
-        ),
-    )
+    runtime = fake_runtime(lambda _voice: FakeSpeaking(fail=True))
     settings = _serving_settings(tmp_path)
 
     outcome = _serve_until_it_ends(
@@ -270,14 +250,7 @@ def _runtime_over_observed_engine(
         ),
         closed,
     )
-    runtime = Runtime(
-        {VoiceId.THORSTEN: None},
-        dependencies=RuntimeDependencies(
-            catalogue=CATALOGUE,
-            engine_factory=lambda _voice: engine,
-            missing_artifacts=lambda _voice: (),
-        ),
-    )
+    runtime = fake_runtime(lambda _voice: engine)
     return runtime, cache
 
 
@@ -330,28 +303,36 @@ def test_shutdown_closes_a_pending_real_adapter_before_awaiting_its_load(
 def test_owned_speaking_failure_stops_the_server_and_returns_failure(
     tmp_path: Path,
 ) -> None:
+    handed = threading.Event()
+    failed = threading.Event()
+
     class FatalSpeaking(FakeSpeaking):
         def __init__(self) -> None:
             super().__init__()
             self._callback: Callable[[], None] = lambda: None
 
+        def load(self) -> None:
+            assert failed.wait(WAIT_SECONDS)
+            super().load()
+
         def set_fatal_callback(self, callback: Callable[[], None]) -> None:
             self._callback = callback
+            handed.set()
 
         def fail(self) -> None:
             self._callback()
+            failed.set()
 
     speaking = FatalSpeaking()
-    runtime = Runtime(
-        {VoiceId.THORSTEN: speaking},
-        dependencies=RuntimeDependencies(
-            catalogue=CATALOGUE,
-            engine_factory=lambda _voice: speaking,
-            missing_artifacts=lambda _voice: (),
-        ),
-    )
+    runtime = fake_runtime(lambda _voice: speaking)
 
-    server = _ShutdownOnlyServer(speaking.fail)
+    class FailingServer(_ShutdownOnlyServer):
+        async def serve(self, *, sockets: list[socket.socket] | None = None) -> None:
+            assert await asyncio.to_thread(handed.wait, WAIT_SECONDS)
+            speaking.fail()
+            await super().serve(sockets=sockets)
+
+    server = FailingServer()
 
     settings = _serving_settings(tmp_path)
 
@@ -369,14 +350,9 @@ def test_orchestrator_serves_health_from_its_loading_runtime(tmp_path: Path) -> 
     observed: dict[str, object] = {}
     card_memory_mb = 42
 
-    runtime = Runtime(
-        {VoiceId.THORSTEN: None},
+    runtime = fake_runtime(
+        lambda _voice: _BlockedSpeaking(started, release),
         memory_probe=lambda: card_memory_mb,
-        dependencies=RuntimeDependencies(
-            catalogue=CATALOGUE,
-            engine_factory=lambda _voice: _BlockedSpeaking(started, release),
-            missing_artifacts=lambda _voice: (),
-        ),
     )
 
     def healthy_server(app: object) -> _HealthServer:
@@ -407,10 +383,7 @@ def test_orchestrator_serves_health_from_its_loading_runtime(tmp_path: Path) -> 
 
 
 def test_signal_exit_is_zero_and_closes_the_listener(tmp_path: Path) -> None:
-    runtime = Runtime(
-        {VoiceId.THORSTEN: FakeSpeaking()},
-        dependencies=RuntimeDependencies(catalogue=CATALOGUE),
-    )
+    runtime = fake_runtime()
 
     settings = _serving_settings(tmp_path)
 
@@ -439,15 +412,7 @@ def _signalled_stop(
 
     With `after` the SIGTERM waits until that event is set.
     """
-    runtime = Runtime(
-        {VoiceId.THORSTEN: None},
-        dependencies=RuntimeDependencies(
-            catalogue=CATALOGUE,
-            engine_factory=lambda _voice: FakeSpeaking(),
-            missing_artifacts=lambda _voice: (),
-        ),
-        hearing=hearing,
-    )
+    runtime = fake_runtime(hearing=hearing)
     settings = _serving_settings(tmp_path, hearing_final_wait_seconds=0.05)
     served = dataclasses.replace(
         policy, make_server=lambda _app: _SignalledServer(after)
@@ -517,10 +482,7 @@ def test_a_hearing_load_that_will_not_end_ends_the_process_through_the_abort_wit
 def test_server_ending_on_its_own_returns_failure_and_closes_the_listener(
     tmp_path: Path,
 ) -> None:
-    runtime = Runtime(
-        {VoiceId.THORSTEN: FakeSpeaking()},
-        dependencies=RuntimeDependencies(catalogue=CATALOGUE),
-    )
+    runtime = fake_runtime()
 
     class Server:
         should_exit = False

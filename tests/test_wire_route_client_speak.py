@@ -15,7 +15,6 @@ import pytest
 from logline import current_traceparent, unit_trace
 from logline.testing import configured
 
-from shipped_catalogue import CATALOGUE
 from speech_client.speak import (
     Busy,
     Cut,
@@ -47,16 +46,16 @@ from speech_client.wire import (
     speech_request_body,
 )
 from speech_service.config import Settings
-from speech_service.service import Runtime, RuntimeDependencies
 from tests.support.elapsed_support import well_before
 from tests.support.fakes_support import (
     GATE_TIMEOUT_SECONDS,
     SPEAK_SAMPLE_RATE,
     FakeSpeaking,
     GatedSpeaking,
+    fake_runtime,
 )
 from tests.support.identity_support import valid_headers, valid_tokens
-from tests.support.speak_support import FailingSpeaking
+from tests.support.speak_support import FailingSpeaking, speaking_runtime
 from tests.support.tcp_server_support import TcpServer, serving_over_tcp
 from wav_audio import WAV_HEADER_BYTES
 
@@ -101,20 +100,12 @@ def _speak_stream(
     return speak_stream(service, speech, valid_tokens(), stream_format=stream_format)
 
 
-def _runtime(voice: FakeSpeaking | GatedSpeaking) -> Runtime:
-    return Runtime(
-        {VoiceId.THORSTEN: voice},
-        memory_probe=lambda: 0,
-        dependencies=RuntimeDependencies(catalogue=CATALOGUE),
-    )
-
-
 @asynccontextmanager
 async def _serving(
     voice: FakeSpeaking | GatedSpeaking,
 ) -> AsyncIterator[TcpServer]:
     """Serve `voice` over TCP; open every gate on exit so the server can stop."""
-    async with serving_over_tcp(_runtime(voice)) as server:
+    async with serving_over_tcp(speaking_runtime(voice)) as server:
         try:
             yield server
         finally:
@@ -311,11 +302,8 @@ def test_a_preference_names_the_first_voice_the_service_offers_before_the_audio(
     offered: list[VoiceId], spoke: VoiceId
 ) -> None:
     """WIRE-125, WIRE-142: the service offers fewer voices; the tone is not refused."""
-    runtime = Runtime(
-        {voice: FakeSpeaking() for voice in offered},
-        memory_probe=lambda: 0,
-        dependencies=RuntimeDependencies(catalogue=CATALOGUE),
-    )
+    runtime = fake_runtime(voices=offered, load_gpu_voices_at_start=True)
+    runtime.load()
 
     def stream(base_url: str) -> list[PreferenceStreamItem]:
         return list(

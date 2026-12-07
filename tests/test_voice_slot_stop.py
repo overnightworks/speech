@@ -40,9 +40,9 @@ from tests.support.speak_support import (
     assert_call_refusal,
     assert_refusal_body,
     assert_unavailable,
-    fake_runtime,
     gate_acquisition_began,
     speak_body,
+    speaking_runtime,
 )
 from tests.support.tcp_server_support import listens_on
 
@@ -292,7 +292,7 @@ def test_a_request_waiting_at_the_gate_when_the_service_stops_is_refused_not_bus
 
     async def scenario() -> SpeakCall:
         voice = GatedSpeaking()
-        runtime = fake_runtime(voice)
+        runtime = speaking_runtime(voice)
         app = app_over(runtime, busy_wait_seconds=0.2)
         holder = SpeakCall(app)
         await holder.status()

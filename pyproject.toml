@@ -130,6 +130,12 @@ source_modules = ["speech_service"]
 forbidden_modules = ["speech_qwen"]
 
 [[tool.importlinter.contracts]]
+name = "A voice slot never imports the service that holds it"
+type = "forbidden"
+source_modules = ["speech_service.voice_slot"]
+forbidden_modules = ["speech_service.service"]
+
+[[tool.importlinter.contracts]]
 name = "The provider contract imports no other speech package"
 type = "forbidden"
 source_modules = ["speech_provider_contract"]

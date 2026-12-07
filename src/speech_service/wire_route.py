@@ -59,7 +59,8 @@ if TYPE_CHECKING:
     from speech_service.clock import Clock
     from speech_service.config import Settings
     from speech_service.hearing import HearingEngine
-    from speech_service.service import Runtime, SpeakingEngine
+    from speech_service.service import Runtime
+    from speech_service.speaking import SpeakingEngine
 
 logger = logging.getLogger(__name__)
 

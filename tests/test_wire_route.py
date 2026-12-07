@@ -38,7 +38,6 @@ from tests.support.speak_support import (
     app_over,
     assert_refusal,
     assert_unavailable,
-    fake_runtime,
     gate_is_free,
     info_comment_before_data,
     post_speech,
@@ -48,6 +47,7 @@ from tests.support.speak_support import (
     speak_once,
     speak_response,
     speak_scope,
+    speaking_runtime,
     status_of,
     wav_body,
 )
@@ -370,7 +370,7 @@ def test_a_refusal_and_the_log_never_hold_the_input_or_a_key_the_request_chose(
 
 
 def test_a_runtime_that_is_shutting_down_is_unavailable() -> None:
-    runtime = fake_runtime()
+    runtime = speaking_runtime()
     runtime.begin_shutdown()
 
     assert_unavailable(post_speech(TestClient(app_over(runtime)), speak_body()))
@@ -389,7 +389,7 @@ def test_a_failed_voice_is_unavailable_and_its_engine_is_closed_once_afterwards(
     None
 ):
     speaking = _CountingClose()
-    runtime = fake_runtime(speaking)
+    runtime = speaking_runtime(speaking)
     client = TestClient(app_over(runtime))
     speaking.ready = False
 
@@ -480,7 +480,7 @@ def _runtime_closing_on_shutdown(
 ) -> tuple[Runtime, list[int]]:
     closed: list[int] = []
     speaking.close = lambda: closed.append(1)
-    return fake_runtime(speaking, VoiceId.RYAN), closed
+    return speaking_runtime(speaking, VoiceId.RYAN), closed
 
 
 def _assert_gate_free_and_shutdown_closes_once(

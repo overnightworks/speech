@@ -10,12 +10,18 @@ import pytest
 from shipped_catalogue import CATALOGUE
 from speech_client.wire import VoiceId
 from speech_service.clock import LoopClock
-from speech_service.service import RuntimeDependencies, SpeakingEngine
 from speech_service.voice_slot import VoiceSlot
-from tests.support.fakes_support import GATE_TIMEOUT_SECONDS, GatedEngine
+from tests.support.fakes_support import (
+    GATE_TIMEOUT_SECONDS,
+    FakeSpeaking,
+    GatedEngine,
+    fake_dependencies,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from speech_service.speaking import SpeakingEngine
 
 _EVENT = "voice_load.failed"
 
@@ -30,15 +36,7 @@ def _slot() -> VoiceSlot:
     def build(_voice: VoiceId) -> SpeakingEngine:
         return _FailingLoad()
 
-    return VoiceSlot(
-        CATALOGUE[VoiceId.THORSTEN],
-        RuntimeDependencies(
-            catalogue=CATALOGUE,
-            engine_factory=build,
-            missing_artifacts=lambda _voice: (),
-        ),
-        LoopClock(),
-    )
+    return VoiceSlot(CATALOGUE[VoiceId.THORSTEN], fake_dependencies(build), LoopClock())
 
 
 def _load_directly(slot: VoiceSlot) -> None:
@@ -69,3 +67,23 @@ def test_a_failed_voice_load_is_logged_at_error_with_its_voice(
     assert [record.levelno for record in failed] == [logging.ERROR] * len(error_types)
     assert {record.voice for record in failed} == {VoiceId.THORSTEN.value}
     assert [getattr(record, "error_type", None) for record in failed] == error_types
+
+
+def test_a_voice_whose_artifacts_are_missing_is_refused_before_it_is_built() -> None:
+    built: list[VoiceId] = []
+
+    def build(voice: VoiceId) -> SpeakingEngine:
+        built.append(voice)
+        return FakeSpeaking()
+
+    slot = VoiceSlot(
+        CATALOGUE[VoiceId.THORSTEN],
+        fake_dependencies(build, missing=("voice.onnx",)),
+        LoopClock(),
+    )
+
+    with pytest.raises(RuntimeError, match=VoiceId.THORSTEN.value):
+        slot.load()
+
+    assert built == []
+    assert slot.capture() is None

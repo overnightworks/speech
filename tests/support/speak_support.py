@@ -25,8 +25,7 @@ from speech_client.wire import (
 )
 from speech_service.config import Settings
 from speech_service.control import create_control_app
-from speech_service.service import Runtime, RuntimeDependencies
-from tests.support.fakes_support import FakeSpeaking, sine_pcm
+from tests.support.fakes_support import FakeSpeaking, fake_runtime, sine_pcm
 from tests.support.identity_support import valid_callers, valid_headers
 
 if TYPE_CHECKING:
@@ -39,7 +38,8 @@ if TYPE_CHECKING:
 
     from speech_service.admission_gate import AdmissionGate, Lease
     from speech_service.callers import SpeechCallers
-    from speech_service.service import SpeakingEngine
+    from speech_service.service import Runtime
+    from speech_service.speaking import SpeakingEngine
 
 
 def info_comment_before_data(wav: bytes) -> str | None:
@@ -70,13 +70,10 @@ def speak_app(
     callers: SpeechCallers | None = None,
 ) -> FastAPI:
     """The private app over a fake runtime; its callers accept `valid_headers()`."""
-    runtime = Runtime(
-        {VoiceId.THORSTEN: speaking or FakeSpeaking()},
-        memory_probe=lambda: 0,
-        dependencies=RuntimeDependencies(catalogue=CATALOGUE),
-    )
     return create_control_app(
-        settings or Settings(), runtime, callers or valid_callers()
+        settings or Settings(),
+        speaking_runtime(speaking),
+        callers or valid_callers(),
     )
 
 
@@ -334,30 +331,22 @@ class SpeakCall:
         return wav_body(self.messages)
 
 
-def fake_runtime(
+def speaking_runtime(
     speaking: SpeakingEngine | None = None, voice: VoiceId = VoiceId.THORSTEN
 ) -> Runtime:
-    """A runtime whose `voice` speaks with `speaking`, a fake by default.
+    """A started runtime whose `voice` speaks with `speaking`, a fake by default.
 
-    A start voice holds `speaking` at once; any other voice is offered and loads
-    it on its first request, beside a fake start voice.
+    A start voice is loaded at the start; any other voice is offered and loads
+    `speaking` on its first request, beside a fake start voice.
     """
     engine = speaking or FakeSpeaking()
-    if CATALOGUE[voice].engine.loads_at_start:
-        return Runtime(
-            {voice: engine},
-            memory_probe=lambda: 0,
-            dependencies=RuntimeDependencies(catalogue=CATALOGUE),
-        )
-    return Runtime(
-        {VoiceId.THORSTEN: FakeSpeaking(), voice: None},
-        memory_probe=lambda: 0,
-        dependencies=RuntimeDependencies(
-            catalogue=CATALOGUE,
-            engine_factory=lambda _voice: engine,
-            missing_artifacts=lambda _voice: (),
-        ),
+    on_demand = not CATALOGUE[voice].engine.loads_at_start
+    runtime = fake_runtime(
+        lambda built: engine if built is voice else FakeSpeaking(),
+        voices=(VoiceId.THORSTEN, voice) if on_demand else (voice,),
     )
+    runtime.load()
+    return runtime
 
 
 def app_over(runtime: Runtime, **settings: float) -> FastAPI:

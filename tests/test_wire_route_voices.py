@@ -13,7 +13,7 @@ from starlette.status import (
     HTTP_422_UNPROCESSABLE_CONTENT,
 )
 
-from shipped_catalogue import CATALOGUE, PIPER_VOICES
+from shipped_catalogue import PIPER_VOICES
 from speech_client.wire import (
     MAX_INSTRUCTIONS_CHARACTERS,
     VOICES,
@@ -22,21 +22,23 @@ from speech_client.wire import (
     SpeakingModel,
     VoiceId,
 )
-from speech_service.service import Runtime, RuntimeDependencies
-from tests.support.fakes_support import FakeSpeaking
+from tests.support.fakes_support import FakeSpeaking, fake_runtime
 from tests.support.identity_support import valid_callers
 from tests.support.speak_support import (
     app_over,
     assert_refusal,
     assert_unavailable,
-    fake_runtime,
     post_speech,
     speak_app,
     speak_body,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from httpx2 import Response as ClientResponse
+
+    from speech_service.service import Runtime
 
 
 _VOICES_OF_ONE_LANGUAGE = [v for v in VoiceId if len(VOICES[v].languages) == 1]
@@ -77,13 +79,7 @@ def test_each_voice_is_spoken_by_its_own_engine_in_the_language_asked_for(
 ) -> None:
     """WIRE-07, WIRE-11, WIRE-138: each voice is spoken in the named language."""
     engines = {offered: FakeSpeaking() for offered in VoiceId}
-    app = app_over(
-        Runtime(
-            dict(engines),
-            memory_probe=lambda: 0,
-            dependencies=RuntimeDependencies(catalogue=CATALOGUE),
-        )
-    )
+    app = app_over(_started_over(engines))
 
     response = post_speech(
         TestClient(app), speak_body(voice, "Guten Morgen", language=language)
@@ -178,20 +174,24 @@ def test_a_catalogue_voice_that_is_not_offered_is_unavailable(voice: VoiceId) ->
 def test_a_piper_voice_is_unavailable_while_the_start_load_runs(
     voice: VoiceId,
 ) -> None:
-    runtime = fake_runtime(voice=voice)
+    runtime = fake_runtime(voices=(voice,))
     runtime.begin_loading()
 
     assert_unavailable(post_speech(TestClient(app_over(runtime)), speak_body(voice)))
 
 
+def _started_over(engines: Mapping[VoiceId, FakeSpeaking]) -> Runtime:
+    """A started runtime offering the voices of `engines`, GPU voices at start."""
+    runtime = fake_runtime(
+        engines.__getitem__, voices=tuple(engines), load_gpu_voices_at_start=True
+    )
+    runtime.load()
+    return runtime
+
+
 def _offering_every_voice(voice: VoiceId, engine: FakeSpeaking) -> Runtime:
-    return Runtime(
-        {
-            offered: engine if offered is voice else FakeSpeaking()
-            for offered in VoiceId
-        },
-        memory_probe=lambda: 0,
-        dependencies=RuntimeDependencies(catalogue=CATALOGUE),
+    return _started_over(
+        {offered: engine if offered is voice else FakeSpeaking() for offered in VoiceId}
     )
 
 

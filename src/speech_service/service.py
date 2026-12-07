@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, Protocol
+from typing import TYPE_CHECKING, Final
 
 from speech_client.wav_head import wav_header
 from speech_client.wire import (
@@ -30,51 +29,23 @@ from speech_service.failures import PayloadFreeFailure, SpeakingFailedError
 from speech_service.hearing import Hearing, hearing_from_settings
 from speech_service.ogg_opus import ogg_opus_chunks
 from speech_service.speaking import MarkingEngine, speaking_for_voice
-from speech_service.voice_slot import VoiceSlot
+from speech_service.voice_slot import RuntimeDependencies, VoiceSlot
 from speech_service.voices import missing_artifacts
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Iterator, Mapping
+    from collections.abc import Callable, Collection, Generator, Iterator
     from concurrent.futures import Future
 
     from fastapi import FastAPI
     from logline import StepTimer
 
     from speech_client.wire import SpeechRequest
-    from speech_service.catalogue import Catalogue
     from speech_service.config import Settings
+    from speech_service.speaking import SpeakingEngine
 
 logger = logging.getLogger(__name__)
 
 _CLOCK: Final = LoopClock()
-
-
-class SpeakingEngine(Protocol):
-    """The engine one voice speaks with."""
-
-    model_name: str
-    sample_rate: int
-    ready: bool
-
-    def load(self) -> None:
-        """Load weights and become ready, or raise."""
-
-    def pcm_chunks(
-        self, text: str, language: str, instructions: str | None = None
-    ) -> Generator[bytes]:
-        """16-bit mono PCM as soon as the model produces it, in the tone asked."""
-
-    def close(self) -> None:
-        """Release owned resources once."""
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RuntimeDependencies:
-    """The catalogue the voices come from, and the seams that check and build them."""
-
-    catalogue: Catalogue
-    engine_factory: Callable[[VoiceId], SpeakingEngine] | None = None
-    missing_artifacts: Callable[[VoiceId], tuple[str, ...]] | None = None
 
 
 class Runtime:
@@ -82,16 +53,16 @@ class Runtime:
 
     def __init__(
         self,
-        voices: Mapping[VoiceId, SpeakingEngine | None],
+        voices: Collection[VoiceId],
         *,
         dependencies: RuntimeDependencies,
         hearing: Hearing | None = None,
         memory_probe: Callable[[], int] | None = None,
         load_gpu_voices_at_start: bool = False,
     ) -> None:
-        """Offer the keys of `voices`, a slot each, in catalogue order.
+        """Offer `voices`, a slot each, in catalogue order.
 
-        A value is an engine already loaded, `None` a voice to load. Nothing is
+        Each engine is built and loaded through `dependencies`. Nothing is
         loaded until `load`, and a voice that is not a start voice not until its
         first request. Every Piper voice is a start voice, and a GPU voice is one
         when `load_gpu_voices_at_start`.
@@ -100,7 +71,7 @@ class Runtime:
         self.hearing = hearing or Hearing(None, _CLOCK)
         self.clock = _CLOCK
         self.slots: dict[VoiceId, VoiceSlot] = {
-            voice: VoiceSlot(catalogue[voice], dependencies, _CLOCK, voices[voice])
+            voice: VoiceSlot(catalogue[voice], dependencies, _CLOCK)
             for voice in VoiceId
             if voice in voices
         }
@@ -123,9 +94,7 @@ class Runtime:
         """
         catalogue = catalogue_of(settings)
         return cls(
-            dict.fromkeys(
-                offered_voices(catalogue, settings.voices, settings.carried_engines)
-            ),
+            offered_voices(catalogue, settings.voices, settings.carried_engines),
             hearing=hearing_from_settings(settings, _CLOCK),
             load_gpu_voices_at_start=settings.load_gpu_voices_at_start,
             dependencies=RuntimeDependencies(

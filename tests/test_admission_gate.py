@@ -19,11 +19,9 @@ from starlette.status import (
     HTTP_503_SERVICE_UNAVAILABLE,
 )
 
-from shipped_catalogue import CATALOGUE
 from speech_client.wire import RETRY_AFTER_HEADER, RefusalCode, VoiceId
 from speech_service.admission_gate import AdmissionGate, Lease
 from speech_service.clock import LoopClock
-from speech_service.service import Runtime, RuntimeDependencies
 from tests.support.clock_support import FakeClock
 from tests.support.elapsed_support import well_before
 from tests.support.fakes_support import (
@@ -31,6 +29,7 @@ from tests.support.fakes_support import (
     SPEAK_SAMPLE_RATE,
     FakeSpeaking,
     GatedSpeaking,
+    fake_runtime,
 )
 from tests.support.speak_support import (
     ASGI_TIMEOUT_SECONDS,
@@ -38,12 +37,12 @@ from tests.support.speak_support import (
     app_over,
     assert_call_refusal,
     assert_refusal,
-    fake_runtime,
     gate_acquisition_began,
     gate_is_free,
     post_speech,
     speak_body,
     speak_once,
+    speaking_runtime,
     status_of,
     synthesis_gate,
 )
@@ -54,6 +53,8 @@ if TYPE_CHECKING:
 
     from fastapi import FastAPI
     from httpx2 import Response
+
+    from speech_service.service import Runtime
 
 
 SHORT_WAIT_SECONDS = 0.2
@@ -320,7 +321,7 @@ def test_a_request_that_finds_the_gate_held_waits_then_is_told_to_retry_after(
     wait: float, retry_after: str
 ) -> None:
     """WIRE-22, WIRE-24, WIRE-102: a request finding the gate held waits, then busy."""
-    runtime = fake_runtime()
+    runtime = speaking_runtime()
     client = TestClient(app_over(runtime, busy_wait_seconds=wait))
     held = synthesis_gate(runtime).try_acquire()
     assert held is not None
@@ -342,7 +343,7 @@ def test_a_request_beyond_the_waiting_places_is_told_busy_at_once() -> None:
 
     async def scenario() -> tuple[GatedSpeaking, SpeakCall, SpeakCall]:
         voice = GatedSpeaking()
-        runtime = fake_runtime(voice, VoiceId.RYAN)
+        runtime = speaking_runtime(voice, VoiceId.RYAN)
         app = app_over(
             runtime, busy_wait_seconds=ASGI_TIMEOUT_SECONDS, max_waiting_requests=1
         )
@@ -370,7 +371,7 @@ def test_a_request_refused_at_once_leaves_no_place_taken_for_the_next() -> None:
 
     async def scenario() -> tuple[Runtime, int, int]:
         voice = GatedSpeaking()
-        runtime = fake_runtime(voice, VoiceId.RYAN)
+        runtime = speaking_runtime(voice, VoiceId.RYAN)
         app = app_over(
             runtime, busy_wait_seconds=ASGI_TIMEOUT_SECONDS, max_waiting_requests=0
         )
@@ -391,7 +392,7 @@ def test_a_request_refused_at_once_leaves_no_place_taken_for_the_next() -> None:
 def _async_runtime(
     voice: GatedSpeaking | FakeSpeaking, wait: float = SHORT_WAIT_SECONDS
 ) -> tuple[Runtime, FastAPI]:
-    runtime = fake_runtime(voice, VoiceId.RYAN)
+    runtime = speaking_runtime(voice, VoiceId.RYAN)
     return runtime, app_over(runtime, busy_wait_seconds=wait)
 
 
@@ -507,7 +508,7 @@ def test_a_refusal_leaves_the_gate_free_once_its_holder_lets_go(
     status: int,
 ) -> None:
     """WIRE-28: a refusal leaves the gate free once its holder lets go."""
-    runtime = fake_runtime(FakeSpeaking(), VoiceId.RYAN)
+    runtime = speaking_runtime(FakeSpeaking(), VoiceId.RYAN)
     held = hold_gate(runtime)
     client = TestClient(app_over(runtime, busy_wait_seconds=0))
 
@@ -523,7 +524,7 @@ def test_a_request_cancelled_while_it_waits_for_the_gate_leaves_nothing_behind()
     None
 ):
     async def scenario() -> tuple[Runtime, int]:
-        runtime = fake_runtime(FakeSpeaking(), VoiceId.RYAN)
+        runtime = speaking_runtime(FakeSpeaking(), VoiceId.RYAN)
         app = app_over(runtime, busy_wait_seconds=ASGI_TIMEOUT_SECONDS)
         held = synthesis_gate(runtime, VoiceId.RYAN).try_acquire()
         assert held is not None
@@ -543,11 +544,8 @@ def test_a_request_cancelled_while_it_waits_for_the_gate_leaves_nothing_behind()
 
 def test_a_held_voice_leaves_another_voice_spoken_and_not_busy() -> None:
     """WIRE-21: each voice has its own gate."""
-    runtime = Runtime(
-        {VoiceId.THORSTEN: FakeSpeaking(), VoiceId.NORMAN: FakeSpeaking()},
-        memory_probe=lambda: 0,
-        dependencies=RuntimeDependencies(catalogue=CATALOGUE),
-    )
+    runtime = fake_runtime(voices=(VoiceId.THORSTEN, VoiceId.NORMAN))
+    runtime.load()
     held = synthesis_gate(runtime, VoiceId.THORSTEN).try_acquire()
     assert held is not None
 
@@ -630,7 +628,7 @@ def test_a_failed_voice_whose_close_blocks_is_still_answered_within_the_wait() -
             release_close.wait(ASGI_TIMEOUT_SECONDS)
 
     speaking = BlockingClose()
-    app = app_over(fake_runtime(speaking), busy_wait_seconds=SHORT_WAIT_SECONDS)
+    app = app_over(speaking_runtime(speaking), busy_wait_seconds=SHORT_WAIT_SECONDS)
     speaking.ready = False
 
     async def scenario() -> tuple[SpeakCall, SpeakCall, bool]:

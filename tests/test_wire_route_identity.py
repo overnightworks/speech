@@ -48,12 +48,12 @@ from tests.support.speak_support import (
     app_over,
     assert_call_refusal,
     assert_refusal,
-    fake_runtime,
     info_comment_before_data,
     post_speech,
     speak_app,
     speak_body,
     speak_scope,
+    speaking_runtime,
     synthesis_gate,
 )
 
@@ -447,7 +447,7 @@ def test_the_busy_wait_starts_after_a_slow_identity_check() -> None:
 
     async def scenario() -> SpeakCall:
         voice = GatedSpeaking()
-        runtime = fake_runtime(voice)
+        runtime = speaking_runtime(voice)
         acquire = synthesis_gate(runtime).acquire
 
         async def recording_acquire(deadline: float, max_waiters: int) -> Lease | None:

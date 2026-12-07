@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 from concurrent.futures import Future
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -17,9 +18,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from speech_client.wire import VoiceId
-    from speech_service.catalogue import CatalogueEntry
+    from speech_service.catalogue import Catalogue, CatalogueEntry
     from speech_service.clock import LoopClock
-    from speech_service.service import RuntimeDependencies, SpeakingEngine
+    from speech_service.speaking import SpeakingEngine
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,15 @@ class _Closing(StrEnum):
     SLOT_CLOSED = "slot_closed"
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RuntimeDependencies:
+    """The catalogue the voices come from, and the seams that check and build them."""
+
+    catalogue: Catalogue
+    engine_factory: Callable[[VoiceId], SpeakingEngine]
+    missing_artifacts: Callable[[VoiceId], tuple[str, ...]]
+
+
 class VoiceSlot:
     """The engine one voice speaks with, from its build to its close."""
 
@@ -44,18 +54,17 @@ class VoiceSlot:
         catalogued: CatalogueEntry,
         dependencies: RuntimeDependencies,
         clock: LoopClock,
-        speaking: SpeakingEngine | None = None,
     ) -> None:
-        """Hold `speaking` if it is ready; otherwise nothing runs until a load."""
+        """Hold no engine: nothing runs until a load."""
         self.catalogued = catalogued
         self.voice = catalogued.id
-        self.speaking = speaking
+        self.speaking: SpeakingEngine | None = None
         self.gate = AdmissionGate(clock)
         self.loading = False
         self._dependencies = dependencies
         self._state_lock = threading.Lock()
         self._state_changed = threading.Condition(self._state_lock)
-        self._ready_speaking = speaking if speaking and speaking.ready else None
+        self._ready_speaking: SpeakingEngine | None = None
         self._pending_engine: SpeakingEngine | None = None
         self._closing_engine: SpeakingEngine | None = None
         self._load_job: Future[SpeakingEngine | None] | None = None
@@ -253,12 +262,7 @@ class VoiceSlot:
         return speaking
 
     def _construct_engine(self) -> SpeakingEngine:
-        engine_factory = self._dependencies.engine_factory
-        missing_artifacts = self._dependencies.missing_artifacts
-        if engine_factory is None or missing_artifacts is None:
-            message = "the runtime has no engine factory"
-            raise RuntimeError(message)
-        missing = missing_artifacts(self.voice)
+        missing = self._dependencies.missing_artifacts(self.voice)
         if missing:
             logger.error(
                 "voice_files.missing",
@@ -270,7 +274,7 @@ class VoiceSlot:
             )
             message = f"voice {self.voice.value} is not installed"
             raise RuntimeError(message)
-        engine = engine_factory(self.voice)
+        engine = self._dependencies.engine_factory(self.voice)
         setter = getattr(engine, "set_fatal_callback", None)
         if callable(setter):
             setter(self._fatal_callback)

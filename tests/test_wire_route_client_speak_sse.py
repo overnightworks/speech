@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
-from shipped_catalogue import CATALOGUE
 from speech_client.speak import (
     Finished,
     SentenceMarks,
@@ -19,7 +18,6 @@ from speech_client.voice_preference import (
     speak_stream_with_preference,
 )
 from speech_client.wire import Language, StreamFormat, VoiceId
-from speech_service.service import Runtime, RuntimeDependencies
 from tests.support.fakes_support import (
     GATE_TIMEOUT_SECONDS,
     MARKED_SENTENCES,
@@ -27,6 +25,7 @@ from tests.support.fakes_support import (
     FakeSpeaking,
 )
 from tests.support.identity_support import valid_tokens
+from tests.support.speak_support import speaking_runtime
 from tests.support.tcp_server_support import serving_over_tcp
 
 if TYPE_CHECKING:
@@ -43,11 +42,7 @@ SPEECH = Speech("Hallo", VoiceId.THORSTEN)
 
 
 def _served[Result](voice: FakeSpeaking, consume: Callable[[str], Result]) -> Result:
-    runtime = Runtime(
-        {VoiceId.THORSTEN: voice},
-        memory_probe=lambda: 0,
-        dependencies=RuntimeDependencies(catalogue=CATALOGUE),
-    )
+    runtime = speaking_runtime(voice)
 
     async def scenario() -> Result:
         async with serving_over_tcp(runtime) as server:

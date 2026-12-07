@@ -10,13 +10,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 import speaking_marks as marks
-from shipped_catalogue import CATALOGUE, PIPER_VOICES
+from shipped_catalogue import PIPER_VOICES
 from speech_client.wav_head import wav_header
 from speech_client.wire import AudioEventType, GivesMarks, Language, ResponseFormat
 from speech_service.ogg_opus import ogg_opus_chunks
-from speech_service.service import Runtime, RuntimeDependencies
 from tests.support.fakes_support import SPEAK_SAMPLE_RATE, FakeMarkingSpeaking, sine_pcm
 from tests.support.identity_support import callers_trusting
+from tests.support.speak_support import speaking_runtime
 from tests.support.speaking_health_support import health_of
 from tests.support.tcp_server_support import serving_over_tcp
 
@@ -356,11 +356,7 @@ def test_the_event_stream_client_reads_a_served_answer_to_its_done_event(
     minting: Minting, identity: ProofIdentity
 ) -> None:
     async def scenario() -> bytes:
-        runtime = Runtime(
-            {PIPER_VOICES[0]: FakeMarkingSpeaking()},
-            memory_probe=lambda: 0,
-            dependencies=RuntimeDependencies(catalogue=CATALOGUE),
-        )
+        runtime = speaking_runtime(FakeMarkingSpeaking(), PIPER_VOICES[0])
         callers = callers_trusting(identity.configuration_path, minting)
         async with serving_over_tcp(runtime, callers) as server:
             return await asyncio.to_thread(

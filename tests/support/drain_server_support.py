@@ -12,20 +12,20 @@ import threading
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from shipped_catalogue import CATALOGUE
-from speech_client.wire import Language, VoiceId
 from speech_service import __main__
 from speech_service.clock import LoopClock
 from speech_service.config import Settings
 from speech_service.hearing import Heard, Hearing
-from speech_service.service import Runtime, RuntimeDependencies
-from tests.support.fakes_support import FakeSpeaking
+from tests.support.fakes_support import FakeSpeaking, fake_runtime
 from tests.support.hear_support import FakeHearing
 from tests.support.poll_support import poll
 from tests.support.serve_support import serve_runtime
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+    from speech_client.wire import Language
+    from speech_service.service import Runtime
 
 RELEASE_FILE_VARIABLE = "DRAIN_RELEASE_FILE"
 HEARING_HOLD_FILE_VARIABLE = "DRAIN_HEARING_HOLD_FILE"
@@ -94,15 +94,9 @@ class HeldHearing(FakeHearing):
 def _runtime() -> Runtime:
     release_file = Path(os.environ[RELEASE_FILE_VARIABLE])
     hold_file = Path(os.environ[HEARING_HOLD_FILE_VARIABLE])
-    return Runtime(
-        {VoiceId.THORSTEN: None},
-        dependencies=RuntimeDependencies(
-            catalogue=CATALOGUE,
-            engine_factory=lambda _voice: HeldSpeaking(release_file),
-            missing_artifacts=lambda _voice: (),
-        ),
+    return fake_runtime(
+        lambda _voice: HeldSpeaking(release_file),
         hearing=Hearing(HeldHearing(hold_file), LoopClock()),
-        memory_probe=lambda: 0,
     )
 
 

@@ -14,13 +14,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from shipped_catalogue import CATALOGUE
-from speech_client.wire import VoiceId
 from speech_service import __main__
 from speech_service.__main__ import StopPolicy
 from speech_service.config import Settings
-from speech_service.service import Runtime, RuntimeDependencies
-from tests.support.fakes_support import FakeSpeaking
+from tests.support.fakes_support import fake_runtime
 from tests.support.gpu_voice_support import started_service
 from tests.support.identity_support import (
     caller_configuration_text,
@@ -43,42 +40,21 @@ if TYPE_CHECKING:
 
     import uvicorn
 
-_LOADABLE_RUNTIME = """
-from speech_service.catalogue import PACKAGED_CATALOGUE, load_catalogue
-from speech_service.service import Runtime, RuntimeDependencies
-from speech_client.wire import VoiceId
-from tests.support.fakes_support import FakeSpeaking
-
-
-def loadable_runtime():
-    return Runtime(
-        {VoiceId.THORSTEN: None},
-        dependencies=RuntimeDependencies(
-            catalogue=load_catalogue(PACKAGED_CATALOGUE),
-            engine_factory=lambda _voice: FakeSpeaking(),
-            missing_artifacts=lambda _voice: (),
-        ),
-    )
-"""
-
-_SIGTERM_SERVER = (
-    """
+_SIGTERM_SERVER = """
 import asyncio
 import os
 from speech_service import __main__
 from speech_service.config import Settings
+from tests.support.fakes_support import fake_runtime
 from tests.support.serve_support import serve_runtime
-"""
-    + _LOADABLE_RUNTIME
-    + """
+
 settings = Settings(port=int(os.environ["SPEECH_PORT"]))
 raise SystemExit(
     asyncio.run(
-        serve_runtime(settings, loadable_runtime())
+        serve_runtime(settings, fake_runtime())
     )
 )
 """
-)
 
 
 def test_sigterm_stops_the_real_server_and_exits_zero_with_nothing_listening(
@@ -224,23 +200,12 @@ def test_serve_listens_only_on_one_tcp_socket_of_the_configured_address() -> Non
         return await serving, addresses
 
     port = free_loopback_port()
-    runtime = _loadable_runtime()
+    runtime = fake_runtime()
 
     outcome, addresses = asyncio.run(scenario())
 
     assert outcome == 0
     assert addresses == [("127.0.0.1", port)]
-
-
-def _loadable_runtime() -> Runtime:
-    return Runtime(
-        {VoiceId.THORSTEN: None},
-        dependencies=RuntimeDependencies(
-            catalogue=CATALOGUE,
-            engine_factory=lambda _voice: FakeSpeaking(),
-            missing_artifacts=lambda _voice: (),
-        ),
-    )
 
 
 @pytest.mark.parametrize(
