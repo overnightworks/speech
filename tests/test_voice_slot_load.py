@@ -270,10 +270,13 @@ def test_a_failed_load_refuses_every_waiter_and_leaves_piper_and_hearing(
     """WIRE-103, WIRE-126: a failed load refuses every waiter."""
     fatal = threading.Event()
     with (
-        gpu_voice_stage(tmp_path, monkeypatch, StageSetup(behavior)) as stage,
+        gpu_voice_stage(
+            tmp_path, monkeypatch, StageSetup(behavior, started=False)
+        ) as stage,
         ThreadPoolExecutor() as pool,
     ):
         stage.runtime.set_fatal_callback(fatal.set)
+        stage.runtime.load()
         client = TestClient(stage.app())
         waits = LoadWaits(stage.runtime)
         refused = [_speak_in_background(pool, stage) for _ in range(waiters)]
@@ -387,9 +390,13 @@ def test_a_server_that_dies_after_it_was_ready_turns_its_voice_unready_and_reloa
     """WIRE-103, WIRE-126, WIRE-143: a server that dies turns its voice unready."""
     fatal = threading.Event()
     with gpu_voice_stage(
-        tmp_path, monkeypatch, _SERVING, load_gpu_voices_at_start=loaded_at_start
+        tmp_path,
+        monkeypatch,
+        StageSetup("normal", started=False),
+        load_gpu_voices_at_start=loaded_at_start,
     ) as stage:
         stage.runtime.set_fatal_callback(fatal.set)
+        stage.runtime.load()
         client = TestClient(stage.app(), raise_server_exceptions=False)
         _assert_spoken_at(
             post_speech(client, speak_body(VoiceId.RYAN)), QWEN_SAMPLE_RATE

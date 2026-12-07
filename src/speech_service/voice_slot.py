@@ -135,14 +135,13 @@ class VoiceSlot:
             self._closed(building, _Closing.BUILDING)
 
     def set_fatal_callback(self, callback: Callable[[], None]) -> None:
-        """Route an owned engine failure to the service orchestrator."""
+        """Route the failure of each engine the slot builds from now on.
+
+        Set it before the first load: an engine already built keeps the callback
+        it was built with.
+        """
         with self._state_lock:
             self._fatal_callback = callback
-            engines = [self._pending_engine, self.speaking]
-        for engine in _unique_engines(engines):
-            setter = getattr(engine, "set_fatal_callback", None)
-            if callable(setter):
-                setter(callback)
 
     def close(self) -> None:
         """Close the pending and the active engine, then wait for a running load.
