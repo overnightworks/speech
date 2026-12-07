@@ -39,7 +39,6 @@ import sustained_figures as figures
 from build_sound_model import download_pinned
 from hearing_figures import speech_probabilities, to_wire_rate, voiced_indices
 from speech_client.realtime_wire import PcmFormat
-from speech_client.wav_framing import wav_format
 from speech_service.voice_activity import WINDOW_SECONDS
 from sustained_figures import (
     Backchannel,
@@ -53,7 +52,7 @@ from sustained_figures import (
     Tally,
     Timed,
 )
-from wav_audio import FLOAT_TAG, PCM_TAG, pcm_from_wav
+from wav_audio import FLOAT_TAG, PCM_TAG, format_and_pcm_from_wav
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -335,8 +334,7 @@ def parse_xml(data: bytes) -> Element:
 
 def decode_wav(data: bytes) -> tuple[int, np.ndarray]:
     """Sample rate and the samples of a mono WAV of 16-bit PCM or 32-bit float."""
-    _, payload = pcm_from_wav(data)
-    fmt = wav_format(data)
+    fmt, payload = format_and_pcm_from_wav(data)
     if fmt.channels != PcmFormat.channels:
         message = f"a WAV with {fmt.channels} channels: the probe reads one"
         raise ValueError(message)

@@ -15,6 +15,7 @@ from speech_client.realtime_wire import PcmFormat, SessionInput
 from speech_client.wav_framing import (
     CHUNK_HEADER_BYTES,
     DATA_TAG,
+    WavFormat,
     riff_chunks,
     wav_format,
 )
@@ -27,8 +28,8 @@ FLOAT_TAG: Final = 3
 _LIVE_INPUT_RATE: Final = SessionInput().format.rate
 
 
-def pcm_from_wav(data: bytes) -> tuple[int, bytes]:
-    """Sample rate and PCM payload of a 16-bit mono WAV, ignoring a streaming size."""
+def format_and_pcm_from_wav(data: bytes) -> tuple[WavFormat, bytes]:
+    """Format and PCM payload of a WAV, ignoring a streaming size."""
     if len(data) < WAV_HEADER_BYTES or not ResponseFormat.WAV.begins_like_container(
         data
     ):
@@ -40,9 +41,15 @@ def pcm_from_wav(data: bytes) -> tuple[int, bytes]:
         raise ValueError(message)
     for chunk in riff_chunks(data):
         if chunk.tag == DATA_TAG:
-            return format_chunk.rate, data[chunk.start + CHUNK_HEADER_BYTES :]
+            return format_chunk, data[chunk.start + CHUNK_HEADER_BYTES :]
     message = "WAV has no data chunk"
     raise ValueError(message)
+
+
+def pcm_from_wav(data: bytes) -> tuple[int, bytes]:
+    """Sample rate and PCM payload of a 16-bit mono WAV, ignoring a streaming size."""
+    audio_format, pcm = format_and_pcm_from_wav(data)
+    return audio_format.rate, pcm
 
 
 def rms(pcm: bytes) -> float:

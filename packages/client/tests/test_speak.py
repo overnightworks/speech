@@ -45,7 +45,13 @@ from speech_client.testing import (
     FakeSpeechService,
     RefusalAnswer,
 )
-from speech_client.wav_framing import STREAMING_DATA_SIZE
+from speech_client.wav_framing import (
+    DATA_TAG,
+    FMT_TAG,
+    RIFF_TAG,
+    STREAMING_DATA_SIZE,
+    WAVE_TAG,
+)
 from speech_client.wav_head import wav_header
 from speech_client.wire import (
     RETRY_AFTER_HEADER,
@@ -718,12 +724,12 @@ def test_a_format_chunk_after_another_chunk_still_gives_the_exact_seconds() -> N
 def test_a_head_whose_format_chunk_is_shorter_than_its_fields_is_malformed() -> None:
     wav = struct.pack(
         "<4sI4s4sI4sI",
-        b"RIFF",
+        RIFF_TAG,
         STREAMING_DATA_SIZE,
-        b"WAVE",
-        b"fmt ",
+        WAVE_TAG,
+        FMT_TAG,
         0,
-        b"data",
+        DATA_TAG,
         STREAMING_DATA_SIZE,
     )
     parts = tuple(wav[at : at + 1] for at in range(len(wav)))

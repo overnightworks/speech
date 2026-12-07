@@ -451,7 +451,7 @@ def test_a_wav_with_two_channels_is_refused() -> None:
 
 def test_a_wav_without_a_format_chunk_is_refused() -> None:
     wav = pcm_wav(tone(0.1, []))
-    nameless = wav[:12] + b"junk" + wav[16:36] + wav[36:]
+    nameless = wav[:12] + b"junk" + wav[16:]
 
     with pytest.raises(ValueError, match="fmt"):
         PROBE.decode_wav(nameless)
