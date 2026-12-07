@@ -1,0 +1,8 @@
+claim_id = "4976f9c7dabc44bb8b2729167b266e5f"
+agent = "Claude fa25e49d-c6a3-4af2-843d-5834b040388f"
+role = "builder"
+base = "22ffab1018bfdea82260d1a524d54693995f95c8"
+branch = "claude/issue-911-live-hearing-owners"
+scope = ["packages/client/src/speech_client/hearing.py", "packages/client/src/speech_client/realtime_wire.py", "packages/client/src/speech_client/utterances.py", "packages/client/tests", "scripts/hearing_client.py", "src/speech_service/hearing_session.py", "src/speech_service/live_session.py", "src/speech_service/pcm.py", "src/speech_service/sound_events.py", "tests"]
+opened_commit = "78c243eb9eb09cb8f15acffbb19491e3aa31b59a"
+whole_reason = "Three type and helper owners in the live-hearing path, each with its two or three call sites; each is a few lines and they share their tests."
