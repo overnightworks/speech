@@ -29,9 +29,9 @@ Lifecycle and failures:
   event closes its session with 1008. The exit raises each as an
   `OffWireRequestError`, never naming a header value or body text.
 - A Realtime request that is no upgrade the internal `websockets` server accepts
-  is answered by that server (`426` or `400`, with its own text body), stays
-  recorded as an `UpgradeAsked`, and is raised at the exit as an
-  `OffWireRequestError` too.
+  is answered, or closed, by that server with its own refusal; it stays
+  recorded as an `UpgradeAsked` and in `sessions` as an unclosed session, and is
+  raised at the exit as an `OffWireRequestError` too.
 - The exit stops the fake first, then raises every defect it took as one
   `ExceptionGroup`; a test body's own error is chained as its context.
 - The stop cancels the connections and steps still running, aborts the open
