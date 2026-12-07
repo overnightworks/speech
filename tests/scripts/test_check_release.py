@@ -189,7 +189,7 @@ def test_a_package_json_without_a_version_fails_loud(tree: Path) -> None:
 
 LOGLINE_PIN = "overnightworks-logline @ git+https://example.test/logline@v0.4.0"
 LOGLINE_SOURCE = (
-    'overnightworks-logline = { git = "https://example.test/logline", rev = "v0.4.0",'
+    'overnightworks-logline = { git = "https://example.test/logline", tag = "v0.4.0",'
     ' group = "dev" }'
 )
 
