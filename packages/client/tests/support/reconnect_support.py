@@ -99,7 +99,7 @@ async def hear(
     return events, session.outcome
 
 
-def outcome_of(
+def outcome_from_answers(
     *answers: SessionAnswer | RefusalAnswer | BareAnswer,
     scenario: HearScenario = HearScenario(),
 ) -> HearingOutcome | None:

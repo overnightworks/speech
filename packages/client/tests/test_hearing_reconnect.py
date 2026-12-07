@@ -39,7 +39,7 @@ from packages.client.tests.support.reconnect_support import (
     audio_sent,
     hear,
     jumpable_clock,
-    outcome_of,
+    outcome_from_answers,
     says,
     skip_ahead,
     visits_and_outcome,
@@ -321,7 +321,7 @@ def test_the_last_failed_attempt_ends_the_hearing_without_a_pause() -> None:
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(hearing, "RECONNECT_BOUND", one_attempt)
-        outcome = outcome_of(
+        outcome = outcome_from_answers(
             DRAINS, UNAVAILABLE, scenario=HearScenario(deadline_seconds=1)
         )
 
@@ -366,7 +366,7 @@ def test_a_first_event_that_is_not_session_created_is_malformed(
     says_it_first = SessionAnswer(Say(first_event), opens=False)
     answers = (DRAINS, says_it_first) if reopening else (says_it_first,)
 
-    assert outcome_of(*answers) == Malformed()
+    assert outcome_from_answers(*answers) == Malformed()
 
 
 def test_no_audio_reaches_a_session_before_its_session_created() -> None:
@@ -581,7 +581,7 @@ def test_a_deadline_below_the_reconnect_bound_wins() -> None:
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(hearing, "RECONNECT_BOUND", slow_bound)
-        outcome = outcome_of(
+        outcome = outcome_from_answers(
             DRAINS, UNAVAILABLE, scenario=HearScenario(deadline_seconds=0.5)
         )
 

@@ -34,7 +34,7 @@ from packages.client.tests.support.reconnect_support import (
     Tokens,
     hear,
     hear_through,
-    outcome_of,
+    outcome_from_answers,
 )
 from speech_client.hearing import (
     CallerTokens,
@@ -280,7 +280,7 @@ def test_a_bound_that_expires_while_the_source_runs_ends_as_that_bound_says(
 ) -> None:
     started = time.monotonic()
 
-    outcome = outcome_of(
+    outcome = outcome_from_answers(
         ENDS_IN_ORDER,
         scenario=HearScenario(
             token_source=source,
@@ -294,7 +294,7 @@ def test_a_bound_that_expires_while_the_source_runs_ends_as_that_bound_says(
 
 
 def test_a_deadline_that_expires_while_the_source_runs_is_past_deadline() -> None:
-    outcome = outcome_of(
+    outcome = outcome_from_answers(
         ENDS_IN_ORDER,
         scenario=HearScenario(
             token_source=_stalls, deadline_seconds=0.3, opening_seconds=5
