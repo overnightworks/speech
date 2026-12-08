@@ -15,7 +15,6 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from webauth.admission import GroupPath
-from webauth.https_client import is_https_url
 
 from speech_client.wire import VoiceId
 from speech_service.catalogue import (
@@ -30,7 +29,6 @@ DEFAULT_LIVE_SILENCE_SECONDS: Final = 0.5
 _VOICES_ERROR = (
     "SPEECH_VOICES must list catalogue voice ids separated by commas, each at most once"
 )
-_KEY_SET_URL_ERROR = "jwks_url must be an https URL"
 _SERVICE_GROUP_ERROR = "service_group must be a group path such as /services/name"
 _APP_NAME_ERROR = "an app name must be one group path segment"
 _APPS_GROUP_PREFIX = "/apps/"
@@ -168,13 +166,6 @@ class IdentityConfig(_FileModel):
     workload_role: str
     group_claim: str
     service_group: str
-
-    @field_validator("jwks_url")
-    @classmethod
-    def _key_set_is_served_over_https(cls, url: str) -> str:
-        if not is_https_url(url):
-            raise ValueError(_KEY_SET_URL_ERROR)
-        return url
 
     @field_validator("service_group")
     @classmethod

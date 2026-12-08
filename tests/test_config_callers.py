@@ -16,6 +16,7 @@ from tests.support.identity_support import (
     caller_config,
     caller_configuration_text,
     callers_over,
+    callers_trusting,
     write_caller_configuration,
 )
 
@@ -41,7 +42,6 @@ def test_the_file_is_read_into_the_identity_and_the_apps(tmp_path: Path) -> None
 @pytest.mark.parametrize(
     ("field", "text"),
     [
-        ("jwks_url", caller_configuration_text(HTTP_ADDRESS)),
         ("surprise", caller_configuration_text(identity="surprise = 1")),
         ("extra", caller_configuration_text(apps=QUIZ_TABLE + "\n[extra]\n")),
         (
@@ -67,7 +67,6 @@ def test_the_file_is_read_into_the_identity_and_the_apps(tmp_path: Path) -> None
         ),
     ],
     ids=[
-        "key-set URL is not https",
         "unknown identity key",
         "unknown top-level key",
         "one workload client for two apps",
@@ -127,6 +126,18 @@ def test_a_service_group_that_is_not_a_group_path_fails_at_startup(
         load_caller_config(path)
 
     assert "service_group" in str(failure.value)
+
+
+def test_a_key_set_address_that_is_not_https_fails_the_start_without_printing_it(
+    tmp_path: Path,
+) -> None:
+    """WIRE-113: a non-https key set address fails the start, unprinted."""
+    path = write_caller_configuration(tmp_path, caller_configuration_text(HTTP_ADDRESS))
+
+    with pytest.raises(ValueError, match="jwks_url") as failure:
+        callers_trusting(path, MINTING)
+
+    assert SENTINEL not in str(failure.value)
 
 
 def test_the_key_set_address_stays_out_of_every_repr() -> None:
