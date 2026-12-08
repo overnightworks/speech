@@ -5,11 +5,15 @@ updates:
     schedule:
       interval: cron
       cronjob: "0 5 * * *"
+    cooldown:
+      default-days: 3
+      exclude: ["overnightworks/quality*"]
     groups:
       quality:
         patterns: ["overnightworks/quality*"]
       actions:
         update-types: [minor, patch]
+        exclude-patterns: ["overnightworks/quality*"]
   # The torch stack of the sound-model build and the gpu image has no wheels for the next Python minor yet, and the image never downloads an interpreter (UV_PYTHON_DOWNLOADS=never), so a minor bump fails the image build; a Python upgrade is its own deliberate lane.
   - package-ecosystem: docker
     directory: /
@@ -23,6 +27,9 @@ updates:
     schedule:
       interval: cron
       cronjob: "0 5 * * *"
+    cooldown:
+      default-days: 3
+      exclude: ["overnightworks-*"]
     groups:
       fleet:
         patterns: ["overnightworks-*"]
@@ -33,7 +40,8 @@ updates:
           - "nvidia-*"
           - "numpy"
           - "faster-whisper"
-          - "piper-tts"
+          - "piper-tts*"
+          - "overnightworks-*"
   - package-ecosystem: uv
     directory: /providers/qwen
     schedule:
