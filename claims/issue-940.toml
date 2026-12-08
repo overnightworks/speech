@@ -1,7 +1,0 @@
-claim_id = "64dba697964943c1b1123db4225bf793"
-agent = "Claude 98c5803c-8dc0-4a3a-a077-a0d1235a81f4"
-role = "builder"
-base = "fc81739044a32e6d6c2bc73523ea846cf6fb8a08"
-branch = "claude/issue-940-key-set-https-one-owner"
-scope = ["src/speech_service/config.py", "tests/test_config_callers.py"]
-opened_commit = "2229a0fa6c7cd847bbd956be8e154abe6deb81dc"
