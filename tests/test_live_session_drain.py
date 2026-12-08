@@ -40,6 +40,8 @@ from tests.support.live_support import (
 )
 from tests.support.speak_support import app_over, assert_refusal_body
 
+pytestmark = pytest.mark.integration
+
 _ANNOUNCED_AND_COMPLETED = [
     SessionCreated,
     SpeechStarted,

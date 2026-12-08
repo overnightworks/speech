@@ -5,6 +5,10 @@ from __future__ import annotations
 import subprocess
 import sys
 
+import pytest
+
+pytestmark = pytest.mark.integration
+
 # Run in a fresh interpreter: the helper's import is part of what it must not do to a
 # logger. hearing and relay set their own loggers up first, which is allowed.
 _LOGGER_PROBE = """

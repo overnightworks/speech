@@ -47,7 +47,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-pytestmark = pytest.mark.browser
+pytestmark = [pytest.mark.browser, pytest.mark.integration]
 
 WAIT_SECONDS = 20
 WIRE_RATE = SessionInput().format.rate

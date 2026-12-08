@@ -185,6 +185,11 @@ Tests beside the code drive real entry points, the README's proof scripts and
 Chromium browser flows prove the rest. A GPU voice is proven in CI with a fake
 launcher; the image's speaking and hearing on the card by a GPU run.
 
+The core line runs at the import contract `core-imports-no-adapter` in
+`pyproject.toml`: a core module and its tests import no server, process,
+socket, model, sign-in or settings library, and every other test module that
+reaches one carries the `integration` mark.
+
 Python branch coverage of the root project is measured over four layers
 together: the unit tests, the Chromium browser flows, the Keycloak token shapes
 and the image proof each write their own data file, and `Speech: coverage

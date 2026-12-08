@@ -25,6 +25,8 @@ from tests.support.hear_support import (
 from tests.support.poll_support import wait_until_on_loop
 from tests.support.speak_support import SpeakCall, app_over, assert_call_refusal
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from fastapi import FastAPI
 

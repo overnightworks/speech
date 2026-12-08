@@ -10,6 +10,8 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+import pytest
+
 from speech_client.hearing import HearingBounds, HearingOpening, HearingSession
 from speech_client.realtime_wire import SessionCreated
 from speech_client.wire import (
@@ -30,10 +32,11 @@ from tests.support.identity_support import (
 from tests.support.speak_support import app_over, speak_app, speak_scope
 from tests.support.tcp_server_support import serving_asgi
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    import pytest
     from starlette.datastructures import Headers
     from starlette.types import ASGIApp, Receive, Scope, Send
     from webauth.service_callers import PersonCaller

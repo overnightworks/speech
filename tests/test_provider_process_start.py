@@ -30,6 +30,8 @@ from tests.support.launcher_support import (
     wait_for_starts,
 )
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from speech_service.speaking import QwenSpeaking
 

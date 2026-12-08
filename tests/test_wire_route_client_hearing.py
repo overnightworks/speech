@@ -6,6 +6,8 @@ import asyncio
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
+import pytest
+
 from speech_client.hearing import (
     CallerTokens,
     Closed,
@@ -24,6 +26,8 @@ from tests.support.hear_support import HEARD_TEXT, FakeHearing, hear_runtime
 from tests.support.identity_support import valid_tokens
 from tests.support.live_support import tone_pcm
 from tests.support.tcp_server_support import free_loopback_port, serving_over_tcp
+
+pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator

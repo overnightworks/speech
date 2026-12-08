@@ -37,6 +37,8 @@ from tests.support.identity_support import valid_token_source
 from tests.support.live_support import INPUT_RATE, level_pcm, tone_pcm
 from tests.support.tcp_server_support import close_code
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 

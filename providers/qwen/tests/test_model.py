@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 import pytest
 from speech_provider_contract import QWEN_MODEL_ID, QWEN_REVISION
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from pathlib import Path
     from types import ModuleType

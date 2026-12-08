@@ -20,6 +20,8 @@ from speech_service import pcm, sound_events
 from tests.support.http_tree_support import served_over_http
 from tests.support.script_support import script_module
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path

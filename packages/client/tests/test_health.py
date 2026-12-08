@@ -28,6 +28,8 @@ from speech_client.wire import (
     SpeakingModel,
 )
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     import socket
     import threading

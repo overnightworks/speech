@@ -26,6 +26,8 @@ from tests.support.launcher_support import (
 )
 from tests.support.poll_support import wait_until
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path

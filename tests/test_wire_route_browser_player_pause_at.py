@@ -58,7 +58,7 @@ if TYPE_CHECKING:
 
     from tests.support.browser_player_support import SteppedStage
 
-pytestmark = pytest.mark.browser
+pytestmark = [pytest.mark.browser, pytest.mark.integration]
 
 # A distance from a position that is under any edge: a few render quanta.
 WITHIN_AN_EDGE = 0.005

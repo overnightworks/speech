@@ -32,6 +32,8 @@ from speech_client.testing import SAMPLE_RATE, AudioAnswer, FakeSpeechService
 from speech_client.wav_head import wav_header
 from speech_client.wire import AudioEventType, StreamFormat, VoiceId, audio_event
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 

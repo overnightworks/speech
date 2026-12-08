@@ -54,6 +54,8 @@ from tests.support.speak_support import (
 from tests.support.tcp_server_support import TcpServer, serving_over_tcp
 from wav_audio import WAV_HEADER_BYTES, pcm_from_wav
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     import threading
     from collections.abc import AsyncIterator, Mapping

@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
+import pytest
+
 from speech_client.speak import (
     Finished,
     SentenceMarks,
@@ -27,6 +29,8 @@ from tests.support.fakes_support import (
 from tests.support.identity_support import valid_tokens
 from tests.support.speak_support import speaking_runtime
 from tests.support.tcp_server_support import serving_over_tcp
+
+pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
     from collections.abc import Callable

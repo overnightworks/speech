@@ -42,6 +42,8 @@ from tests.support.live_support import (
 from tests.support.sound_support import LAUGH, FakeSoundModel, loaded_taggers
 from tests.support.sustained_support import asking, voice
 
+pytestmark = pytest.mark.integration
+
 SILENCE_WINDOWS = 16
 PARAM = "session.audio.input.sustained_speech.duration_ms"
 ITEMS = 4

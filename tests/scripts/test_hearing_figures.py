@@ -18,6 +18,8 @@ from speech_service.voice_activity import PRE_ROLL_SECONDS, START_WINDOWS
 from tests.support.hear_support import NEIN_DANKE
 from wav_audio import pcm_from_wav, wav_of
 
+pytestmark = pytest.mark.integration
+
 RATE = LIVE_INPUT_RATE
 LOUD = 8000
 # The silence the phrase carries before and after its words.

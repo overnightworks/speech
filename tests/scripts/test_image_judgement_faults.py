@@ -14,6 +14,8 @@ from prove_image import BUILD_LIMIT_SECONDS
 from speech_client.realtime_wire import SoundName
 from speech_client.utterances import HeardSound
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 

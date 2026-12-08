@@ -11,6 +11,8 @@ import pytest
 
 from speech_service.cuda_libs import cuda_library_dirs, prepare_cuda_libraries
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path

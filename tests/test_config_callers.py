@@ -19,6 +19,8 @@ from tests.support.identity_support import (
     write_caller_configuration,
 )
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from pathlib import Path
 

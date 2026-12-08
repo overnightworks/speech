@@ -36,6 +36,8 @@ from packages.client.tests.support.reconnect_support import WHOLE_RUN_SECONDS
 from speech_client.hearing import CallerTokens, Closed
 from speech_client.outcomes import OverCap, Unreachable
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 

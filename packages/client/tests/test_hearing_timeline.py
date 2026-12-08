@@ -70,7 +70,7 @@ if TYPE_CHECKING:
     from speech_client.hearing import HearingOutcome, HearingSession
     from speech_client.testing import ServedSession
 
-pytestmark = pytest.mark.usefixtures("quick_bound")
+pytestmark = [pytest.mark.usefixtures("quick_bound"), pytest.mark.integration]
 
 
 def test_one_byte_over_the_held_limit_ends_the_hearing_while_the_source_runs() -> None:

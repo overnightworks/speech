@@ -15,6 +15,8 @@ import pytest
 from speech_qwen import __main__ as launcher
 from support.process_state import await_pid_file, group_has_ended, process_state
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
 

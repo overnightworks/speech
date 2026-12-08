@@ -24,6 +24,8 @@ from tests.support.hear_support import FakeHearing
 from tests.support.hearing_service_support import service_of
 from tests.support.script_support import script_module
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from proof_identity import ProofIdentity
     from proof_minting import Minting

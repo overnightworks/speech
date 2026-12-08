@@ -60,6 +60,8 @@ from speech_client.wire import (
     speech_request_body,
 )
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Collection
 

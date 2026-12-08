@@ -72,6 +72,7 @@ addopts = "--strict-config --strict-markers --import-mode=importlib -m 'not keyc
 markers = [
     "keycloak: needs the CI Keycloak that the keycloak-token-shapes job serves",
     "browser: drives Chromium against the built browser package",
+    "integration: reaches an adapter, a server, a process, a socket or a model",
 ]
 pythonpath = [".", "scripts"]
 testpaths = ["tests", "packages/client/tests"]
@@ -122,6 +123,7 @@ convention = "google"
 
 [tool.importlinter]
 root_packages = ["speech_service", "speech_client", "speech_provider_contract", "speech_qwen"]
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "The client imports no other speech package"
@@ -152,3 +154,48 @@ name = "The Qwen provider imports neither the service nor the client"
 type = "forbidden"
 source_modules = ["speech_qwen"]
 forbidden_modules = ["speech_service", "speech_client"]
+
+# The core runs without a server, a session, a child process, a socket, a model
+# or the sign-in library, so a core test needs none of them either.
+[[tool.importlinter.contracts]]
+id = "core-imports-no-adapter"
+name = "The core imports no adapter"
+type = "forbidden"
+source_modules = [
+    "speech_client.wire",
+    "speech_client.realtime_wire",
+    "speech_client.outcomes",
+    "speech_client.moments",
+    "speech_client.wav_head",
+    "speech_client.wav_framing",
+    "speech_client._traceparent",
+    "speech_client._reconnect",
+    "speech_provider_contract",
+    "speech_service.admission_gate",
+    "speech_service.catalogue",
+    "speech_service.clock",
+    "speech_service.failures",
+    "speech_service.pcm",
+    "speech_service.ogg_opus",
+    "speech_service.recording",
+]
+forbidden_modules = [
+    "ctranslate2",
+    "faster_whisper",
+    "onnxruntime",
+    "piper",
+    "huggingface_hub",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "python_multipart",
+    "websockets",
+    "webauth",
+    "agents",
+    "pydantic_settings",
+    "socket",
+    "subprocess",
+    "ctypes",
+    "speech_client.testing",
+    "speech_service.onnxruntime_telemetry",
+]

@@ -17,6 +17,8 @@ from tests.support.hearing_health_support import (
 from tests.support.script_support import script_module
 from tests.support.tcp_server_support import free_loopback_port
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from proof_minting import Minting
     from speech_client.wire import Health

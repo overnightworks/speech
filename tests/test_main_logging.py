@@ -5,6 +5,10 @@ import os
 import subprocess
 import sys
 
+import pytest
+
+pytestmark = pytest.mark.integration
+
 _MAIN_CHILD = """
 import logging
 from unittest import mock

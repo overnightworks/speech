@@ -41,7 +41,7 @@ from tests.support.browser_player_support import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-pytestmark = pytest.mark.browser
+pytestmark = [pytest.mark.browser, pytest.mark.integration]
 
 # How far past LEAD_SECONDS the late-chunk sound's read must grow once the
 # next chunk arrives.

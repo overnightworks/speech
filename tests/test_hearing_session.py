@@ -33,6 +33,8 @@ from tests.support.hearing_session_support import (
     speech,
 )
 
+pytestmark = pytest.mark.integration
+
 BYTES_PER_SECOND = SAMPLE_RATE * BYTES_PER_SAMPLE
 PRE_ROLL_MS = int(PRE_ROLL_SECONDS * 1000)
 

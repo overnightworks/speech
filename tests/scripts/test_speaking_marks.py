@@ -21,6 +21,8 @@ from tests.support.speaking_health_support import health_of
 from tests.support.tcp_server_support import serving_over_tcp
 from tests.support.tone_support import sine_pcm
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 

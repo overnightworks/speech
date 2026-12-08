@@ -70,6 +70,8 @@ from speech_client.outcomes import (
 from speech_client.realtime_wire import TranscriptDelta
 from speech_client.wire import Language, RefusalCode, refusal
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     import socket
     from collections.abc import Iterator

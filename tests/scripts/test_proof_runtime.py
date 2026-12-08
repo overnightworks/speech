@@ -25,6 +25,8 @@ from tests.support.poll_support import wait_until
 from tests.support.script_support import script_module
 from tests.support.speaking_health_support import health_of
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from contextlib import AbstractContextManager

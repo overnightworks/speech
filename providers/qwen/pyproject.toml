@@ -39,6 +39,9 @@ packages = ["src/speech_qwen"]
 
 [tool.pytest.ini_options]
 addopts = "--strict-config --strict-markers --durations=0 --durations-min=1"
+markers = [
+    "integration: reaches an adapter, a server, a process, a socket or a model",
+]
 testpaths = ["tests"]
 
 [tool.ruff]

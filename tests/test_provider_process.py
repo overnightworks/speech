@@ -50,6 +50,8 @@ from tests.support.launcher_support import (
 from tests.support.poll_support import poll
 from tests.support.process_state import has_ended
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 

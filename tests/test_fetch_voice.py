@@ -29,6 +29,8 @@ from tests.support.catalogue_support import (
 )
 from tests.support.hear_support import write_snapshot
 
+pytestmark = pytest.mark.integration
+
 
 def sha256(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()

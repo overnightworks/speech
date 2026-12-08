@@ -25,6 +25,8 @@ from speech_service.speaking import (
 )
 from tests.support.piper_support import install_fake_piper
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize("voice", PIPER_VOICES)
 def test_every_piper_voice_constructs_its_own_local_engine(voice: VoiceId) -> None:
