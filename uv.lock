@@ -724,8 +724,8 @@ wheels = [
 
 [[package]]
 name = "overnightworks-logline"
-version = "1.15.0"
-source = { git = "https://github.com/overnightworks/logline?tag=v1.15.0#c817d504c4140c078cfc53e2dcf8c6d175544055" }
+version = "1.19.0"
+source = { git = "https://github.com/overnightworks/logline?tag=v1.19.0#1f30e98a4598d2154dae340b78185cf81ebd057f" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "structlog" },
@@ -754,7 +754,7 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.15.0" }]
+dev = [{ name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.19.0" }]
 
 [[package]]
 name = "overnightworks-speech-provider-contract"
@@ -812,7 +812,7 @@ requires-dist = [
     { name = "numpy", specifier = "==2.5.5" },
     { name = "nvidia-cublas-cu12", marker = "extra == 'gpu'", specifier = "==12.9.3.13" },
     { name = "nvidia-cudnn-cu12", marker = "extra == 'gpu'", specifier = "==9.27.0.42" },
-    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.15.0" },
+    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.19.0" },
     { name = "overnightworks-speech-client", editable = "packages/client" },
     { name = "overnightworks-speech-provider-contract", editable = "providers/provider-contract" },
     { name = "overnightworks-webauth", git = "https://github.com/overnightworks/webauth?tag=v0.58.0" },
