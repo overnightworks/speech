@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from speech_client.realtime_wire import ServerEvent
     from speech_client.testing import FakeSpeechService, ServedSession
 
-pytestmark = pytest.mark.usefixtures("quick_bound")
+pytestmark = [pytest.mark.usefixtures("quick_bound"), pytest.mark.integration]
 
 # A chunk is 100 ms of the browser's 24 kHz audio, and the cases count under 200 ms.
 SUSTAINED = SustainedSpeech(duration_ms=200)

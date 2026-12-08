@@ -10,6 +10,8 @@ from shipped_catalogue import PIPER_VOICES
 from tests.support.script_support import script_module
 from tests.support.speaking_health_support import health_of
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from proof_identity import ProofIdentity
     from proof_minting import Minting

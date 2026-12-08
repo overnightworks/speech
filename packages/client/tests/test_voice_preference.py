@@ -30,6 +30,8 @@ from speech_client.voice_preference import (
 )
 from speech_client.wire import HEALTH_PATH, Language, RefusalCode, VoiceId, refusal
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 

@@ -16,6 +16,8 @@ from speech_service.hearing import (
 from speech_service.hearing_models import HearingModel
 from tests.support.whisper_support import Segment, StandInWhisper
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from pathlib import Path
 

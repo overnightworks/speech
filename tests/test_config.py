@@ -14,6 +14,8 @@ from speech_service.hearing_models import HearingModel
 from speech_service.service import Runtime
 from tests.support.catalogue_support import piper_table, write_catalogue
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from pathlib import Path
 

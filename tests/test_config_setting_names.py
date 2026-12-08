@@ -11,6 +11,8 @@ import pytest
 
 from speech_service.config import Settings, setting_variable
 
+pytestmark = pytest.mark.integration
+
 ROOT: Final = Path(__file__).resolve().parents[1]
 CHECKED_DIRECTORIES: Final = ("src", "scripts", "tests", "packages", "docs")
 CHECKED_SUFFIXES: Final = frozenset(

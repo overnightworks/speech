@@ -28,6 +28,8 @@ from tests.support.hear_support import NEIN_DANKE
 from tests.support.speaking_health_support import health_of
 from wav_audio import pcm_from_wav
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from proof_minting import Minting
 

@@ -18,6 +18,8 @@ from tests.support.fakes_support import (
     noting_slot_waits,
 )
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     import threading
     from collections.abc import Iterator

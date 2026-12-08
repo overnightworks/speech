@@ -19,6 +19,8 @@ from speech_service.espeak_marks import (
     WordMarker,
 )
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 

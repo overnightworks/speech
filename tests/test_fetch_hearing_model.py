@@ -8,6 +8,8 @@ from speech_service import fetch_hearing_model
 from speech_service.hearing_models import HearingModel, model_directory
 from tests.support.hear_support import write_snapshot
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from pathlib import Path
 

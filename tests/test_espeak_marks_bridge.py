@@ -29,6 +29,8 @@ from speech_service.espeak_marks import (
     load_espeak_events,
 )
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 

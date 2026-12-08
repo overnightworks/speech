@@ -19,6 +19,8 @@ from tests.support.hear_support import (
 )
 from tests.support.speak_support import app_over
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from speech_service.hearing import Hearing, HearingEngine
 

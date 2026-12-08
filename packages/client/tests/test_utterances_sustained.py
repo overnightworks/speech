@@ -51,6 +51,8 @@ from speech_client.utterances import (
     hear_utterances,
 )
 
+pytestmark = pytest.mark.integration
+
 # The one frame is 100 ms of 24 kHz audio; seven 32 ms windows are 200 ms of voice.
 FIRST_FRAME_MS = 100
 SEVEN_WINDOWS_MS = 224

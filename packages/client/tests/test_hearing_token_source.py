@@ -58,7 +58,7 @@ if TYPE_CHECKING:
     from speech_client.hearing import HearingOutcome
     from speech_client.testing import SessionAnswer
 
-pytestmark = pytest.mark.usefixtures("quick_bound")
+pytestmark = [pytest.mark.usefixtures("quick_bound"), pytest.mark.integration]
 
 
 def test_the_source_is_awaited_before_every_opening_and_its_tokens_travel() -> None:

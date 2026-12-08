@@ -10,6 +10,8 @@ import pytest
 
 from speech_service.provider_process import provider_environment
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from pathlib import Path
 

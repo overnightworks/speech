@@ -89,7 +89,7 @@ if TYPE_CHECKING:
     from websockets.asyncio.server import ServerConnection
 
     from speech_client.hearing import CallerTokens, HearingOutcome, HearingSession
-pytestmark = pytest.mark.usefixtures("quick_bound")
+pytestmark = [pytest.mark.usefixtures("quick_bound"), pytest.mark.integration]
 
 BUSY_RETRY_AFTER_SECONDS = 30
 SILENT_OPENING_SECONDS = 30

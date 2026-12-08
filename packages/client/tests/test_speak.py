@@ -70,6 +70,8 @@ from speech_client.wire import (
     speech_request_headers,
 )
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     import threading
     from collections.abc import Callable, Iterator

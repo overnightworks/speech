@@ -66,7 +66,7 @@ from tests.support.speak_support import info_comment_before_data
 if TYPE_CHECKING:
     from pathlib import Path
 
-pytestmark = pytest.mark.browser
+pytestmark = [pytest.mark.browser, pytest.mark.integration]
 
 
 def test_three_sounds_play_in_the_order_handed_over(

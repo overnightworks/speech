@@ -18,6 +18,8 @@ from tests.support.poll_support import poll
 from tests.support.process_state import has_ended
 from tests.support.script_support import script_module
 
+pytestmark = pytest.mark.integration
+
 CARD = script_module("hearing_card")
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 DEADLINE_SECONDS = 10.0

@@ -51,7 +51,7 @@ from tests.support.speak_support import (
 if TYPE_CHECKING:
     from httpx2 import Response as ClientResponse
 
-pytestmark = pytest.mark.keycloak
+pytestmark = [pytest.mark.keycloak, pytest.mark.integration]
 
 SERVICE_GROUP = MINTING.service_group
 APP_GROUP = MINTING.app_group

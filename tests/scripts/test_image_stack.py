@@ -18,6 +18,8 @@ from shipped_catalogue import CATALOGUE, first_language
 from speech_client.wire import SpeechRequest
 from speech_service.config import load_caller_config
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path

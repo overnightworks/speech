@@ -21,6 +21,8 @@ from tests.support.browser_player_support import (
 )
 from tests.support.browser_support import AppSide
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from pathlib import Path
 

@@ -9,6 +9,8 @@ import pytest
 from speech_service.card import card_memory_mb
 from tests.support.nvidia_support import FakeNvidiaSmi
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from pathlib import Path
 

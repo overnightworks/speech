@@ -36,6 +36,8 @@ from tests.support.sound_support import (
     loaded_taggers,
 )
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from pathlib import Path
 

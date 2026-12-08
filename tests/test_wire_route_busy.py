@@ -45,6 +45,8 @@ from tests.support.speak_support import (
 )
 from wav_audio import pcm_from_wav
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 

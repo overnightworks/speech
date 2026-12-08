@@ -14,6 +14,8 @@ from speech_service.hearing_models import (
 )
 from tests.support.hear_support import write_snapshot
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path

@@ -28,6 +28,8 @@ from speech_client.wire import Language, RefusalCode, refusal
 from tests.support.identity_support import MINTING
 from tests.support.script_support import script_module
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Sequence
 

@@ -17,6 +17,8 @@ from speech_service.voice_activity import (
 from tests.support.hear_support import NEIN_DANKE
 from wav_audio import pcm_from_wav
 
+pytestmark = pytest.mark.integration
+
 MIN_VOICED_SECONDS = 0.5
 LEAD_MS = 900
 

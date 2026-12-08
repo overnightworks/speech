@@ -38,6 +38,8 @@ from tests.support.launcher_support import (
 from tests.support.serve_support import RecordedStops, serve_runtime
 from tests.support.tcp_server_support import free_loopback_port, listens_on
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
     from pathlib import Path

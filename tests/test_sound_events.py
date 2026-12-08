@@ -23,6 +23,8 @@ from tests.support.sound_support import (
     write_model_directory,
 )
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from pathlib import Path
 

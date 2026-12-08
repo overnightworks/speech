@@ -22,6 +22,8 @@ from tests.support.hearing_health_support import HEALTH_NO_HEARING, HEALTH_READY
 from tests.support.nvidia_support import FakeNvidiaSmi
 from tests.support.script_support import script_module
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Iterator

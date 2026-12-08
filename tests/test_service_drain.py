@@ -75,6 +75,8 @@ from tests.support.tcp_server_support import free_loopback_port, wait_until_list
 from tests.support.tone_support import recording, sine_pcm
 from wav_audio import pcm_from_wav
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Iterator
 

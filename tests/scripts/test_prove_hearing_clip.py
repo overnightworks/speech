@@ -17,6 +17,8 @@ from tests.support.script_support import script_module
 from tests.support.speak_support import speaking_runtime
 from wav_audio import pcm_from_wav
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path

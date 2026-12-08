@@ -38,6 +38,8 @@ from tests.support.live_support import (
     update,
 )
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from speech_client.realtime_wire import ServerEvent
     from speech_service.hearing import HearingEngine

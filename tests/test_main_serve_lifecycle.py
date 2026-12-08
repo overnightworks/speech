@@ -35,6 +35,8 @@ from tests.support.tcp_server_support import (
     listens_on,
 )
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     import socket
 

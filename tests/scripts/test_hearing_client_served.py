@@ -27,6 +27,8 @@ from tests.support.hearing_service_support import service_of
 from tests.support.script_support import script_module
 from tests.support.tone_support import sine_pcm
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     import threading
     from collections.abc import AsyncIterator, Sequence

@@ -23,6 +23,8 @@ from packages.client.tests.support.utterances_support import (
 from speech_client.testing import Close, SessionAnswer, transcript_completed
 from speech_client.wire import TRACEPARENT_HEADER
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from packages.client.tests.support.utterances_support import Peer
 

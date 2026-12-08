@@ -16,6 +16,8 @@ from tests.support.gpu_voice_support import _RECORDING_PIPER
 from tests.support.hear_support import write_snapshot
 from tests.support.script_support import script_module
 
+pytestmark = pytest.mark.integration
+
 HEARING = script_module("prove_hearing")
 if TYPE_CHECKING:
     from speech_client.wire import VoiceId

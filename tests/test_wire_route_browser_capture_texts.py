@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
     from tests.support.browser_support import AppSide
 
-pytestmark = pytest.mark.browser
+pytestmark = [pytest.mark.browser, pytest.mark.integration]
 
 TEXTS_FROM_THE_PAGE = ["", "one", "héllo ✓ 😀", '{"slide": 3}', "last"]
 

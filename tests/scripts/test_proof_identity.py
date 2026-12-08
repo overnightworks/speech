@@ -18,6 +18,8 @@ import pytest
 from proof_identity import fetch_https, proof_identity
 from proof_minting import mint_pair
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from pathlib import Path
 

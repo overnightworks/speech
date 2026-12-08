@@ -33,6 +33,8 @@ from tests.support.speaking_health_support import health_of
 from tests.support.tcp_server_support import serving_over_tcp
 from wav_audio import pcm_from_wav
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 

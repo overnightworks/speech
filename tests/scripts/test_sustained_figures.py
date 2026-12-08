@@ -38,6 +38,8 @@ from tests.support.clock_support import FakeClock
 from tests.support.detector_support import ScriptedDetector
 from tests.support.detector_support import pattern_probabilities as windows
 
+pytestmark = pytest.mark.integration
+
 
 def word(start: float, end: float) -> Timed:
     return Timed(start, end, spoken=True)

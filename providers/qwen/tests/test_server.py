@@ -21,6 +21,8 @@ from speech_qwen.server import ServerStartError, fresh_socket_path
 from support.process_state import has_ended
 from support.worker_harness import start_fake_server
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
 

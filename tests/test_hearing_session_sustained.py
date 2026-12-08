@@ -38,6 +38,8 @@ from tests.support.hearing_session_support import (
     speech,
 )
 
+pytestmark = pytest.mark.integration
+
 SHORT_PAUSE = "." * 4
 LONG_PAUSE = "." * 5
 PRE_ROLL_WINDOWS = int(PRE_ROLL_SECONDS / WINDOW_SECONDS)

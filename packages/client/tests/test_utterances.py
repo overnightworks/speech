@@ -98,6 +98,8 @@ from speech_client.wire import (
     token_headers,
 )
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 

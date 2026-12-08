@@ -17,6 +17,8 @@ from speech_provider_contract import QWEN_ARTIFACTS
 from speech_qwen import design_voice
 from speech_qwen.server import WATCH_THREAD_NAME, Server
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
 

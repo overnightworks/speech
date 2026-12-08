@@ -15,6 +15,8 @@ from tests.support.fakes_support import FakeSpeaking, fake_runtime
 from tests.support.hear_support import FakeHearing
 from tests.support.speak_support import app_over, post_speech, speak_body
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
 

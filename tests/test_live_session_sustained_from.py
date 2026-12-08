@@ -29,6 +29,8 @@ from tests.support.live_support import (
 )
 from tests.support.sustained_support import asking, voice
 
+pytestmark = pytest.mark.integration
+
 # Seven windows of voice are the duration the cases count under.
 SEVEN_WINDOWS = {"duration_ms": 200}
 SILENCE_WINDOWS = 16

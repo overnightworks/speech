@@ -25,6 +25,8 @@ from tests.support.launcher_support import (
 )
 from tests.support.speak_support import post_speech, speak_body
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from pathlib import Path
 

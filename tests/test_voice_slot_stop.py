@@ -46,6 +46,8 @@ from tests.support.speak_support import (
 )
 from tests.support.tcp_server_support import listens_on
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
     from pathlib import Path

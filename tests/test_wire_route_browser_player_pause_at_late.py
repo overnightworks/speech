@@ -42,7 +42,7 @@ if TYPE_CHECKING:
 
     from tests.support.browser_player_support import SteppedStage
 
-pytestmark = pytest.mark.browser
+pytestmark = [pytest.mark.browser, pytest.mark.integration]
 
 # A position inside the short sound that the late page's context renders past.
 LATE_HOLD_AT = 0.2

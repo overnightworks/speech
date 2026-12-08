@@ -15,6 +15,8 @@ from image_stack import FIXTURES
 from prove_image import REFUSED_CONNECTION
 from tests.support.tcp_server_support import free_loopback_port
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from types import ModuleType

@@ -21,6 +21,8 @@ from speech_service.pcm import HEARING_SAMPLE_RATE
 from speech_service.voice_activity import WINDOW_SECONDS
 from tests.support.whisper_support import StandInWhisper
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from faster_whisper.transcribe import TranscriptionOptions
 

@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from dataclasses import astuple, dataclass, field
 from typing import TYPE_CHECKING
 
+import pytest
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed
 
@@ -41,10 +42,11 @@ from tests.support.identity_support import valid_tokens
 from tests.support.live_support import tone_pcm
 from tests.support.tcp_server_support import close_code
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
-    import pytest
     from fastapi import WebSocket
 
     from speech_client.realtime_wire import ServerEvent
