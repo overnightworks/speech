@@ -1,0 +1,7 @@
+claim_id = "60de9c082fc34fa2acdcbfef47ef698f"
+agent = "Claude 1ceed579-6997-4273-aba5-7d3638a7b78c"
+role = "builder"
+base = "7a295fd3711b2e9a41e7b37e2303bd35386e1c8e"
+branch = "claude/issue-948-the-test-kit-s-stale-freeze-entries-go-a"
+scope = [".aco/ahead-of-caller.toml", "docs/ARCHITECTURE.md"]
+opened_commit = "f4b7897d6fc1dd84c7f70264d0523f646e439eee"
