@@ -7,23 +7,3 @@ reason = "Word marks stay frozen until figure#69 calls them."
 path = "scripts/speaking_marks.py"
 item = "#347"
 reason = "Word marks stay frozen until figure#69 calls them."
-
-[[code]]
-path = "packages/client/src/speech_client/testing/__init__.py"
-item = "overnightworks/hopin#1305"
-reason = "The kit stays frozen until hopin's tests import it on hopin's trunk."
-
-[[code]]
-path = "packages/client/src/speech_client/testing/_speaking.py"
-item = "overnightworks/hopin#1305"
-reason = "The kit stays frozen until hopin's tests import it on hopin's trunk."
-
-[[code]]
-path = "packages/client/src/speech_client/testing/_hearing.py"
-item = "overnightworks/hopin#1305"
-reason = "The kit stays frozen until hopin's tests import it on hopin's trunk."
-
-[[code]]
-path = "packages/client/src/speech_client/testing/_origin.py"
-item = "overnightworks/hopin#1305"
-reason = "The kit stays frozen until hopin's tests import it on hopin's trunk."
