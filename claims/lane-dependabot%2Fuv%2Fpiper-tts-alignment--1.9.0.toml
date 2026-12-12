@@ -1,7 +1,0 @@
-claim_id = "2c06b0c566a84821be2b5292a2181367"
-agent = "Claude 1ceed579-6997-4273-aba5-7d3638a7b78c"
-role = "builder"
-base = "e4c64f1799ad28cfd530d4ce2ef6290225812fbf"
-branch = "dependabot/uv/piper-tts-alignment--1.9.0"
-scope = ["pyproject.toml", "uv.lock"]
-opened_commit = "85b44932057da25558d946a72b1d8469a9ccb6bd"
