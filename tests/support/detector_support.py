@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from speech_service.voice_activity import WINDOW_SAMPLES, WINDOW_SECONDS
+from speech_service.voice_windows import WINDOW_SAMPLES, WINDOW_SECONDS
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

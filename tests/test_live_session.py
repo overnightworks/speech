@@ -21,7 +21,7 @@ from speech_client.realtime_wire import (
 from speech_client.wire import Language
 from speech_service.admission_gate import Lease
 from speech_service.live_session import POLL_WAIT_SECONDS, poll_forever
-from speech_service.voice_activity import WINDOW_SECONDS
+from speech_service.voice_windows import WINDOW_SECONDS
 from tests.support.clock_support import FakeClock
 from tests.support.hear_support import HEARD_TEXT, FakeHearing, loaded
 from tests.support.live_support import (

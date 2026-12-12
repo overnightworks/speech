@@ -2,8 +2,8 @@
 
 import pytest
 
-from speech_service.config import DEFAULT_LIVE_SILENCE_SECONDS
 from speech_service.hearing_session import (
+    DEFAULT_LIVE_SILENCE_SECONDS,
     MAX_TURN_SECONDS,
     HearingSession,
     SpeechStart,
@@ -12,7 +12,7 @@ from speech_service.hearing_session import (
 )
 from speech_service.pcm import BYTES_PER_SAMPLE
 from speech_service.pcm import HEARING_SAMPLE_RATE as SAMPLE_RATE
-from speech_service.voice_activity import (
+from speech_service.voice_windows import (
     PRE_ROLL_SECONDS,
     START_WINDOWS,
     WINDOW_SAMPLES,
@@ -32,8 +32,6 @@ from tests.support.hearing_session_support import (
     seconds,
     speech,
 )
-
-pytestmark = pytest.mark.integration
 
 BYTES_PER_SECOND = SAMPLE_RATE * BYTES_PER_SAMPLE
 PRE_ROLL_MS = int(PRE_ROLL_SECONDS * 1000)

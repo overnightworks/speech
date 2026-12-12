@@ -175,9 +175,11 @@ source_modules = [
     "speech_service.catalogue",
     "speech_service.clock",
     "speech_service.failures",
+    "speech_service.hearing_session",
     "speech_service.pcm",
     "speech_service.ogg_opus",
     "speech_service.recording",
+    "speech_service.voice_windows",
 ]
 forbidden_modules = [
     "ctranslate2",

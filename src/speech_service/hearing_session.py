@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Final
 
 from speech_client.realtime_wire import MAX_TURN_SECONDS as WIRE_MAX_TURN_SECONDS
 from speech_service.pcm import BYTES_PER_SAMPLE, HEARING_SAMPLE_RATE, whole_milliseconds
-from speech_service.voice_activity import (
+from speech_service.voice_windows import (
     PRE_ROLL_SECONDS,
     START_THRESHOLD,
     START_WINDOWS,
@@ -27,8 +27,9 @@ from speech_service.voice_activity import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from speech_service.voice_activity import SpeechDetector
+    from speech_service.voice_windows import SpeechDetector
 
+DEFAULT_LIVE_SILENCE_SECONDS: Final = 0.5
 PARTIAL_PERIOD_SECONDS: Final = 0.4
 MIN_AUDIO_SECONDS: Final = 0.4
 POLL_WAIT_SECONDS: Final = 0.3

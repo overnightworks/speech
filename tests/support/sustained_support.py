@@ -5,7 +5,7 @@ from __future__ import annotations
 from itertools import groupby
 from typing import TYPE_CHECKING
 
-from speech_service.voice_activity import is_voiced
+from speech_service.voice_windows import is_voiced
 from tests.support.clock_support import FakeClock
 from tests.support.detector_support import FOUR_TENTHS_MS, pattern_probabilities
 from tests.support.hear_support import FakeHearing, loaded

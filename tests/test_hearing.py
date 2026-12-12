@@ -21,7 +21,7 @@ pytestmark = pytest.mark.integration
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from speech_service.voice_activity import SpeechDetector
+    from speech_service.voice_windows import SpeechDetector
 
 
 @pytest.fixture

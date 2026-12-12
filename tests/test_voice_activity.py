@@ -4,16 +4,19 @@ import numpy as np
 import pytest
 from faster_whisper.vad import get_vad_model
 
-from speech_service.config import DEFAULT_LIVE_SILENCE_SECONDS
-from speech_service.hearing_session import HearingSession, SpeechStart, TurnEnd
+from speech_service.hearing_session import (
+    DEFAULT_LIVE_SILENCE_SECONDS,
+    HearingSession,
+    SpeechStart,
+    TurnEnd,
+)
 from speech_service.pcm import HEARING_SAMPLE_RATE as SAMPLE_RATE
 from speech_service.voice_activity import (
-    START_THRESHOLD,
-    WINDOW_SAMPLES,
     ModelShapeError,
     SileroDetectors,
     open_shipped_model,
 )
+from speech_service.voice_windows import START_THRESHOLD, WINDOW_SAMPLES
 from tests.support.hear_support import NEIN_DANKE
 from wav_audio import pcm_from_wav
 

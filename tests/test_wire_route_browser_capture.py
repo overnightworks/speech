@@ -26,8 +26,8 @@ from speech_client.realtime_wire import (
 )
 from speech_client.relay import HOP_FRAME_BYTES, HopClose
 from speech_client.wire import Language
-from speech_service.config import DEFAULT_LIVE_SILENCE_SECONDS
-from speech_service.voice_activity import PRE_ROLL_SECONDS
+from speech_service.hearing_session import DEFAULT_LIVE_SILENCE_SECONDS
+from speech_service.voice_windows import PRE_ROLL_SECONDS
 from tests.support.browser_capture_support import (
     FRAMES_BEFORE_STOP,
     MESSAGING,

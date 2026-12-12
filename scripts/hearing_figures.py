@@ -18,8 +18,8 @@ from typing import TYPE_CHECKING, Final
 import numpy as np
 
 from speech_client.wire import Language, RefusalCode
-from speech_service.config import DEFAULT_LIVE_SILENCE_SECONDS
 from speech_service.hearing_session import (
+    DEFAULT_LIVE_SILENCE_SECONDS,
     MAX_TURN_SECONDS,
     HearingSession,
     TurnEnd,
@@ -30,13 +30,8 @@ from speech_service.pcm import (
     LIVE_INPUT_RATE,
     Resampler,
 )
-from speech_service.voice_activity import (
-    PRE_ROLL_SECONDS,
-    WINDOW_SAMPLES,
-    SileroDetectors,
-    is_voiced,
-    open_shipped_model,
-)
+from speech_service.voice_activity import SileroDetectors, open_shipped_model
+from speech_service.voice_windows import PRE_ROLL_SECONDS, WINDOW_SAMPLES, is_voiced
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping, Sequence

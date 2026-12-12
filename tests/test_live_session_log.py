@@ -9,7 +9,7 @@ from logline.testing import configured
 
 from speech_client.realtime_wire import TranscriptCompleted
 from speech_client.wire import RefusalCode
-from speech_service.voice_activity import WINDOW_SECONDS
+from speech_service.voice_windows import WINDOW_SECONDS
 from tests.support.clock_support import FakeClock
 from tests.support.hear_support import HEARD_TEXT, FakeHearing, loaded
 from tests.support.live_support import (

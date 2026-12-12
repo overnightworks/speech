@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from faster_whisper.tokenizer import Tokenizer
     from faster_whisper.transcribe import TranscriptionOptions
 
-    from speech_service.voice_activity import DetectorSource
+    from speech_service.voice_windows import DetectorSource
 
 DEFAULT_PROBABILITIES = {"de": 0.7, "en": 0.2, "fr": 0.1}
 
