@@ -1,8 +1,0 @@
-claim_id = "579cb848ca5447fc9a0fc69e1071a2f8"
-agent = "Claude 1ceed579-6997-4273-aba5-7d3638a7b78c"
-role = "builder"
-base = "7a295fd3711b2e9a41e7b37e2303bd35386e1c8e"
-branch = "claude/issue-949-the-live-turn-scheduler-joins-the-core-v"
-scope = ["docs/ARCHITECTURE.md", "pyproject.toml", "quality/baseline.toml", "scripts/hearing_figures.py", "scripts/probe_sustained_speech.py", "scripts/sustained_figures.py", "src/speech_service/config.py", "src/speech_service/hearing.py", "src/speech_service/hearing_session.py", "src/speech_service/sound_events.py", "src/speech_service/voice_activity.py", "src/speech_service/voice_windows.py", "tests"]
-opened_commit = "5f918c9be7fb4b8d6adfff291a4f9a04c57e610e"
-whole_reason = "Moving names to a new owner with no re-export changes every importer at once, and 17 of them are test modules under tests/."
