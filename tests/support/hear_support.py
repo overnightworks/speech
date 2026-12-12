@@ -13,8 +13,8 @@ from speech_client.wire import (
     TRANSCRIPTIONS_PATH,
     Language,
 )
-from speech_service.clock import LoopClock
 from speech_service.hearing import DRAIN_TURN_SECONDS, Heard, Hearing
+from speech_service.loop_clock import LoopClock
 from tests.support.detector_support import LevelDetector
 from tests.support.fakes_support import fake_runtime
 from tests.support.identity_support import valid_headers

@@ -2,11 +2,9 @@
 
 import asyncio
 import threading
-import time
 from typing import TYPE_CHECKING
 
 from speech_service.admission_gate import AdmissionGate, Lease
-from speech_service.clock import LoopClock
 from tests.support.clock_support import FakeClock
 from tests.support.poll_support import settle
 
@@ -19,20 +17,25 @@ WAIT_SECONDS = 5.0
 SHORT_SECONDS = 0.05
 
 
-def _in(seconds: float) -> float:
-    return time.monotonic() + seconds
+def _gate() -> tuple[FakeClock, AdmissionGate]:
+    clock = FakeClock()
+    return clock, AdmissionGate(clock)
+
+
+def _deadline(clock: FakeClock, seconds: float) -> float:
+    return clock.now() + seconds
 
 
 def test_a_free_gate_is_taken_even_past_the_deadline() -> None:
-    gate = AdmissionGate(LoopClock())
+    clock, gate = _gate()
 
-    lease = asyncio.run(gate.acquire(_in(-1), MANY_WAITERS))
+    lease = asyncio.run(gate.acquire(clock.now() - 1, MANY_WAITERS))
 
     assert lease is not None
 
 
 def test_try_acquire_refuses_while_the_gate_is_held_and_serves_after_release() -> None:
-    gate = AdmissionGate(LoopClock())
+    _, gate = _gate()
     held = gate.try_acquire()
     assert held is not None
 
@@ -44,10 +47,15 @@ def test_try_acquire_refuses_while_the_gate_is_held_and_serves_after_release() -
 
 def test_a_waiter_that_reaches_its_deadline_gets_none() -> None:
     async def scenario() -> tuple[object, bool]:
-        gate = AdmissionGate(LoopClock())
-        held = await gate.acquire(_in(0), MANY_WAITERS)
+        clock, gate = _gate()
+        held = await gate.acquire(clock.now(), MANY_WAITERS)
         assert held is not None
-        timed_out = await gate.acquire(_in(SHORT_SECONDS), MANY_WAITERS)
+        waiting = asyncio.create_task(
+            gate.acquire(_deadline(clock, SHORT_SECONDS), MANY_WAITERS)
+        )
+        await clock.until_a_wait_begins()
+        clock.advance(SHORT_SECONDS)
+        timed_out = await waiting
         held.close()
         return timed_out, gate.try_acquire() is not None
 
@@ -59,11 +67,10 @@ def test_a_waiter_that_reaches_its_deadline_gets_none() -> None:
 
 def test_a_waiter_whose_deadline_passed_before_the_hand_off_gets_none() -> None:
     async def scenario() -> tuple[object, bool]:
-        clock = FakeClock()
-        gate = AdmissionGate(clock)
+        clock, gate = _gate()
         running = gate.try_acquire()
         assert running is not None
-        waiting = asyncio.create_task(gate.acquire(clock.now() + WAIT_SECONDS, 1))
+        waiting = asyncio.create_task(gate.acquire(_deadline(clock, WAIT_SECONDS), 1))
         await clock.until_a_wait_begins()
         clock.advance(2 * WAIT_SECONDS)
         running.close()
@@ -78,13 +85,13 @@ def test_a_waiter_whose_deadline_passed_before_the_hand_off_gets_none() -> None:
 
 def test_waiters_are_served_in_the_order_they_came() -> None:
     async def scenario() -> list[str]:
-        gate = AdmissionGate(LoopClock())
-        first = await gate.acquire(_in(WAIT_SECONDS), MANY_WAITERS)
+        clock, gate = _gate()
+        first = await gate.acquire(_deadline(clock, WAIT_SECONDS), MANY_WAITERS)
         assert first is not None
         served: list[str] = []
 
         async def wait(name: str) -> None:
-            lease = await gate.acquire(_in(WAIT_SECONDS), MANY_WAITERS)
+            lease = await gate.acquire(_deadline(clock, WAIT_SECONDS), MANY_WAITERS)
             assert lease is not None
             served.append(name)
             lease.close()
@@ -94,7 +101,7 @@ def test_waiters_are_served_in_the_order_they_came() -> None:
         third = asyncio.create_task(wait("third"))
         await settle()
         first.close()
-        await asyncio.wait_for(asyncio.gather(second, third), WAIT_SECONDS)
+        await asyncio.gather(second, third)
         return served
 
     served = asyncio.run(scenario())
@@ -104,10 +111,12 @@ def test_waiters_are_served_in_the_order_they_came() -> None:
 
 def test_a_release_from_another_thread_serves_the_waiter() -> None:
     async def scenario() -> bool:
-        gate = AdmissionGate(LoopClock())
-        held = await gate.acquire(_in(0), MANY_WAITERS)
+        clock, gate = _gate()
+        held = await gate.acquire(clock.now(), MANY_WAITERS)
         assert held is not None
-        waiting = asyncio.create_task(gate.acquire(_in(WAIT_SECONDS), MANY_WAITERS))
+        waiting = asyncio.create_task(
+            gate.acquire(_deadline(clock, WAIT_SECONDS), MANY_WAITERS)
+        )
         await settle()
         releasing = threading.Thread(target=held.close)
         releasing.start()
@@ -137,7 +146,8 @@ class _InterleavingGuard:
 
 class _InterleavedGate(AdmissionGate):
     def __init__(self) -> None:
-        super().__init__(LoopClock())
+        self.clock = FakeClock()
+        super().__init__(self.clock)
         self.interleaving = _InterleavingGuard()
         self._guard = self.interleaving
 
@@ -153,7 +163,7 @@ def test_a_release_right_after_the_gate_is_found_held_still_serves_the_waiter() 
         held = gate.try_acquire()
         assert held is not None
         gate.interleaving.after_exit = lambda: release_from_another_thread(held)
-        lease = await gate.acquire(_in(WAIT_SECONDS), MANY_WAITERS)
+        lease = await gate.acquire(_deadline(gate.clock, WAIT_SECONDS), MANY_WAITERS)
         assert gate.interleaving.after_exit is None
         return lease
 
@@ -162,19 +172,21 @@ def test_a_release_right_after_the_gate_is_found_held_still_serves_the_waiter() 
 
 def test_a_cancelled_waiter_leaves_the_gate_to_the_next() -> None:
     async def scenario() -> bool:
-        gate = AdmissionGate(LoopClock())
-        held = await gate.acquire(_in(0), MANY_WAITERS)
+        clock, gate = _gate()
+        held = await gate.acquire(clock.now(), MANY_WAITERS)
         assert held is not None
-        cancelled = asyncio.create_task(gate.acquire(_in(WAIT_SECONDS), MANY_WAITERS))
+        cancelled = asyncio.create_task(
+            gate.acquire(_deadline(clock, WAIT_SECONDS), MANY_WAITERS)
+        )
         await settle()
         next_in_line = asyncio.create_task(
-            gate.acquire(_in(WAIT_SECONDS), MANY_WAITERS)
+            gate.acquire(_deadline(clock, WAIT_SECONDS), MANY_WAITERS)
         )
         await settle()
         cancelled.cancel()
         await settle()
         held.close()
-        lease = await asyncio.wait_for(next_in_line, WAIT_SECONDS)
+        lease = await next_in_line
         return lease is not None
 
     assert asyncio.run(scenario())
@@ -182,10 +194,12 @@ def test_a_cancelled_waiter_leaves_the_gate_to_the_next() -> None:
 
 def test_a_waiter_cancelled_after_the_hand_off_is_scheduled_frees_the_gate() -> None:
     async def scenario() -> bool:
-        gate = AdmissionGate(LoopClock())
-        held = await gate.acquire(_in(0), MANY_WAITERS)
+        clock, gate = _gate()
+        held = await gate.acquire(clock.now(), MANY_WAITERS)
         assert held is not None
-        waiting = asyncio.create_task(gate.acquire(_in(WAIT_SECONDS), MANY_WAITERS))
+        waiting = asyncio.create_task(
+            gate.acquire(_deadline(clock, WAIT_SECONDS), MANY_WAITERS)
+        )
         await settle()
         held.close()  # the hand-off to `waiting` is now scheduled on the loop
         waiting.cancel()
@@ -201,7 +215,9 @@ def test_a_waiter_whose_loop_closed_as_it_was_popped_passes_the_lease_on() -> No
     held = gate.try_acquire()
     assert held is not None
     gone = asyncio.new_event_loop()
-    leaving = gone.create_task(gate.acquire(_in(WAIT_SECONDS), MANY_WAITERS))
+    leaving = gone.create_task(
+        gate.acquire(_deadline(gate.clock, WAIT_SECONDS), MANY_WAITERS)
+    )
     gone.run_until_complete(settle())
 
     def leave_and_close_the_loop() -> None:
@@ -211,12 +227,12 @@ def test_a_waiter_whose_loop_closed_as_it_was_popped_passes_the_lease_on() -> No
 
     async def scenario() -> bool:
         next_in_line = asyncio.create_task(
-            gate.acquire(_in(WAIT_SECONDS), MANY_WAITERS)
+            gate.acquire(_deadline(gate.clock, WAIT_SECONDS), MANY_WAITERS)
         )
         await settle()
         gate.interleaving.after_exit = leave_and_close_the_loop
         await asyncio.to_thread(held.close)
-        lease = await asyncio.wait_for(next_in_line, WAIT_SECONDS)
+        lease = await next_in_line
         return lease is not None
 
     assert asyncio.run(scenario())
@@ -226,26 +242,28 @@ def test_a_waiter_cancelled_before_the_hand_off_runs_passes_the_lease_to_the_nex
     None
 ):
     async def scenario() -> bool:
-        gate = AdmissionGate(LoopClock())
+        clock, gate = _gate()
         held = gate.try_acquire()
         assert held is not None
-        cancelled = asyncio.create_task(gate.acquire(_in(WAIT_SECONDS), MANY_WAITERS))
+        cancelled = asyncio.create_task(
+            gate.acquire(_deadline(clock, WAIT_SECONDS), MANY_WAITERS)
+        )
         await settle()
         next_in_line = asyncio.create_task(
-            gate.acquire(_in(WAIT_SECONDS), MANY_WAITERS)
+            gate.acquire(_deadline(clock, WAIT_SECONDS), MANY_WAITERS)
         )
         await settle()
         cancelled.cancel()  # its wake-up queues ahead of the hand-off the release makes
         held.close()
         await asyncio.gather(cancelled, return_exceptions=True)
-        lease = await asyncio.wait_for(next_in_line, WAIT_SECONDS)
+        lease = await next_in_line
         return lease is not None
 
     assert asyncio.run(scenario())
 
 
 def test_a_lease_gives_the_gate_back_once() -> None:
-    gate = AdmissionGate(LoopClock())
+    _, gate = _gate()
     lease = gate.try_acquire()
     assert lease is not None
     lease.close()

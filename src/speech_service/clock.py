@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
-import time
 from typing import Protocol
 
 
@@ -17,15 +15,3 @@ class Clock(Protocol):
     async def sleep_until(self, deadline: float) -> None:
         """Return once `now()` has reached `deadline`; at once if it already has."""
         ...
-
-
-class LoopClock:
-    """The process's monotonic time, waited on through the event loop."""
-
-    def now(self) -> float:
-        """The time now, in seconds."""
-        return time.monotonic()
-
-    async def sleep_until(self, deadline: float) -> None:
-        """Return once `deadline` has passed."""
-        await asyncio.sleep(max(0.0, deadline - time.monotonic()))
