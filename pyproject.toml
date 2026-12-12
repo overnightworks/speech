@@ -15,7 +15,7 @@ dependencies = [
     "overnightworks-webauth",
     "overnightworks-logline",
     "numpy==2.5.5",
-    "piper-tts[alignment]==1.8.0",
+    "piper-tts[alignment]==1.9.0",
     "python-multipart==0.0.34",
     "pydantic-settings==2.16.4",
     "uvicorn==0.56.0",
