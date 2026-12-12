@@ -13,9 +13,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from speech_service import __main__
-from speech_service.clock import LoopClock
 from speech_service.config import Settings
 from speech_service.hearing import Heard, Hearing
+from speech_service.loop_clock import LoopClock
 from tests.support.fakes_support import FakeSpeaking, fake_runtime
 from tests.support.hear_support import FakeHearing
 from tests.support.poll_support import poll

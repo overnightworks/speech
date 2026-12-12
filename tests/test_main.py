@@ -18,9 +18,9 @@ from speech_provider_contract import QwenSpeaker
 from speech_client.wire import VOICES, Language, VoiceId
 from speech_service import __main__
 from speech_service.__main__ import StopPolicy
-from speech_service.clock import LoopClock
 from speech_service.config import Settings
 from speech_service.hearing import Hearing
+from speech_service.loop_clock import LoopClock
 from speech_service.onnxruntime_telemetry import ONNXRUNTIME_TELEMETRY_SWITCH
 from speech_service.provider_process import ProviderLaunch, ProviderProcess
 from speech_service.speaking import QwenSpeaking

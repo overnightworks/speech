@@ -9,8 +9,8 @@ import pytest
 
 from shipped_catalogue import CATALOGUE
 from speech_client.wire import VoiceId
-from speech_service.clock import LoopClock
 from speech_service.voice_slot import VoiceSlot
+from tests.support.clock_support import FakeClock
 from tests.support.fakes_support import (
     GATE_TIMEOUT_SECONDS,
     FakeSpeaking,
@@ -38,7 +38,7 @@ def _slot() -> VoiceSlot:
     def build(_voice: VoiceId) -> SpeakingEngine:
         return _FailingLoad()
 
-    return VoiceSlot(CATALOGUE[VoiceId.THORSTEN], fake_dependencies(build), LoopClock())
+    return VoiceSlot(CATALOGUE[VoiceId.THORSTEN], fake_dependencies(build), FakeClock())
 
 
 def _load_directly(slot: VoiceSlot) -> None:
@@ -81,7 +81,7 @@ def test_a_voice_whose_artifacts_are_missing_is_refused_before_it_is_built() -> 
     slot = VoiceSlot(
         CATALOGUE[VoiceId.THORSTEN],
         fake_dependencies(build, missing=("voice.onnx",)),
-        LoopClock(),
+        FakeClock(),
     )
 
     with pytest.raises(RuntimeError, match=VoiceId.THORSTEN.value):
