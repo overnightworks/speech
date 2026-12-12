@@ -1,0 +1,8 @@
+claim_id = "eb2d827024824cb9b878648ef5a8a695"
+agent = "Claude 1ceed579-6997-4273-aba5-7d3638a7b78c"
+role = "builder"
+base = "618ac451ee3773df6471ede750d6ed21bfc9b91f"
+branch = "claude/issue-955-the-gate-tests-run-on-fakeclock-and-loop"
+scope = ["docs/ARCHITECTURE.md", "pyproject.toml", "quality/baseline.toml", "src/speech_service/clock.py", "src/speech_service/loop_clock.py", "src/speech_service/service.py", "src/speech_service/voice_slot.py", "tests"]
+opened_commit = "e9975a278340ae9ba8b9a950295875eac538dc5f"
+whole_reason = "The tests that build LoopClock sit in ten modules under tests/; moving them to FakeClock and LoopClock out of the core is one change."
