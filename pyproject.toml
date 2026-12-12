@@ -62,7 +62,7 @@ exclude = ["providers/*"]
 
 [tool.uv.sources]
 overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", tag = "v0.58.0" }
-overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.15.0" }
+overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.19.0" }
 overnightworks-webauth-testing = { git = "https://github.com/overnightworks/webauth", tag = "v0.58.0", subdirectory = "packages/testing" }
 overnightworks-speech-client = { workspace = true }
 overnightworks-speech-provider-contract = { path = "providers/provider-contract", editable = true }
