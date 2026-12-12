@@ -38,7 +38,7 @@ speech-fetch-voice = "speech_service.fetch_voice:main"
 [dependency-groups]
 dev = [
     "coverage==7.18.0",
-    "cryptography==50.0.2",
+    "cryptography==51.0.1",
     "defusedxml==0.7.1",
     "httpx2==2.18.1",
     "overnightworks-webauth-testing",
