@@ -39,7 +39,7 @@ import sustained_figures as figures
 from build_sound_model import download_pinned
 from hearing_figures import speech_probabilities, to_wire_rate, voiced_indices
 from speech_client.realtime_wire import PcmFormat
-from speech_service.voice_activity import WINDOW_SECONDS
+from speech_service.voice_windows import WINDOW_SECONDS
 from sustained_figures import (
     Backchannel,
     DelayCorpus,

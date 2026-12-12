@@ -1,4 +1,4 @@
-"""Voice activity: streaming Silero VAD over 16 kHz audio, and what turns read of it.
+"""Voice activity: the streaming Silero VAD over 16 kHz audio.
 
 One ONNX session is shared by every live session; each session opens a stream that
 carries its own recurrent state, context and unfinished window.
@@ -7,57 +7,21 @@ carries its own recurrent state, context and unfinished window.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, Protocol
+from typing import TYPE_CHECKING, Final
 
 import numpy as np
 
-from speech_service.pcm import BYTES_PER_SAMPLE, HEARING_SAMPLE_RATE, INT16_SCALE
+from speech_service.pcm import BYTES_PER_SAMPLE, INT16_SCALE
+from speech_service.voice_windows import WINDOW_SAMPLES
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from onnxruntime import InferenceSession
 
-WINDOW_SAMPLES: Final = 512
 CONTEXT_SAMPLES: Final = 64
 _STATE_SHAPE: Final = (1, 1, 128)
 _OUTPUT_COUNT: Final = 3
-
-# Measured on Piper speech, recorded speech and noise (see the commit that set them).
-START_THRESHOLD: Final = 0.5
-END_THRESHOLD: Final = 0.35
-START_WINDOWS: Final = 3
-PRE_ROLL_SECONDS: Final = 0.35
-WINDOW_SECONDS: Final = WINDOW_SAMPLES / HEARING_SAMPLE_RATE
-
-
-def is_voiced(probability: float) -> bool:
-    """Whether a window of this speech probability counts as voiced speech."""
-    return probability >= END_THRESHOLD
-
-
-class SpeechDetector(Protocol):
-    """One session's view of its audio, window by window."""
-
-    def probabilities(self, pcm: bytes) -> list[float]:
-        """The speech probability of each 512-sample window that `pcm` completes.
-
-        `pcm` is 16 kHz mono 16-bit audio; samples short of a window wait for the
-        next call.
-        """
-
-
-class DetectorSource(Protocol):
-    """The loaded voice model, and the source of one detector per live session."""
-
-    def load(self) -> None:
-        """Load the model, or raise."""
-
-    def open(self) -> SpeechDetector:
-        """A detector at the start of one session's audio, once loaded."""
-
-    def close(self) -> None:
-        """Drop the model."""
 
 
 class ModelShapeError(RuntimeError):

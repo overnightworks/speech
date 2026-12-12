@@ -29,7 +29,9 @@ flowchart TB
         voice_slot --> catalogue & speaking
         speaking --> piper[Piper engine] & provider_process
         live_session & recording --> hearing --> voice_activity
+        live_session --> hearing_session --> voice_windows
         hearing --> sound_events
+        voice_activity --> voice_windows
     end
     provider_process -->|Unix socket| qwen["providers/qwen: vLLM-Omni server"]
     client["packages/client"] -. shares wire types .-> wire_route
@@ -41,7 +43,8 @@ flowchart TB
   `callers.py` decides who may call; `wire_route.py` serves the wire;
   `hearing.py` holds the engine, the language identifier (behind its own port),
   the gate and the one submission worker; `live_session.py` is a live socket's
-  state machine, `hearing_session.py` schedules its turns, `voice_activity.py` the streaming Silero VAD;
+  state machine, `hearing_session.py` schedules its turns, `voice_windows.py` holds the turn values
+  and the detector protocols they read, `voice_activity.py` the streaming Silero VAD;
   `sound_events.py` runs the sound model on its own worker and owns which AudioSet labels
   make which sound; `pcm.py` holds the service's PCM16 figures (its width from the
   wire's `PcmFormat`, the 16 kHz the hearing models take) and its conversions.

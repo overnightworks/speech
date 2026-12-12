@@ -2,8 +2,8 @@
 
 import pytest
 
-from speech_service.config import DEFAULT_LIVE_SILENCE_SECONDS
 from speech_service.hearing_session import (
+    DEFAULT_LIVE_SILENCE_SECONDS,
     MAX_TURN_SECONDS,
     HearingSession,
     SchedulerEvent,
@@ -14,11 +14,7 @@ from speech_service.hearing_session import (
     TurnEndedBy,
 )
 from speech_service.pcm import BYTES_PER_SAMPLE
-from speech_service.voice_activity import (
-    PRE_ROLL_SECONDS,
-    START_WINDOWS,
-    WINDOW_SECONDS,
-)
+from speech_service.voice_windows import PRE_ROLL_SECONDS, START_WINDOWS, WINDOW_SECONDS
 from tests.support.clock_support import FakeClock
 from tests.support.detector_support import (
     FOUR_TENTHS_MS,
@@ -37,8 +33,6 @@ from tests.support.hearing_session_support import (
     seconds,
     speech,
 )
-
-pytestmark = pytest.mark.integration
 
 SHORT_PAUSE = "." * 4
 LONG_PAUSE = "." * 5

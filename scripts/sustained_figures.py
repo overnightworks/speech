@@ -19,15 +19,15 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
 from hearing_figures import WIRE_WINDOW_BYTES, voiced_indices
-from speech_service.config import DEFAULT_LIVE_SILENCE_SECONDS
 from speech_service.hearing_session import (
+    DEFAULT_LIVE_SILENCE_SECONDS,
     DEFAULT_SUSTAINED_SPEECH_MS,
     SUSTAINED_PAUSE_SECONDS,
     HearingSession,
     SpeechSustain,
 )
 from speech_service.pcm import BYTES_PER_SAMPLE
-from speech_service.voice_activity import WINDOW_SAMPLES, WINDOW_SECONDS
+from speech_service.voice_windows import WINDOW_SAMPLES, WINDOW_SECONDS
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence

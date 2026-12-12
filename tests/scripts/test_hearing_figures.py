@@ -12,9 +12,9 @@ import pytest
 import hearing_figures as figures
 from hearing_figures import WIRE_WINDOW_BYTES
 from speech_client.wire import Language, RefusalCode
-from speech_service.config import DEFAULT_LIVE_SILENCE_SECONDS
+from speech_service.hearing_session import DEFAULT_LIVE_SILENCE_SECONDS
 from speech_service.pcm import LIVE_INPUT_RATE
-from speech_service.voice_activity import PRE_ROLL_SECONDS, START_WINDOWS
+from speech_service.voice_windows import PRE_ROLL_SECONDS, START_WINDOWS
 from tests.support.hear_support import NEIN_DANKE
 from wav_audio import pcm_from_wav, wav_of
 

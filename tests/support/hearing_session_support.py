@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import struct
 
-from speech_service.config import DEFAULT_LIVE_SILENCE_SECONDS
-from speech_service.hearing_session import HearingSession, SpeechStart, TurnEnd
+from speech_service.hearing_session import (
+    DEFAULT_LIVE_SILENCE_SECONDS,
+    HearingSession,
+    SpeechStart,
+    TurnEnd,
+)
 from speech_service.pcm import HEARING_SAMPLE_RATE as SAMPLE_RATE
-from speech_service.voice_activity import WINDOW_SAMPLES, WINDOW_SECONDS
+from speech_service.voice_windows import WINDOW_SAMPLES, WINDOW_SECONDS
 from tests.support.clock_support import FakeClock
 from tests.support.detector_support import LOUD_LEVEL, LevelDetector
 

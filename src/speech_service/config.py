@@ -2,7 +2,7 @@
 
 import tomllib
 from pathlib import Path
-from typing import Annotated, Final, Self
+from typing import Annotated, Self
 
 from huggingface_hub import constants as huggingface_hub_constants
 from pydantic import (
@@ -24,8 +24,8 @@ from speech_service.catalogue import (
     load_catalogue,
 )
 from speech_service.hearing_models import HearingModel
+from speech_service.hearing_session import DEFAULT_LIVE_SILENCE_SECONDS
 
-DEFAULT_LIVE_SILENCE_SECONDS: Final = 0.5
 _VOICES_ERROR = (
     "SPEECH_VOICES must list catalogue voice ids separated by commas, each at most once"
 )

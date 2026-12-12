@@ -24,10 +24,7 @@ from speech_service.sound_events import (
     SoundTaggers,
     check_model_directory,
 )
-from speech_service.voice_activity import (
-    SileroDetectors,
-    open_shipped_model,
-)
+from speech_service.voice_activity import SileroDetectors, open_shipped_model
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -40,7 +37,7 @@ if TYPE_CHECKING:
     from speech_service.config import Settings
     from speech_service.hearing_models import HearingModel
     from speech_service.sound_events import Scores, SoundStream, SoundWindow
-    from speech_service.voice_activity import DetectorSource, SpeechDetector
+    from speech_service.voice_windows import DetectorSource, SpeechDetector
 
 logger = logging.getLogger(__name__)
 

@@ -19,7 +19,7 @@ from speech_client.realtime_wire import (
     TranscriptFailed,
     parse_server_event,
 )
-from speech_service.config import DEFAULT_LIVE_SILENCE_SECONDS
+from speech_service.hearing_session import DEFAULT_LIVE_SILENCE_SECONDS
 from speech_service.live_session import LiveSession
 from speech_service.pcm import BYTES_PER_SAMPLE, LIVE_INPUT_RATE
 
