@@ -1,7 +1,0 @@
-claim_id = "52c750bad1594b95958378882f93f606"
-agent = "Claude 1ceed579-6997-4273-aba5-7d3638a7b78c"
-role = "builder"
-base = "0b06340f86f86486d6a4ea511869e4145971356e"
-branch = "claude/issue-953-the-word-marks-freeze-entries-go-hopin-r"
-scope = [".aco/ahead-of-caller.toml"]
-opened_commit = "8e863a4fff1ba838b93439d3ed4a5f12571bdb0c"
