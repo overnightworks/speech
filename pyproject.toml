@@ -9,9 +9,9 @@ description = "Local speech synthesis, one process on the card."
 requires-python = ">=3.14"
 dependencies = [
     "av==19.0.2",
-    "fastapi==0.165.2",
+    "fastapi==0.167.0",
     "faster-whisper==1.2.1",
-    "huggingface-hub==2.6.0",
+    "huggingface-hub==2.7.0",
     "overnightworks-webauth",
     "overnightworks-logline",
     "numpy==2.5.5",
@@ -42,12 +42,12 @@ dev = [
     "defusedxml==0.7.1",
     "httpx2==2.18.1",
     "overnightworks-webauth-testing",
-    "playwright==1.65.3",
+    "playwright==1.66.0",
     "pyjwt[crypto]==2.15.1",
     "pytest==9.2.0",
     "pytest-randomly==5.1.0",
     "pytest-xdist==3.8.0",
-    "ruff==0.17.6",
+    "ruff==0.17.7",
 ]
 
 [tool.hatch.metadata]
