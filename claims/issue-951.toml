@@ -1,8 +1,0 @@
-claim_id = "c2be565a7e234678b49a853382d8a9d5"
-agent = "Claude 4545c4ae-c5d9-4895-84c9-9ba20bcd6e85"
-role = "builder"
-base = "a32b99e024bd613db5387a99c8ffdc0bf1f057cf"
-branch = "claude/issue-951-piper-1-9-logline-cap-piper-tts-imports"
-scope = ["packages/client/pyproject.toml", "pyproject.toml", "scripts/prove_hearing.py", "src/speech_service/espeak_marks.py", "src/speech_service/speaking.py", "tests", "uv.lock"]
-opened_commit = "78ae29108d1a99c15c799e296b63a3a8af44c7a3"
-whole_reason = "The Piper import rename and the logline and Piper bumps must land together, or the log cap or the import name breaks between them."
