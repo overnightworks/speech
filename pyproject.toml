@@ -189,6 +189,7 @@ forbidden_modules = [
     "ctranslate2",
     "faster_whisper",
     "onnxruntime",
+    "piper",
     "piper_tts",
     "huggingface_hub",
     "fastapi",
