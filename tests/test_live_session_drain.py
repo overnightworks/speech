@@ -35,7 +35,6 @@ _ANNOUNCED_AND_COMPLETED = [
     TranscriptCompleted,
 ]
 _FINAL_WAIT_SECONDS = 30.0
-_SESSION_URL = "/v1/realtime?intent=transcription"
 
 
 def test_a_draining_session_opens_no_second_turn_though_audio_keeps_coming() -> None:
