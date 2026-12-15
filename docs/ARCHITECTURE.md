@@ -85,7 +85,7 @@ sequenceDiagram
 
 Live hearing is one state machine per socket: receiving never waits for a
 decode, and one worker decodes ([wire.md](wire.md#hearing-live)).
-A session that asks for sounds has its audio scored on a second worker, so
+A session asking for sounds has its audio scored on a second worker, so
 neither waits for the other.
 
 ## Deployment View
@@ -96,8 +96,8 @@ from the dated tag, which fixes the code, dependencies, voices, hearing model
 and catalogue. The caller table is no image part: the
 platform's ConfigMap `speech` is the one live table, mounted at
 `SPEECH_CONFIG_FILE`; a start without it fails. Nothing is fetched at
-start: shipped commands fetch voices and models at pinned revisions; the service
-has no code that reaches a registry or hub.
+start: shipped commands fetch voices and models at pinned revisions; no service
+code reaches a registry or hub.
 
 - The small image has the Piper voices and hears with `small` on the CPU. Its
   readiness probe requires Piper and hearing ready; Qwen offered on it is refused
@@ -255,7 +255,7 @@ torch-bound conversion and parity check are reached by no other layer.
   card proof; reopens when the operator names one.
 - **Piper `thorsten-high`:** first audio over the one-second target; reopens if
   the target moves.
-- **A registry for the browser package:** it splits the hop's two ends over two
+- **A registry for the browser package:** it splits the hop's ends over two
   channels; reopens when the Python client goes to the same registry.
 - **A git pin for the browser package:** `dist` is not in git; reopens when the
   built package is committed or built on install.
