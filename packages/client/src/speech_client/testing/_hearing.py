@@ -179,8 +179,9 @@ class ServedSession:
         """Hold the reply to the client's close until called with `held` false.
 
         The session stops reading, so the client's close frame waits unread and the
-        client sees a service slow to answer. The test's thread may call it, at any
-        time; the session reads again once released.
+        client sees a service slow to answer. Reading stops altogether, so any frame
+        the client sends meanwhile is unread and unrecorded until release. The test's
+        thread may call it, at any time; the session reads again once released.
         """
         self._loop.call_soon_threadsafe(partial(self._hold, held=held))
 
