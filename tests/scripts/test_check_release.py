@@ -90,7 +90,7 @@ def test_the_rows_of_this_repository_name_a_package_that_exists() -> None:
 
 
 def test_the_rows_print_for_the_workflow(
-    tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tree: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     project = tree / "libs/client" / "pyproject.toml"
     project.write_text(
@@ -104,9 +104,8 @@ def test_the_rows_print_for_the_workflow(
             1,
         )
     )
-    monkeypatch.setattr("check_release.REPOSITORY_ROOT", tree)
 
-    assert main(["--rows"]) == 0
+    assert main(["--rows"], tree) == 0
 
     assert capsys.readouterr().out.splitlines() == [
         "root-service|.|root_service",

@@ -138,7 +138,7 @@ def release_faults(root: Path, expected: str | None) -> list[str]:
     return []
 
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str], root: Path = REPOSITORY_ROOT) -> int:
     """Print every fault and return 1, or return 0 when the versions hold."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", nargs="?", help="the version the release creates")
@@ -149,13 +149,13 @@ def main(argv: list[str]) -> int:
     )
     arguments = parser.parse_args(argv)
     if arguments.rows:
-        for row in release_rows(REPOSITORY_ROOT):
+        for row in release_rows(root):
             pin_fields = [
                 field for pin in row.host_pins for field in (pin.name, pin.git, pin.tag)
             ]
             print("|".join([row.name, row.directory, row.package, *pin_fields]))
         return 0
-    faults = release_faults(REPOSITORY_ROOT, arguments.version)
+    faults = release_faults(root, arguments.version)
     for fault in faults:
         print(fault)
     return 1 if faults else 0
