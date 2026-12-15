@@ -1,8 +1,0 @@
-claim_id = "75b036cfa8444c899c55ca5778414ffb"
-agent = "Claude 4545c4ae-c5d9-4895-84c9-9ba20bcd6e85"
-role = "builder"
-base = "9858e7d5ae06bdd37d5d14aa1c8a3f3922f61969"
-branch = "claude/issue-968-webauth-0-60-0"
-scope = ["pyproject.toml", "tests", "uv.lock"]
-opened_commit = "623bbd10778e29fde74341e6af89b817efe2fc70"
-whole_reason = "The pin, its lock and every test import of the moved names change together, or the tests import a distribution the lock no longer has."
