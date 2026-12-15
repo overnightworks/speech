@@ -1,8 +1,0 @@
-claim_id = "4a3b97c5ae9148a684feb3c46d566274"
-agent = "Claude 4545c4ae-c5d9-4895-84c9-9ba20bcd6e85"
-role = "builder"
-base = "51bbce18960f3a54015618cd5c66d9e8ec3a789e"
-branch = "claude/issue-932-network-timeout-told-apart-from-deadline"
-scope = ["docs/wire.md", "packages/browser/package.json", "packages/client/pyproject.toml", "packages/client/src/speech_client/_failures.py", "packages/client/src/speech_client/_transport.py", "packages/client/src/speech_client/health.py", "packages/client/src/speech_client/hearing.py", "packages/client/src/speech_client/outcomes.py", "packages/client/tests", "providers/provider-contract/pyproject.toml", "providers/qwen/uv.lock", "pyproject.toml", "uv.lock"]
-opened_commit = "59aa5a153ac550b802e61fe6b78c3373d51c101b"
-whole_reason = "The outcome rule, its wire sentence, its proofs in three client test modules and the release that ships it change together, or the client lies about one call while it is right about another."
