@@ -13,6 +13,8 @@ _MAIN_CHILD = """
 import logging
 from unittest import mock
 
+from piper_tts import phoneme_ids, voice
+
 from speech_service import __main__
 
 with mock.patch.object(__main__, "serve", new=mock.Mock(return_value=None)), \\
@@ -21,8 +23,8 @@ with mock.patch.object(__main__, "serve", new=mock.Mock(return_value=None)), \\
         __main__.main()
     except SystemExit:
         pass
-    logging.getLogger("piper.voice").debug("text=%s", "SPOKEN-SENTENCE")
-    logging.getLogger("piper.phoneme_ids").warning("missing %s", "SPOKEN-PHONEMES")
+    logging.getLogger(voice.__name__).debug("text=%s", "SPOKEN-SENTENCE")
+    logging.getLogger(phoneme_ids.__name__).warning("missing %s", "SPOKEN-PHONEMES")
     logging.getLogger("speech_service.service").info("service.line")
 """
 
