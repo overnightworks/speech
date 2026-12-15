@@ -34,7 +34,7 @@ pytestmark = pytest.mark.integration
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from piper import PiperVoice
+    from piper_tts import PiperVoice
 
 SAMPLE_RATE = 22_050
 SAMPLES_PER_TOKEN = 100
@@ -60,8 +60,8 @@ SELF_TEST_PASSES: list[ScriptedEvents] = [
 
 def a_voice(espeak_voice: str, *, outputs: int = OUTPUTS_WITH_ALIGNMENT) -> PiperVoice:
     """A Piper voice that phonemizes with espeak and has no model to run."""
-    from piper import PiperVoice
-    from piper.config import PhonemeType, PiperConfig
+    from piper_tts import PiperVoice
+    from piper_tts.config import PhonemeType, PiperConfig
 
     config = PiperConfig(
         num_symbols=0,
@@ -284,12 +284,12 @@ def test_a_lock_that_piper_does_not_have_switches_words_off(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """WIRE-156: the load check needs the lock Piper phonemizes under."""
-    import piper.voice
+    import piper_tts.voice
 
     if replacement is None:
-        monkeypatch.delattr(piper.voice, "_ESPEAK_PHONEMIZER_LOCK")
+        monkeypatch.delattr(piper_tts.voice, "_ESPEAK_PHONEMIZER_LOCK")
     else:
-        monkeypatch.setattr(piper.voice, "_ESPEAK_PHONEMIZER_LOCK", replacement)
+        monkeypatch.setattr(piper_tts.voice, "_ESPEAK_PHONEMIZER_LOCK", replacement)
 
     with caplog.at_level(logging.ERROR, logger=espeak_marks.logger.name):
         events = load_espeak_events(a_voice("en-us"))

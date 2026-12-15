@@ -15,7 +15,7 @@ dependencies = [
     "overnightworks-webauth",
     "overnightworks-logline",
     "numpy==2.5.5",
-    "piper-tts[alignment]==1.8.0",
+    "piper-tts[alignment]==1.9.1",
     "python-multipart==0.0.34",
     "pydantic-settings==2.16.4",
     "uvicorn==0.56.0",
@@ -62,7 +62,7 @@ exclude = ["providers/*"]
 
 [tool.uv.sources]
 overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", tag = "v0.58.0" }
-overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.19.0" }
+overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.19.1" }
 overnightworks-webauth-testing = { git = "https://github.com/overnightworks/webauth", tag = "v0.58.0", subdirectory = "packages/testing" }
 overnightworks-speech-client = { workspace = true }
 overnightworks-speech-provider-contract = { path = "providers/provider-contract", editable = true }
@@ -110,7 +110,11 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel", "pydantic_settings.BaseS
 
 [tool.ruff.lint.flake8-tidy-imports]
 # Piper stays unloaded until the process holds it.
-banned-module-level-imports = ["piper"]
+banned-module-level-imports = ["piper_tts"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+# Piper 1.9 keeps `piper` as a deprecated alias of `piper_tts`.
+"piper".msg = "Import piper_tts; piper is a deprecated alias."
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -189,6 +193,7 @@ forbidden_modules = [
     "faster_whisper",
     "onnxruntime",
     "piper",
+    "piper_tts",
     "huggingface_hub",
     "fastapi",
     "starlette",

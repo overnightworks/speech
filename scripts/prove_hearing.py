@@ -94,7 +94,7 @@ if TYPE_CHECKING:
     )
     from contextlib import AbstractContextManager
 
-    from piper import PiperVoice
+    from piper_tts import PiperVoice
 
     from proof_runtime import WaitReady
     from speech_client.hearing import HearingOutcome
@@ -300,7 +300,7 @@ def english_clip(voice: PiperVoice, text: str) -> bytes:
     The voice's duration noise is off: with it on, a sentence pauses inside
     for longer than a turn may, and the proof's clip would end its turn early.
     """
-    from piper.config import SynthesisConfig
+    from piper_tts.config import SynthesisConfig
 
     buffer = io.BytesIO()
     with wave.open(buffer, "wb") as writer:
@@ -316,7 +316,7 @@ def english_clip(voice: PiperVoice, text: str) -> bytes:
 
 def load_english_voice() -> PiperVoice:
     """The English Piper voice from the service's voice cache."""
-    from piper import PiperVoice
+    from piper_tts import PiperVoice
 
     return PiperVoice.load(english_voice_path())
 
