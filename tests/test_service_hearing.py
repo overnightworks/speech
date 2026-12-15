@@ -10,7 +10,6 @@ from starlette.status import HTTP_200_OK, HTTP_503_SERVICE_UNAVAILABLE
 
 from speech_client.wire import HearingHealth, RefusalCode, VoiceId
 from speech_service import hearing_models
-from speech_service.clock import LoopClock
 from speech_service.config import Settings
 from speech_service.hearing import (
     Hearing,
@@ -22,6 +21,7 @@ from speech_service.hearing_models import (
     HearingModel,
     HearingModelMissingError,
 )
+from speech_service.loop_clock import LoopClock
 from speech_service.service import Runtime
 from speech_service.sound_events import SoundModelMissingError, SoundTaggers
 from tests.support.fakes_support import fake_runtime

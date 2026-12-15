@@ -9,8 +9,8 @@ import pytest
 
 from shipped_catalogue import CATALOGUE
 from speech_client.wire import VoiceId
-from speech_service.clock import LoopClock
 from speech_service.voice_slot import VoiceSlot
+from tests.support.clock_support import FakeClock
 from tests.support.fakes_support import (
     GATE_TIMEOUT_SECONDS,
     GatedEngine,
@@ -41,7 +41,7 @@ class _Slot:
             return engine
 
         self.slot = VoiceSlot(
-            CATALOGUE[VoiceId.THORSTEN], fake_dependencies(build), LoopClock()
+            CATALOGUE[VoiceId.THORSTEN], fake_dependencies(build), FakeClock()
         )
         self.slot.set_fatal_callback(self._fatal)
 

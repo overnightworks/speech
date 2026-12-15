@@ -6,7 +6,6 @@ import pytest
 
 from speech_client.wire import Language
 from speech_service import hearing
-from speech_service.clock import LoopClock
 from speech_service.hearing import (
     Hearing,
     ResourceUnavailableError,
@@ -14,6 +13,7 @@ from speech_service.hearing import (
     WhisperHearing,
 )
 from speech_service.hearing_models import HearingModel
+from speech_service.loop_clock import LoopClock
 from tests.support.whisper_support import Segment, StandInWhisper
 
 pytestmark = pytest.mark.integration

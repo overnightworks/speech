@@ -200,4 +200,5 @@ forbidden_modules = [
     "ctypes",
     "speech_client.testing",
     "speech_service.onnxruntime_telemetry",
+    "speech_service.loop_clock",
 ]
