@@ -333,7 +333,7 @@ def test_a_timeout_the_network_reports_is_not_the_callers_deadline(
 def test_a_timeout_the_network_reports_at_connect_tries_the_next_address(
     raw_listener: RawListener, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """WIRE-180: a kernel connect timeout tries the next address, not `Unreachable`."""
+    """A kernel connect timeout on one address tries the next address."""
     with raw_listener(_WAV_HEAD + chunk(_WAV_BODY) + chunk(b"")) as (base_url, _):
         listener = address_of(base_url)
         silent = (_DOCUMENTATION_HOST, listener[1])
