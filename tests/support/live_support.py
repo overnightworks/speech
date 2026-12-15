@@ -8,7 +8,6 @@ import json
 import struct
 from typing import TYPE_CHECKING, get_args
 
-from hearing_figures import WIRE_WINDOW_BYTES
 from speech_client.realtime_wire import (
     AudioAppend,
     AudioCommit,
@@ -22,6 +21,7 @@ from speech_client.realtime_wire import (
 from speech_service.hearing_session import DEFAULT_LIVE_SILENCE_SECONDS
 from speech_service.live_session import LiveSession
 from speech_service.pcm import BYTES_PER_SAMPLE, LIVE_INPUT_RATE
+from speech_service.voice_windows import WIRE_WINDOW_BYTES
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -5,15 +5,11 @@ from typing import TYPE_CHECKING
 import pytest
 
 from speech_client.wire import Language
-from speech_service import hearing
-from speech_service.hearing import (
-    Hearing,
-    ResourceUnavailableError,
-    ScoreIdentifier,
-    WhisperHearing,
-)
+from speech_service import whisper_hearing
+from speech_service.hearing import Hearing, ResourceUnavailableError
 from speech_service.hearing_models import HearingModel
 from speech_service.loop_clock import LoopClock
+from speech_service.whisper_hearing import ScoreIdentifier, WhisperHearing
 from tests.support.whisper_support import Segment, StandInWhisper
 
 pytestmark = pytest.mark.integration
@@ -58,7 +54,7 @@ def test_on_the_cpu_the_model_runs_int8_on_four_threads(
 
     assert library.built[0]["device"] == "cpu"
     assert library.built[0]["compute_type"] == "int8"
-    assert library.built[0]["cpu_threads"] == hearing.CPU_THREADS
+    assert library.built[0]["cpu_threads"] == whisper_hearing.CPU_THREADS
 
 
 def test_a_cuda_device_that_is_not_there_is_a_missing_resource(

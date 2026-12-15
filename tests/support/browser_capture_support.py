@@ -17,8 +17,9 @@ from tests.support.browser_support import (
     chromium_page,
     stand_in_app,
 )
-from tests.support.hear_support import FakeHearing, hear_runtime
+from tests.support.hear_support import FakeHearing
 from tests.support.tcp_server_support import serving_asgi, serving_over_tcp
+from tests.support.transcription_support import hear_runtime
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator

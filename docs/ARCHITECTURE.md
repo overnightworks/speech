@@ -25,10 +25,11 @@ flowchart LR
 flowchart TB
     subgraph process[speech_service process]
         wire_route --> callers & hearing & live_session & recording & service
-        service --> voice_slot & hearing & speaking
+        service --> voice_slot & hearing & whisper_hearing & speaking
         voice_slot --> catalogue & speaking
         speaking --> piper[Piper engine] & provider_process
-        live_session & recording --> hearing --> voice_activity
+        live_session & recording --> hearing
+        whisper_hearing --> hearing & voice_activity & sound_events
         live_session --> hearing_session --> voice_windows
         hearing --> sound_events
         voice_activity --> voice_windows
@@ -41,12 +42,15 @@ flowchart TB
 - `src/speech_service`: `catalogue.py` loads the packaged `catalogue.toml` into typed
   records; `voice_slot.py` owns a voice's load job and `AdmissionGate`;
   `callers.py` decides who may call; `wire_route.py` serves the wire;
-  `hearing.py` holds the engine, the language identifier (behind its own port),
-  the gate and the one submission worker; `live_session.py` is a live socket's
-  state machine, `hearing_session.py` schedules its turns, `voice_windows.py` holds the turn values
+  `hearing.py` holds the engine port, the gate and the one submission worker;
+  `whisper_hearing.py` the faster-whisper engine, the language identifier
+  (behind its own port) and the hearing built from settings; `live_session.py`
+  is a live socket's state machine, `hearing_session.py` schedules its turns, `voice_windows.py` holds the turn values
   and the detector protocols they read, `voice_activity.py` the streaming Silero VAD;
   `sound_events.py` runs the sound model on its own worker and owns which AudioSet labels
-  make which sound; `pcm.py` holds the service's PCM16 figures (its width from the
+  make which sound (its `SoundModel` mirrors ONNX Runtime's two calls, and the
+  model's file and input names sit in this core module); `pcm.py` holds the
+  service's PCM16 figures (its width from the
   wire's `PcmFormat`, the 16 kHz the hearing models take) and its conversions.
 - `packages/client` owns the wire's types and the app's calls, `relay` among
   them, the speaking WAV's head with its AI mark (`wav_head`) and the `testing`

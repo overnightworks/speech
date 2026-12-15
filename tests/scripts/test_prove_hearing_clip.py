@@ -10,11 +10,11 @@ import pytest
 import hearing_figures as figures
 from speech_service.voices import piper_voice_paths
 from tests.support.fakes_support import FakeSpeaking
-from tests.support.hear_support import NEIN_DANKE, VoiceWithDurationNoise
 from tests.support.hearing_service_support import service_of
 from tests.support.piper_support import install_fake_piper
 from tests.support.script_support import script_module
 from tests.support.speak_support import speaking_runtime
+from tests.support.transcription_support import NEIN_DANKE, VoiceWithDurationNoise
 from wav_audio import pcm_from_wav
 
 pytestmark = pytest.mark.integration

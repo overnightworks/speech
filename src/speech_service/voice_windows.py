@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Final, Protocol
 
-from speech_service.pcm import HEARING_SAMPLE_RATE
+from speech_service.pcm import BYTES_PER_SAMPLE, HEARING_SAMPLE_RATE, LIVE_INPUT_RATE
 
 WINDOW_SAMPLES: Final = 512
 # Measured on Piper speech, recorded speech and noise (see the commit that set them).
@@ -13,6 +13,10 @@ END_THRESHOLD: Final = 0.35
 START_WINDOWS: Final = 3
 PRE_ROLL_SECONDS: Final = 0.35
 WINDOW_SECONDS: Final = WINDOW_SAMPLES / HEARING_SAMPLE_RATE
+# One window's bytes in the PCM a live client sends, which is at the input rate.
+WIRE_WINDOW_BYTES: Final = (
+    WINDOW_SAMPLES * LIVE_INPUT_RATE // HEARING_SAMPLE_RATE * BYTES_PER_SAMPLE
+)
 
 
 def is_voiced(probability: float) -> bool:

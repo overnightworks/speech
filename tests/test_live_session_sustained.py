@@ -4,7 +4,6 @@ import asyncio
 from typing import TYPE_CHECKING
 
 import pytest
-from starlette.status import WS_1012_SERVICE_RESTART
 
 from speech_client.realtime_wire import (
     AudioCommitted,
@@ -20,6 +19,7 @@ from speech_client.realtime_wire import (
     SustainedSpeech,
     TranscriptCompleted,
 )
+from speech_client.wire import DRAIN_CLOSE_CODE
 from speech_service.hearing import DRAIN_TURN_SECONDS
 from speech_service.hearing_session import DEFAULT_SUSTAINED_SPEECH_MS
 from tests.support.clock_support import FakeClock
@@ -41,8 +41,6 @@ from tests.support.live_support import (
 )
 from tests.support.sound_support import LAUGH, FakeSoundModel, loaded_taggers
 from tests.support.sustained_support import asking, voice
-
-pytestmark = pytest.mark.integration
 
 SILENCE_WINDOWS = 16
 PARAM = "session.audio.input.sustained_speech.duration_ms"
@@ -293,7 +291,7 @@ def test_the_event_is_sent_to_a_draining_session_until_its_close() -> None:
 
     assert socket.types() == closed_with
     assert len(_sustained(socket)) == 1
-    assert socket.close_code == WS_1012_SERVICE_RESTART
+    assert socket.close_code == DRAIN_CLOSE_CODE
     assert socket.types().index(SpeechSustained) < socket.types().index(AudioCommitted)
 
 

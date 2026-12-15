@@ -23,7 +23,7 @@ from speech_client.wire import (
 from speech_service.config import Settings
 from speech_service.control import create_control_app
 from speech_service.live_session import LiveSession
-from tests.support.hear_support import FakeHearing, hear_runtime
+from tests.support.hear_support import FakeHearing
 from tests.support.identity_support import (
     valid_callers,
     valid_headers,
@@ -31,6 +31,7 @@ from tests.support.identity_support import (
 )
 from tests.support.speak_support import app_over, speak_app, speak_scope
 from tests.support.tcp_server_support import serving_asgi
+from tests.support.transcription_support import hear_runtime
 
 pytestmark = pytest.mark.integration
 

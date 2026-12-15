@@ -17,7 +17,7 @@ from speech_service.voice_activity import (
     open_shipped_model,
 )
 from speech_service.voice_windows import START_THRESHOLD, WINDOW_SAMPLES
-from tests.support.hear_support import NEIN_DANKE
+from tests.support.transcription_support import NEIN_DANKE
 from wav_audio import pcm_from_wav
 
 pytestmark = pytest.mark.integration

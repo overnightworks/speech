@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from logline.testing import configured
-from starlette.status import WS_1012_SERVICE_RESTART
 
 from speech_client.realtime_wire import (
     ErrorEvent,
@@ -16,6 +15,7 @@ from speech_client.realtime_wire import (
     SoundName,
     TranscriptCompleted,
 )
+from speech_client.wire import DRAIN_CLOSE_CODE
 from tests.support.clock_support import FakeClock
 from tests.support.hear_support import FakeHearing, loaded
 from tests.support.live_support import (
@@ -35,8 +35,6 @@ from tests.support.sound_support import (
     FakeSoundModel,
     loaded_taggers,
 )
-
-pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -314,7 +312,7 @@ def test_sounds_are_sent_during_a_drain_and_the_close_is_the_turns(
     assert [event.sound for event in _sound_events(socket)] == [SoundName.LAUGHTER]
     assert TranscriptCompleted in socket.types()
     assert ErrorEvent not in socket.types()
-    assert socket.close_code == WS_1012_SERVICE_RESTART
+    assert socket.close_code == DRAIN_CLOSE_CODE
 
 
 def test_a_hop_in_flight_at_the_drains_close_sends_nothing(tmp_path: Path) -> None:
@@ -338,7 +336,7 @@ def test_a_hop_in_flight_at_the_drains_close_sends_nothing(tmp_path: Path) -> No
 
     socket = asyncio.run(scenario())
 
-    assert socket.close_code == WS_1012_SERVICE_RESTART
+    assert socket.close_code == DRAIN_CLOSE_CODE
     assert _sound_events(socket) == []
 
 
