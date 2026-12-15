@@ -40,6 +40,15 @@ def _is_client_of(address: Address, connection: socket.socket) -> bool:
         return False
 
 
+def resolves_to(monkeypatch: pytest.MonkeyPatch, *addresses: Address) -> None:
+    """Make the name resolver answer `addresses`, in that order, for any name."""
+    entries = [
+        (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", address)
+        for address in addresses
+    ]
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_, **__: entries)
+
+
 def connect_times_out(monkeypatch: pytest.MonkeyPatch, address: Address) -> None:
     """Make a blocking `connect` to `address` time out in the kernel."""
     connect = socket.socket.connect

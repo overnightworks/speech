@@ -25,6 +25,7 @@ from packages.client.tests.support.kernel_support import (
     address_of,
     connect_times_out,
     reads_time_out,
+    resolves_to,
 )
 from speech_client import hearing as hearing_module
 from speech_client import speak as speak_module
@@ -106,6 +107,9 @@ RELEASED_SPEAK_WAV = (
     / "speak.wav"
 )
 
+
+# An address reserved for documentation, which no network routes.
+_DOCUMENTATION_HOST = "192.0.2.1"
 
 SPEECH = Speech("Hallo", VOICE)
 TOKENS = CallerTokens(WORKLOAD_TOKEN, PERSON_TOKEN)
@@ -324,6 +328,20 @@ def test_a_timeout_the_network_reports_is_not_the_callers_deadline(
         outcome = _speak(_bounds(base_url))
 
     assert outcome == expected
+
+
+def test_a_timeout_the_network_reports_at_connect_tries_the_next_address(
+    raw_listener: RawListener, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """WIRE-179: a kernel connect timeout tries the next address before `Unreachable`."""
+    with raw_listener(_WAV_HEAD + chunk(_WAV_BODY) + chunk(b"")) as (base_url, _):
+        listener = address_of(base_url)
+        silent = (_DOCUMENTATION_HOST, listener[1])
+        resolves_to(monkeypatch, silent, listener)
+        connect_times_out(monkeypatch, silent)
+        outcome = _speak(_bounds(base_url))
+
+    assert outcome == Spoken(_WAV_BODY)
 
 
 @pytest.mark.parametrize(
