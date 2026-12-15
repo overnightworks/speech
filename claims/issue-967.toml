@@ -1,7 +1,0 @@
-claim_id = "18939b524a674de0a755e763064dd9e5"
-agent = "Claude 4545c4ae-c5d9-4895-84c9-9ba20bcd6e85"
-role = "builder"
-base = "51bbce18960f3a54015618cd5c66d9e8ec3a789e"
-branch = "claude/issue-967-browser-pair-and-host-form-docs"
-scope = ["README.md", "docs/ARCHITECTURE.md"]
-opened_commit = "03775749fccfe3b443f2dc17e882f484a036f418"
