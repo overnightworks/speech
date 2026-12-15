@@ -272,16 +272,16 @@ def test_a_voice_without_the_alignment_output_switches_words_off() -> None:
     assert load_espeak_events(a_voice("en-us", outputs=1)) is None
 
 
-def test_a_lock_that_piper_does_not_have_switches_words_off(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+def test_a_bridge_library_that_cannot_be_opened_switches_words_off(
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """WIRE-156: the load check needs the lock Piper phonemizes under."""
-    import piper_tts.phonemize_espeak
+    """WIRE-156: a bridge library the loader cannot open gives no words."""
 
-    monkeypatch.delattr(piper_tts.phonemize_espeak, "ESPEAK_LOCK")
+    def cannot_open(path: str) -> ctypes.CDLL:
+        raise OSError(path)
 
     with caplog.at_level(logging.ERROR, logger=espeak_marks.logger.name):
-        events = load_espeak_events(a_voice("en-us"))
+        events = load_espeak_events(a_voice("en-us"), cannot_open)
 
     assert events is None
     assert words_off_reasons(caplog) == [WordsOffReason.LIBRARY.value]
