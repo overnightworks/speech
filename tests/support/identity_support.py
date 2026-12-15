@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from webauth.https_client import KeySetFetchError
+from webauth.issuer_exchange import KeySetFetchError
 
 from proof_minting import ALGORITHM, Minting, mint_pair, minted_tokens
 from speech_client.wire import CallerTokens, speech_request_headers
