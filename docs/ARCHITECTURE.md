@@ -231,7 +231,7 @@ torch-bound conversion and parity check are reached by no other layer.
   voice remains.
 - **Hearing is deterministic and local.** faster-whisper decodes greedily from
   the pinned snapshot; turns start and end on Silero VAD, not loudness, and the
-  language choice sits behind a port.
+  language choice sits behind a port the session and decode never see.
 - **Sound events are opt-in per session**, so a client that does not ask sees the
   wire it saw before; `SPEECH_SOUND_EVENTS=false` loads no model at all. The label
   mapping, Applause folded into Clapping included, is the service's own.
@@ -256,7 +256,7 @@ torch-bound conversion and parity check are reached by no other layer.
 - **Piper `thorsten-high`:** first audio over the one-second target; reopens if
   the target moves.
 - **A registry for the browser package:** it splits the hop's two ends over two
-  channels; reopens when the client joins it.
+  channels; reopens when the Python client goes to the same registry.
 - **A git pin for the browser package:** `dist` is not in git; reopens when the
   built package is committed or built on install.
 - **Arbitrating the card:** reopens with a second card or platform reservation.
