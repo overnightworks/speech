@@ -21,6 +21,11 @@ from pydantic import ValidationError
 
 from packages.client.tests.support.elapsed_support import well_before
 from packages.client.tests.support.http_support import chunk, head
+from packages.client.tests.support.kernel_support import (
+    address_of,
+    connect_times_out,
+    reads_time_out,
+)
 from speech_client import hearing as hearing_module
 from speech_client import speak as speak_module
 from speech_client import utterances as utterances_module
@@ -78,6 +83,7 @@ if TYPE_CHECKING:
     from http.client import HTTPConnection
     from types import ModuleType
 
+    from packages.client.tests.support.kernel_support import Address
     from speech_client.speak import SpeakOutcome, SpeakStreamItem
     from speech_client.wire import RequestField
     from support.listener_support import Answer, RawListener
@@ -297,6 +303,27 @@ def test_a_deadline_that_has_passed_before_the_connect_is_past_the_deadline(
         outcome = _speak(_bounds(base_url, deadline_seconds=1e-9))
 
     assert outcome == PastDeadline()
+
+
+@pytest.mark.parametrize(
+    ("times_out", "expected"),
+    [
+        pytest.param(connect_times_out, Unreachable(), id="at-connect-is-unreachable"),
+        pytest.param(reads_time_out, Cut(), id="once-connected-is-cut"),
+    ],
+)
+def test_a_timeout_the_network_reports_is_not_the_callers_deadline(
+    times_out: Callable[[pytest.MonkeyPatch, Address], None],
+    expected: Unreachable | Cut,
+    raw_listener: RawListener,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WIRE-179: the kernel's timeout is `Unreachable` at connect, `Cut` once up."""
+    with raw_listener(_closes) as (base_url, _):
+        times_out(monkeypatch, address_of(base_url))
+        outcome = _speak(_bounds(base_url))
+
+    assert outcome == expected
 
 
 @pytest.mark.parametrize(
