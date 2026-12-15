@@ -1,7 +1,0 @@
-claim_id = "2d6be23ad8ad473da53d7ebb7bc6c840"
-agent = "Claude 4545c4ae-c5d9-4895-84c9-9ba20bcd6e85"
-role = "builder"
-base = "9858e7d5ae06bdd37d5d14aa1c8a3f3922f61969"
-branch = "claude/issue-875-espeak-marks-markers"
-scope = ["src/speech_service/espeak_marks.py", "tests/test_espeak_marks_bridge.py"]
-opened_commit = "03c86de16814bb5eb06144209abc862118e4ef8c"
