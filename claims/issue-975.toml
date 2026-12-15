@@ -1,0 +1,7 @@
+claim_id = "2b02592ca8c144abb671bd7d5db8cb38"
+agent = "Claude 4545c4ae-c5d9-4895-84c9-9ba20bcd6e85"
+role = "builder"
+base = "83f2d7c22d74566d14db6f2fe9be761ceba18394"
+branch = "claude/issue-975-release-tag-source-pins"
+scope = [".github/workflows/release-distributions.yml", "scripts/check_release.py", "tests/scripts/test_check_release.py"]
+opened_commit = "3946b45212b777bf54ff93d4d7cc3cd8d91ca79b"
