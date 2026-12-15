@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING
 
 from websockets.exceptions import ConnectionClosed
@@ -23,7 +24,7 @@ from speech_client.realtime_wire import (
     error_event,
     parse_client_event,
 )
-from speech_client.testing._speaking import OffWireRequestError
+from speech_client.testing._speaking import OffWireRequestError, RefusalAnswer
 from speech_client.wire import REALTIME_PATH, Language, RefusalCode
 
 if TYPE_CHECKING:
@@ -41,6 +42,14 @@ class BareAnswer:
     """An upgrade answered with `status` and an empty body, as a proxy in front does."""
 
     status: HTTPStatus
+
+
+@dataclass(frozen=True, slots=True)
+class NoAnswer:
+    """An upgrade read and recorded, then the connection closed without a byte.
+
+    A crashed service or a proxy in front does this.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,6 +124,9 @@ class SessionAnswer:
         object.__setattr__(self, "opens", opens)
 
 
+type UpgradeAnswer = SessionAnswer | RefusalAnswer | BareAnswer | NoAnswer
+
+
 def transcript_completed(
     text: str,
     *,
@@ -143,6 +155,8 @@ class ServedSession:
         self._closed = False
         self._loop = asyncio.get_running_loop()
         self._steps: asyncio.Queue[Step] = asyncio.Queue()
+        self._connection: ServerConnection | None = None
+        self._holding = False
 
     @property
     def frames(self) -> tuple[str, ...]:
@@ -160,6 +174,27 @@ class ServedSession:
         """Play `steps` after the ones already due; the test's thread may call it."""
         for step in steps:
             self._loop.call_soon_threadsafe(self._steps.put_nowait, step)
+
+    def hold_close_reply(self, *, held: bool = True) -> None:
+        """Hold the reply to the client's close until called with `held` false.
+
+        The session stops reading, so the client's close frame waits unread and the
+        client sees a service slow to answer. The test's thread may call it, at any
+        time; the session reads again once released.
+        """
+        self._loop.call_soon_threadsafe(partial(self._hold, held=held))
+
+    def _hold(self, *, held: bool) -> None:
+        self._holding = held
+        self._apply_hold()
+
+    def _apply_hold(self) -> None:
+        if self._connection is None:
+            return
+        if self._holding:
+            self._connection.transport.pause_reading()
+        else:
+            self._connection.transport.resume_reading()
 
 
 class Conversation(ServedSession):
@@ -182,6 +217,8 @@ class Conversation(ServedSession):
 
     async def take_frames(self, connection: ServerConnection) -> None:
         """Record what the client sends until the connection ends."""
+        self._connection = connection
+        self._apply_hold()
         try:
             with contextlib.suppress(ConnectionClosed):
                 while True:
