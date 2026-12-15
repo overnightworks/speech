@@ -306,13 +306,9 @@ class _Wire:
     answered: bool = False
 
 
-def _timeout_outcome(
-    timed_out: TimeoutError, ended: HearingOutcome | None, opening: asyncio.Timeout
-) -> HearingOutcome:
+def _timeout_outcome(ended: HearingOutcome | None) -> HearingOutcome:
     # A bound that cuts the polite close of an end keeps that end.
-    if ended is not None:
-        return ended
-    return Unreachable() if opening.expired() else failure_outcome(timed_out)
+    return Unreachable() if ended is None else ended
 
 
 def accept_first_event(first_event: ServerEvent, *, bound_expired: bool) -> None:
@@ -520,8 +516,8 @@ class HearingSession:
         try:
             async with opening:
                 return await self._opened_session(wire, end, opening)
-        except TimeoutError as timed_out:
-            return _timeout_outcome(timed_out, wire.ended, opening)
+        except TimeoutError:
+            return _timeout_outcome(wire.ended)
         except InvalidStatus as refused:
             return _refusal_outcome(refused)
         except InvalidMessage as unparsed:

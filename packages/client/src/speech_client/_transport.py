@@ -2,10 +2,11 @@
 
 `speak`, `speak_stream` and `fetch_health` open one connection through
 `exchange` (one answer) or `exchange_stream` (items), which own the mapping
-from transport exceptions to the shared outcomes: at connect a timeout is
-`PastDeadline` and any other `OSError` is `Unreachable`; once connected a
-timeout is `PastDeadline`, then `OSError` and `IncompleteRead` are `Cut`, then
-`HTTPException` is `Malformed`.
+from transport exceptions to the shared outcomes: at connect the caller's own
+deadline is `PastDeadline` and any `OSError`, a timeout the network reports
+included, is `Unreachable`; once connected the caller's own deadline is
+`PastDeadline`, then `OSError`, a timeout the network reports included, and
+`IncompleteRead` are `Cut`, then `HTTPException` is `Malformed`.
 """
 
 from __future__ import annotations
@@ -109,12 +110,14 @@ def _connect(
         try:
             candidate.arm()
             candidate.connect(address)
-        except TimeoutError:
-            candidate.close()
-            raise
         except OSError as error:
             candidate.close()
-            failure = error
+            match error:
+                # Our own timeouts carry no errno, the kernel's carries ETIMEDOUT.
+                case TimeoutError(errno=None):
+                    raise
+                case _:
+                    failure = error
         else:
             return candidate
     raise failure
@@ -159,10 +162,12 @@ def _open(
 ) -> HTTPConnection | PastDeadline | Unreachable:
     try:
         connected = _connect(origin.host, origin.port, deadline, clock)
-    except TimeoutError:
-        return PastDeadline()
-    except OSError:
-        return Unreachable()
+    except OSError as error:
+        match error:
+            case TimeoutError(errno=None):
+                return PastDeadline()
+            case _:
+                return Unreachable()
     connection = HTTPConnection(origin.host, origin.port)
     connection.response_class = _StrictResponse
     connection.sock = connected
@@ -171,7 +176,7 @@ def _open(
 
 def _ended_by(error: OSError | HTTPException) -> Cut | PastDeadline | Malformed:
     match error:
-        case TimeoutError():
+        case TimeoutError(errno=None):
             return PastDeadline()
         case OSError() | IncompleteRead():
             return Cut()
