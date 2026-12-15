@@ -14,7 +14,6 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final, assert_never, get_args
 
 from logline import StepTimer, current_traceparent, unit_trace
-from starlette.status import WS_1000_NORMAL_CLOSURE
 
 from speech_client.realtime_wire import (
     EVENT_TYPE_PARAM,
@@ -79,6 +78,9 @@ __all__ = ["POLL_WAIT_SECONDS", "LiveSession", "poll_forever"]
 
 _PCM_BYTES_PER_SECOND: Final = HEARING_SAMPLE_RATE * BYTES_PER_SAMPLE
 _MAX_ENDED_TURNS: Final = 2
+# RFC 6455 section 7.4.1: the purpose for which the connection was established is
+# fulfilled.
+_NORMAL_CLOSE_CODE: Final = 1000
 _MOMENT_EVENT_TYPE: Final = get_args(SustainFrom.model_fields["type"].annotation)[0]
 
 
@@ -574,7 +576,7 @@ class LiveSession:
         param: str | None = None,
         event_id: str | None = None,
         *,
-        close_code: int = WS_1000_NORMAL_CLOSURE,
+        close_code: int = _NORMAL_CLOSE_CODE,
     ) -> None:
         """Fail every announced unfinished item, then send `error`, then close."""
         logger.info("session.refused", extra={"reason": code.value})

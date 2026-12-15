@@ -31,13 +31,7 @@ from tests.support.gpu_voice_support import (
     gpu_voice_stage,
     health_of,
 )
-from tests.support.hear_support import (
-    HEARD_TEXT,
-    FakeHearing,
-    multipart_body,
-    post_recording,
-    recording,
-)
+from tests.support.hear_support import HEARD_TEXT, FakeHearing
 from tests.support.identity_support import valid_headers
 from tests.support.launcher_support import (
     SERVER_WAIT_SECONDS,
@@ -62,6 +56,8 @@ from tests.support.speak_support import (
     post_speech,
     speak_body,
 )
+from tests.support.tone_support import recording
+from tests.support.transcription_support import multipart_body, post_recording
 from wav_audio import pcm_from_wav
 
 pytestmark = pytest.mark.integration

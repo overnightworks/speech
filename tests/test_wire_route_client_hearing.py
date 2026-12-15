@@ -22,10 +22,11 @@ from speech_client.realtime_wire import (
 )
 from speech_client.wire import Language, RefusalCode
 from tests.support.app_hop_support import hearing_session
-from tests.support.hear_support import HEARD_TEXT, FakeHearing, hear_runtime
+from tests.support.hear_support import HEARD_TEXT, FakeHearing
 from tests.support.identity_support import valid_tokens
 from tests.support.live_support import tone_pcm
 from tests.support.tcp_server_support import free_loopback_port, serving_over_tcp
+from tests.support.transcription_support import hear_runtime
 
 pytestmark = pytest.mark.integration
 

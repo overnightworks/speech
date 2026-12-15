@@ -27,7 +27,7 @@ from tests.support.catalogue_support import (
     qwen_table,
     write_catalogue,
 )
-from tests.support.hear_support import write_snapshot
+from tests.support.transcription_support import write_snapshot
 
 pytestmark = pytest.mark.integration
 

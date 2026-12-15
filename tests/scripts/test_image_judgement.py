@@ -24,8 +24,8 @@ from speech_client.wire import (
 )
 from speech_service.config import CallerConfig, load_caller_config
 from speech_service.hearing_models import HearingModel
-from tests.support.hear_support import NEIN_DANKE
 from tests.support.speaking_health_support import health_of
+from tests.support.transcription_support import NEIN_DANKE
 from wav_audio import pcm_from_wav
 
 pytestmark = pytest.mark.integration

@@ -2,8 +2,6 @@
 
 import asyncio
 
-import pytest
-
 from speech_client.realtime_wire import (
     AudioCommitted,
     SpeechStarted,
@@ -21,8 +19,6 @@ from tests.support.live_support import (
     end_is,
     started,
 )
-
-pytestmark = pytest.mark.integration
 
 FINALS = 2
 THREE_FINALS = 3

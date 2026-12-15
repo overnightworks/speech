@@ -13,8 +13,8 @@ from shipped_catalogue import ON_DEMAND_VOICES, PIPER_VOICES
 from speech_service.hearing_models import HearingModel, fetch_model
 from speech_service.voices import piper_voice_paths
 from tests.support.gpu_voice_support import _RECORDING_PIPER
-from tests.support.hear_support import write_snapshot
 from tests.support.script_support import script_module
+from tests.support.transcription_support import write_snapshot
 
 pytestmark = pytest.mark.integration
 

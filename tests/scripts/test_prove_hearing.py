@@ -17,10 +17,10 @@ import pytest
 from speech_client.outcomes import Refused, Unreachable
 from speech_client.wire import Health, RefusalCode, refusal
 from speech_service.hearing_models import HearingModel, fetch_model
-from tests.support.hear_support import VoiceWithDurationNoise, write_snapshot
 from tests.support.hearing_health_support import HEALTH_NO_HEARING, HEALTH_READY
 from tests.support.nvidia_support import FakeNvidiaSmi
 from tests.support.script_support import script_module
+from tests.support.transcription_support import VoiceWithDurationNoise, write_snapshot
 
 pytestmark = pytest.mark.integration
 
