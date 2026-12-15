@@ -17,9 +17,9 @@ from speech_client.hearing import (
 from speech_client.realtime_wire import SessionCreated
 from speech_client.relay import HOP_FRAME_BYTES
 from speech_client.wire import Language
-from tests.support.hear_support import hear_runtime
 from tests.support.identity_support import valid_tokens
 from tests.support.tcp_server_support import serving_asgi, serving_over_tcp
+from tests.support.transcription_support import hear_runtime
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable

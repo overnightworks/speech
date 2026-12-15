@@ -20,8 +20,8 @@ import pytest
 from defusedxml.common import DefusedXmlException
 
 import sustained_figures as figures
-from hearing_figures import WIRE_WINDOW_BYTES
 from speech_service.pcm import BYTES_PER_SAMPLE
+from speech_service.voice_windows import WIRE_WINDOW_BYTES
 from sustained_figures import DelayCorpus, Sound
 from tests.support.http_tree_support import served_over_http
 from tests.support.script_support import script_module

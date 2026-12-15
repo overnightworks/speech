@@ -26,12 +26,11 @@ from speech_service.hearing_session import (
 )
 from speech_service.pcm import (
     BYTES_PER_SAMPLE,
-    HEARING_SAMPLE_RATE,
     LIVE_INPUT_RATE,
     Resampler,
 )
 from speech_service.voice_activity import SileroDetectors, open_shipped_model
-from speech_service.voice_windows import PRE_ROLL_SECONDS, WINDOW_SAMPLES, is_voiced
+from speech_service.voice_windows import PRE_ROLL_SECONDS, WIRE_WINDOW_BYTES, is_voiced
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -40,9 +39,6 @@ MIN_RUNS: Final = 5
 MIN_GROWING_DELTAS: Final = 2
 FRAME_SECONDS: Final = 0.1
 FRAME_BYTES: Final = int(LIVE_INPUT_RATE * FRAME_SECONDS) * BYTES_PER_SAMPLE
-WIRE_WINDOW_BYTES: Final = (
-    WINDOW_SAMPLES * LIVE_INPUT_RATE // HEARING_SAMPLE_RATE * BYTES_PER_SAMPLE
-)
 TRAILING_SILENCE_SECONDS: Final = 2.0
 PARTIAL_FIGURES: Final = frozenset(
     {"first_partial_from_start", "first_partial_after_end"}

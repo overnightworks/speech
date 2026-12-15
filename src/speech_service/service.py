@@ -23,14 +23,15 @@ from speech_client.wire import (
 )
 from speech_service.card import card_memory_mb
 from speech_service.catalogue import offered_voices
-from speech_service.clock import LoopClock
 from speech_service.config import catalogue_of
 from speech_service.failures import PayloadFreeFailure, SpeakingFailedError
-from speech_service.hearing import Hearing, hearing_from_settings
+from speech_service.hearing import Hearing
+from speech_service.loop_clock import LoopClock
 from speech_service.ogg_opus import ogg_opus_chunks
 from speech_service.speaking import MarkingEngine, speaking_for_voice
 from speech_service.voice_slot import RuntimeDependencies, VoiceSlot
 from speech_service.voices import missing_artifacts
+from speech_service.whisper_hearing import hearing_from_settings
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator, Iterator

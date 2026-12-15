@@ -7,7 +7,6 @@ import math
 import pytest
 
 import sustained_figures as figures
-from hearing_figures import WIRE_WINDOW_BYTES
 from speech_service.hearing_session import (
     DEFAULT_LIVE_SILENCE_SECONDS,
     DEFAULT_SUSTAINED_SPEECH_MS,
@@ -15,7 +14,7 @@ from speech_service.hearing_session import (
     SpeechSustain,
 )
 from speech_service.pcm import BYTES_PER_SAMPLE
-from speech_service.voice_windows import WINDOW_SAMPLES
+from speech_service.voice_windows import WINDOW_SAMPLES, WIRE_WINDOW_BYTES
 from sustained_figures import (
     Act,
     Backchannel,

@@ -35,15 +35,10 @@ from speech_service.control import create_control_app
 from tests.support.elapsed_support import well_before
 from tests.support.hear_support import (
     HEARD_TEXT,
-    MULTIPART,
     WAIT_SECONDS,
+    CountedLease,
     FakeHearing,
-    hear_call,
-    hear_runtime,
-    hearing_gate_is_free,
-    multipart_body,
-    post_recording,
-    recording,
+    transcribe,
 )
 from tests.support.identity_support import (
     MINTING,
@@ -61,6 +56,16 @@ from tests.support.speak_support import (
     post_speech,
     speak_body,
     synthesis_gate,
+)
+from tests.support.tone_support import recording
+from tests.support.transcription_support import (
+    MULTIPART,
+    hear_call,
+    hear_runtime,
+    hearing_gate_is_free,
+    hearing_gate_is_taken,
+    multipart_body,
+    post_recording,
 )
 
 pytestmark = pytest.mark.integration
@@ -539,3 +544,23 @@ def test_no_log_record_holds_the_heard_text(
     post_recording(_client(engine), _valid())
 
     assert HEARD_TEXT not in caplog.text
+
+
+def test_a_file_request_cancelled_before_its_decode_starts_frees_the_gate() -> None:
+    async def scenario() -> tuple[bool, bool]:
+        engine = FakeHearing(hold=True)
+        runtime = hear_runtime(engine)
+        blocking = runtime.hearing.submit(CountedLease().lease, transcribe)
+        await asyncio.to_thread(engine.entered.wait, WAIT_SECONDS)
+        call = hear_call(app_over(runtime))
+        await hearing_gate_is_taken(runtime)
+        call.task.cancel()
+        await asyncio.gather(call.task, return_exceptions=True)
+        engine.release.set()
+        await asyncio.wrap_future(blocking)
+        return hearing_gate_is_free(runtime), len(engine.heard) == 1
+
+    gate_is_free, decoded_only_the_blocker = asyncio.run(scenario())
+
+    assert gate_is_free
+    assert decoded_only_the_blocker

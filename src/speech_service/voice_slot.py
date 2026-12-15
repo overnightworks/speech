@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
     from speech_client.wire import VoiceId
     from speech_service.catalogue import Catalogue, CatalogueEntry
-    from speech_service.clock import LoopClock
+    from speech_service.clock import Clock
     from speech_service.speaking import SpeakingEngine
 
 logger = logging.getLogger(__name__)
@@ -53,7 +53,7 @@ class VoiceSlot:
         self,
         catalogued: CatalogueEntry,
         dependencies: RuntimeDependencies,
-        clock: LoopClock,
+        clock: Clock,
     ) -> None:
         """Hold no engine: nothing runs until a load."""
         self.catalogued = catalogued

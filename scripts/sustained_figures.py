@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
-from hearing_figures import WIRE_WINDOW_BYTES, voiced_indices
+from hearing_figures import voiced_indices
 from speech_service.hearing_session import (
     DEFAULT_LIVE_SILENCE_SECONDS,
     DEFAULT_SUSTAINED_SPEECH_MS,
@@ -27,7 +27,11 @@ from speech_service.hearing_session import (
     SpeechSustain,
 )
 from speech_service.pcm import BYTES_PER_SAMPLE
-from speech_service.voice_windows import WINDOW_SAMPLES, WINDOW_SECONDS
+from speech_service.voice_windows import (
+    WINDOW_SAMPLES,
+    WINDOW_SECONDS,
+    WIRE_WINDOW_BYTES,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence

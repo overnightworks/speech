@@ -18,9 +18,9 @@ from speech_provider_contract import QwenSpeaker
 from speech_client.wire import VOICES, Language, VoiceId
 from speech_service import __main__
 from speech_service.__main__ import StopPolicy
-from speech_service.clock import LoopClock
 from speech_service.config import Settings
 from speech_service.hearing import Hearing
+from speech_service.loop_clock import LoopClock
 from speech_service.onnxruntime_telemetry import ONNXRUNTIME_TELEMETRY_SWITCH
 from speech_service.provider_process import ProviderLaunch, ProviderProcess
 from speech_service.speaking import QwenSpeaking
@@ -426,7 +426,7 @@ def test_a_session_that_outlasts_the_drain_bound_leaves_the_exit_zero(
     tmp_path: Path,
 ) -> None:
     """WIRE-147: the drain ends at its bound, whatever still runs."""
-    hearing = loaded(FakeHearing(), drain_turn_seconds=0.0)
+    hearing = loaded(FakeHearing(), LoopClock(), drain_turn_seconds=0.0)
     place = hearing.open_session(1)
     assert place is not None
     serving = _signalled_stop(tmp_path, hearing, StopPolicy(grace_seconds=0.05))
@@ -441,7 +441,7 @@ def test_engines_that_will_not_close_end_the_process_through_the_abort_with_zero
 ) -> None:
     """WIRE-147: a decode that cannot be interrupted does not hold the exit."""
     engine = FakeHearing(hold=True)
-    hearing = loaded(engine)
+    hearing = loaded(engine, LoopClock())
     lease = hearing.gate.try_acquire()
     assert lease is not None
     decode = hearing.submit(lease, lambda ear: ear.transcribe(b"", (Language.DE,)))

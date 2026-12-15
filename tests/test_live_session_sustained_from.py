@@ -3,7 +3,6 @@
 import asyncio
 
 import pytest
-from starlette.status import WS_1012_SERVICE_RESTART
 
 from speech_client.realtime_wire import (
     AudioCommitted,
@@ -13,6 +12,7 @@ from speech_client.realtime_wire import (
     SpeechSustained,
     SpeechSustainedFrom,
 )
+from speech_client.wire import DRAIN_CLOSE_CODE
 from speech_service.hearing import DRAIN_TURN_SECONDS
 from tests.support.clock_support import FakeClock
 from tests.support.detector_support import end_of_window, start_of_window
@@ -28,8 +28,6 @@ from tests.support.live_support import (
     windows,
 )
 from tests.support.sustained_support import asking, voice
-
-pytestmark = pytest.mark.integration
 
 # Seven windows of voice are the duration the cases count under.
 SEVEN_WINDOWS = {"duration_ms": 200}
@@ -194,7 +192,7 @@ def test_the_event_is_sent_to_a_draining_session_until_its_close() -> None:
     socket, close_code = asyncio.run(scenario())
 
     assert len(_moments(socket)) == 1
-    assert close_code == WS_1012_SERVICE_RESTART
+    assert close_code == DRAIN_CLOSE_CODE
     assert socket.types().index(SpeechSustainedFrom) < socket.types().index(
         AudioCommitted
     )

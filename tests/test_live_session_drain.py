@@ -2,11 +2,6 @@
 
 import asyncio
 
-import pytest
-from fastapi.testclient import TestClient
-from starlette.status import HTTP_503_SERVICE_UNAVAILABLE, WS_1012_SERVICE_RESTART
-from starlette.testclient import WebSocketDenialResponse
-
 from speech_client.realtime_wire import (
     AudioCommitted,
     ErrorEvent,
@@ -17,19 +12,11 @@ from speech_client.realtime_wire import (
     TranscriptCompleted,
     TranscriptFailed,
 )
-from speech_client.wire import RefusalCode
+from speech_client.wire import DRAIN_CLOSE_CODE
 from speech_service.hearing import DRAIN_TURN_SECONDS
 from speech_service.voice_windows import WINDOW_SECONDS
 from tests.support.clock_support import FakeClock
-from tests.support.hear_support import (
-    FakeHearing,
-    hear_runtime,
-    loaded,
-    multipart_body,
-    post_recording,
-    recording,
-)
-from tests.support.identity_support import valid_headers
+from tests.support.hear_support import FakeHearing, loaded
 from tests.support.live_support import (
     FakeSocket,
     StallingSocket,
@@ -38,9 +25,6 @@ from tests.support.live_support import (
     commit,
     started,
 )
-from tests.support.speak_support import app_over, assert_refusal_body
-
-pytestmark = pytest.mark.integration
 
 _ANNOUNCED_AND_COMPLETED = [
     SessionCreated,
@@ -51,7 +35,6 @@ _ANNOUNCED_AND_COMPLETED = [
     TranscriptCompleted,
 ]
 _FINAL_WAIT_SECONDS = 30.0
-_SESSION_URL = "/v1/realtime?intent=transcription"
 
 
 def test_a_draining_session_opens_no_second_turn_though_audio_keeps_coming() -> None:
@@ -74,7 +57,7 @@ def test_a_draining_session_opens_no_second_turn_though_audio_keeps_coming() -> 
 
     assert socket.types() == _ANNOUNCED_AND_COMPLETED
     assert len(engine.heard) == 1
-    assert socket.close_code == WS_1012_SERVICE_RESTART
+    assert socket.close_code == DRAIN_CLOSE_CODE
 
 
 def test_a_commit_after_the_draining_turn_ended_opens_no_second_item() -> None:
@@ -97,7 +80,7 @@ def test_a_commit_after_the_draining_turn_ended_opens_no_second_item() -> None:
 
     assert socket.types() == _ANNOUNCED_AND_COMPLETED
     assert len(engine.heard) == 1
-    assert socket.close_code == WS_1012_SERVICE_RESTART
+    assert socket.close_code == DRAIN_CLOSE_CODE
 
 
 def test_a_final_unfinished_at_the_bound_fails_its_item_and_closes_1012() -> None:
@@ -121,7 +104,7 @@ def test_a_final_unfinished_at_the_bound_fails_its_item_and_closes_1012() -> Non
 
     assert socket.types()[-2:] == [TranscriptFailed, ErrorEvent]
     assert TranscriptCompleted not in socket.types()
-    assert socket.close_code == WS_1012_SERVICE_RESTART
+    assert socket.close_code == DRAIN_CLOSE_CODE
 
 
 def test_a_client_that_leaves_while_the_drain_cuts_its_turn_gets_no_close() -> None:
@@ -170,7 +153,7 @@ def test_a_session_waits_for_a_final_in_the_queue_before_it_closes() -> None:
 
     assert not closed_while_deciding
     assert socket.types() == _ANNOUNCED_AND_COMPLETED
-    assert socket.close_code == WS_1012_SERVICE_RESTART
+    assert socket.close_code == DRAIN_CLOSE_CODE
 
 
 def test_a_turn_open_when_the_drain_is_30_seconds_old_ends_there_and_is_heard() -> None:
@@ -196,7 +179,7 @@ def test_a_turn_open_when_the_drain_is_30_seconds_old_ends_there_and_is_heard() 
     assert open_before_the_bound
     assert socket.types() == _ANNOUNCED_AND_COMPLETED
     assert TranscriptFailed not in socket.types()
-    assert socket.close_code == WS_1012_SERVICE_RESTART
+    assert socket.close_code == DRAIN_CLOSE_CODE
 
 
 def test_speech_still_being_confirmed_at_the_bound_closes_without_a_turn() -> None:
@@ -215,7 +198,7 @@ def test_speech_still_being_confirmed_at_the_bound_closes_without_a_turn() -> No
     socket = asyncio.run(scenario())
 
     assert socket.types() == [SessionCreated]
-    assert socket.close_code == WS_1012_SERVICE_RESTART
+    assert socket.close_code == DRAIN_CLOSE_CODE
 
 
 def test_a_session_ended_for_another_reason_is_not_closed_again_by_the_drain() -> None:
@@ -231,7 +214,7 @@ def test_a_session_ended_for_another_reason_is_not_closed_again_by_the_drain() -
 
     socket = asyncio.run(scenario())
 
-    assert socket.close_code != WS_1012_SERVICE_RESTART
+    assert socket.close_code != DRAIN_CLOSE_CODE
 
 
 def test_a_draining_hearing_is_not_ready_but_keeps_its_engine_for_a_held_place() -> (
@@ -266,29 +249,3 @@ def test_the_sessions_have_ended_once_every_place_is_given_back() -> None:
         return [after_one, waiting.done()]
 
     assert asyncio.run(scenario()) == [False, True]
-
-
-def test_a_runtime_that_began_to_shut_down_reports_not_ready_and_refuses_new_work() -> (
-    None
-):
-    """WIRE-103, WIRE-124, WIRE-129, WIRE-144: the drain refuses new work."""
-    runtime = hear_runtime(FakeHearing())
-    client = TestClient(app_over(runtime))
-    runtime.begin_shutdown()
-
-    health = client.get("/health").json()
-    upgrade = client.websocket_connect(_SESSION_URL, headers=valid_headers())
-    with pytest.raises(WebSocketDenialResponse) as denial:
-        upgrade.__enter__()
-    transcription = post_recording(client, multipart_body(file=recording()))
-
-    assert health["speaking"]["ready"] is False
-    assert health["hearing"]["ready"] is False
-    assert denial.value.status_code == HTTP_503_SERVICE_UNAVAILABLE
-    assert_refusal_body(
-        transcription.status_code,
-        transcription.json(),
-        HTTP_503_SERVICE_UNAVAILABLE,
-        RefusalCode.UNAVAILABLE,
-        None,
-    )

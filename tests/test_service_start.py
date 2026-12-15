@@ -9,8 +9,8 @@ from starlette.status import HTTP_503_SERVICE_UNAVAILABLE
 
 from shipped_catalogue import PIPER_VOICES
 from speech_client.wire import VoiceId
-from speech_service.clock import LoopClock
 from speech_service.hearing import Hearing
+from speech_service.loop_clock import LoopClock
 from tests.support.fakes_support import FakeSpeaking, fake_runtime
 from tests.support.hear_support import FakeHearing
 from tests.support.speak_support import app_over, post_speech, speak_body

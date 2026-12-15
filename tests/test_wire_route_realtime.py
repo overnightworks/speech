@@ -48,16 +48,7 @@ from speech_client.wire import (
 from speech_service.config import Settings
 from speech_service.control import create_control_app
 from tests.support.detector_support import end_of_window
-from tests.support.hear_support import (
-    HEARD_TEXT,
-    WAIT_SECONDS,
-    FakeHearing,
-    hear_runtime,
-    hearing_gate_is_free,
-    multipart_body,
-    post_recording,
-    recording,
-)
+from tests.support.hear_support import HEARD_TEXT, WAIT_SECONDS, FakeHearing
 from tests.support.identity_support import (
     MINTING,
     OTHER_MINTING,
@@ -79,6 +70,13 @@ from tests.support.live_support import (
     windows,
 )
 from tests.support.speak_support import app_over, assert_refusal_body
+from tests.support.tone_support import recording
+from tests.support.transcription_support import (
+    hear_runtime,
+    hearing_gate_is_free,
+    multipart_body,
+    post_recording,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -608,3 +606,27 @@ def test_a_malformed_traceparent_on_the_upgrade_logs_no_error(
 
     levels = {line["level"] for line in _written_lines(capsys)}
     assert levels.isdisjoint({"error", "critical"})
+
+
+def test_a_runtime_that_began_to_shut_down_reports_not_ready_and_refuses_new_work() -> (
+    None
+):
+    """WIRE-103, WIRE-124, WIRE-129, WIRE-144: the drain refuses new work."""
+    runtime = hear_runtime(FakeHearing())
+    client = TestClient(app_over(runtime))
+    runtime.begin_shutdown()
+
+    health = client.get("/health").json()
+    denial = _denied(client)
+    transcription = post_recording(client, multipart_body(file=recording()))
+
+    assert health["speaking"]["ready"] is False
+    assert health["hearing"]["ready"] is False
+    assert denial.status_code == HTTP_503_SERVICE_UNAVAILABLE
+    assert_refusal_body(
+        transcription.status_code,
+        transcription.json(),
+        HTTP_503_SERVICE_UNAVAILABLE,
+        RefusalCode.UNAVAILABLE,
+        None,
+    )

@@ -15,9 +15,9 @@ import pytest
 
 import speaking_figures as figures
 from shipped_catalogue import ON_DEMAND_VOICES, PIPER_VOICES
-from speech_service.clock import LoopClock
 from speech_service.hearing import Hearing
 from speech_service.hearing_models import HearingModel
+from speech_service.loop_clock import LoopClock
 from tests.support.clock_support import FakeClock
 from tests.support.fakes_support import FakeSentenceVoice, fake_runtime
 from tests.support.hear_support import FakeHearing
