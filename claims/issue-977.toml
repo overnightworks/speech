@@ -3,6 +3,6 @@ agent = "Claude 4545c4ae-c5d9-4895-84c9-9ba20bcd6e85"
 role = "builder"
 base = "3b6642c32e6674e8a0d6daee26ae46aeb9901be9"
 branch = "claude/issue-977-fake-close-hold"
-scope = ["packages/browser/package.json", "packages/client/pyproject.toml", "packages/client/src/speech_client/testing/__init__.py", "packages/client/src/speech_client/testing/_hearing.py", "packages/client/src/speech_client/testing/_origin.py", "packages/client/tests/test_testing.py", "providers/provider-contract/pyproject.toml", "providers/qwen/uv.lock", "pyproject.toml", "uv.lock"]
+scope = ["packages/browser/package.json", "packages/client/pyproject.toml", "packages/client/src/speech_client/testing/__init__.py", "packages/client/src/speech_client/testing/_hearing.py", "packages/client/src/speech_client/testing/_origin.py", "packages/client/tests/support/hearing_support.py", "packages/client/tests/support/reconnect_support.py", "packages/client/tests/support/utterances_support.py", "packages/client/tests/test_testing.py", "providers/provider-contract/pyproject.toml", "providers/qwen/uv.lock", "pyproject.toml", "uv.lock"]
 opened_commit = "5b1154a6e2de47dd6a204ee65d23bc1bb8eecfdb"
 whole_reason = "Two additive fake cases plus the six version files of the 0.34.0 release they ship in; one coherent release slice."
