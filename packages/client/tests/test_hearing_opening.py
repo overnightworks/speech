@@ -98,7 +98,7 @@ def test_a_timeout_the_network_reports_does_not_end_the_first_opening_as_past_de
     expected: Unreachable | Cut,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """WIRE-180: the kernel's timeout is `Unreachable` at connect, `Cut` once up."""
+    """WIRE-179, WIRE-180: a kernel timeout is `Unreachable` at connect, else `Cut`."""
 
     async def scenario() -> HearingOutcome | None:
         async with stalled_service() as (port, _):

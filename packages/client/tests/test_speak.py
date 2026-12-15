@@ -322,7 +322,7 @@ def test_a_timeout_the_network_reports_is_not_the_callers_deadline(
     raw_listener: RawListener,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """WIRE-180: the kernel's timeout is `Unreachable` at connect, `Cut` once up."""
+    """WIRE-179, WIRE-180: a kernel timeout is `Unreachable` at connect, else `Cut`."""
     with raw_listener(_closes) as (base_url, _):
         times_out(monkeypatch, address_of(base_url))
         outcome = _speak(_bounds(base_url))
