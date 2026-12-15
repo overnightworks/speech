@@ -76,6 +76,7 @@ from speech_client.testing._hearing import (
     SessionAnswer,
     Step,
     TakeAudio,
+    UpgradeAnswer,
     UpgradeAsked,
     transcript_completed,
 )
@@ -116,6 +117,7 @@ __all__ = [
     "SpeechAsked",
     "Step",
     "TakeAudio",
+    "UpgradeAnswer",
     "UpgradeAsked",
     "health_offering",
     "transcript_completed",
