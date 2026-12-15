@@ -99,6 +99,11 @@ class _DeadlineSocket(socket.socket):
         return super().recv_into(buffer, nbytes, flags)
 
 
+def _is_own_deadline(error: OSError) -> bool:
+    """Whether `error` is our deadline's timeout; the kernel's carries ETIMEDOUT."""
+    return isinstance(error, TimeoutError) and error.errno is None
+
+
 def _connect(
     host: str, port: int, deadline: float, clock: Callable[[], float]
 ) -> socket.socket:
@@ -112,12 +117,9 @@ def _connect(
             candidate.connect(address)
         except OSError as error:
             candidate.close()
-            match error:
-                # Our own timeouts carry no errno, the kernel's carries ETIMEDOUT.
-                case TimeoutError(errno=None):
-                    raise
-                case _:
-                    failure = error
+            if _is_own_deadline(error):
+                raise
+            failure = error
         else:
             return candidate
     raise failure
@@ -163,11 +165,7 @@ def _open(
     try:
         connected = _connect(origin.host, origin.port, deadline, clock)
     except OSError as error:
-        match error:
-            case TimeoutError(errno=None):
-                return PastDeadline()
-            case _:
-                return Unreachable()
+        return PastDeadline() if _is_own_deadline(error) else Unreachable()
     connection = HTTPConnection(origin.host, origin.port)
     connection.response_class = _StrictResponse
     connection.sock = connected
@@ -175,9 +173,9 @@ def _open(
 
 
 def _ended_by(error: OSError | HTTPException) -> Cut | PastDeadline | Malformed:
+    if isinstance(error, OSError) and _is_own_deadline(error):
+        return PastDeadline()
     match error:
-        case TimeoutError(errno=None):
-            return PastDeadline()
         case OSError() | IncompleteRead():
             return Cut()
         case _:

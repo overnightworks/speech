@@ -85,8 +85,12 @@ def test_a_stalled_opening_ends_with_unreachable_at_the_bound(stall: str) -> Non
 @pytest.mark.parametrize(
     ("times_out", "expected"),
     [
-        pytest.param(loop_connects_time_out, Unreachable(), id="at-connect-is-unreachable"),
-        pytest.param(reads_time_out_after_upgrade, Cut(), id="once-up-before-created-is-cut"),
+        pytest.param(
+            loop_connects_time_out, Unreachable(), id="at-connect-is-unreachable"
+        ),
+        pytest.param(
+            reads_time_out_after_upgrade, Cut(), id="once-up-before-created-is-cut"
+        ),
     ],
 )
 def test_a_timeout_the_network_reports_does_not_end_the_first_opening_as_past_deadline(
