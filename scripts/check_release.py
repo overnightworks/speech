@@ -3,9 +3,10 @@
 The release set is the root project plus each local project the root declares in
 `[tool.uv.workspace] members` and as a `path` in `[tool.uv.sources]`, and each
 `packages/*/package.json`. The distributions' release workflow runs this before
-it creates the tag, and reads its rows with `--rows`. Without a version the
-check only requires that the set agrees, which the default test run does on
-every pull request.
+it creates the tag, and reads its rows with `--rows`: the row's name, directory
+and package, then each host pin's name, Git URL and tag, all separated by `|`.
+Without a version the check only requires that the set agrees, which the default
+test run does on every pull request.
 """
 
 # ruff: noqa: T201 - the distributions' release workflow reads this command's output
@@ -25,13 +26,22 @@ REPOSITORY_ROOT: Final = Path(__file__).resolve().parent.parent
 
 
 @dataclass(frozen=True)
+class HostPin:
+    """A dependency a host pins as a `[tool.uv.sources]` Git entry with a tag."""
+
+    name: str
+    git: str
+    tag: str
+
+
+@dataclass(frozen=True)
 class DistributionRow:
     """One distribution: its name, its directory under the root, its import package."""
 
     name: str
     directory: str
     package: str
-    host_pins: tuple[str, ...] = ()
+    host_pins: tuple[HostPin, ...] = ()
 
 
 def _requirement_name(requirement: str) -> str:
@@ -40,8 +50,8 @@ def _requirement_name(requirement: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def _host_pins(project: dict[str, Any]) -> tuple[str, ...]:
-    """The Git pins of the dependencies the distribution declares by name only."""
+def _host_pins(project: dict[str, Any]) -> tuple[HostPin, ...]:
+    """The tag pins of the dependencies the distribution declares by name only."""
     sources = {
         _requirement_name(name): source
         for name, source in project.get("tool", {})
@@ -56,7 +66,7 @@ def _host_pins(project: dict[str, Any]) -> tuple[str, ...]:
         if "@" not in requirement
     )
     return tuple(
-        f"{name} @ git+{sources[name]['git']}@{sources[name]['tag']}"
+        HostPin(name=name, git=sources[name]["git"], tag=sources[name]["tag"])
         for name in by_name_only
         if name in sources
     )
@@ -135,12 +145,15 @@ def main(argv: list[str]) -> int:
     parser.add_argument(
         "--rows",
         action="store_true",
-        help="print name|directory|package|host pin... per distribution",
+        help="print name|directory|package|(pin name|git URL|tag)... per distribution",
     )
     arguments = parser.parse_args(argv)
     if arguments.rows:
         for row in release_rows(REPOSITORY_ROOT):
-            print("|".join([row.name, row.directory, row.package, *row.host_pins]))
+            pin_fields = [
+                field for pin in row.host_pins for field in (pin.name, pin.git, pin.tag)
+            ]
+            print("|".join([row.name, row.directory, row.package, *pin_fields]))
         return 0
     faults = release_faults(REPOSITORY_ROOT, arguments.version)
     for fault in faults:

@@ -64,19 +64,31 @@ jobs:
           rows=$(python3 scripts/check_release.py --rows)
           python_version=$(cat "$GITHUB_WORKSPACE/.python-version")
           pins=""
-          while IFS='|' read -r distribution directory module host_pins; do
+          while IFS='|' read -ra row; do
+            distribution=${row[0]}
+            directory=${row[1]}
+            module=${row[2]}
+            repository="https://github.com/$GITHUB_REPOSITORY"
             fragment=""
-            if [ "$directory" != "." ]; then fragment="#subdirectory=$directory"; fi
-            repository="git+https://github.com/$GITHUB_REPOSITORY"
+            subdirectory=""
+            if [ "$directory" != "." ]; then
+              fragment="#subdirectory=$directory"
+              subdirectory=", subdirectory = \"$directory\""
+            fi
             host="$RUNNER_TEMP/host-$module"
             uv init --bare --no-workspace --python "$python_version" "$host"
             # The dependencies the distribution declares by name only are pinned
-            # by the host, as a real host does.
-            declared_pins=()
-            if [ -n "$host_pins" ]; then IFS='|' read -ra declared_pins <<<"$host_pins"; fi
-            (cd "$host" && uv add "$distribution @ $repository@$COMMIT$fragment" "${declared_pins[@]}" && uv run python -c "import $module")
-            pins+="- \`$distribution @ $repository@v$VERSION$fragment\`"$'\n'
-            for pin in "${declared_pins[@]}"; do pins+="- \`$pin\`"$'\n'; done
+            # by the host as tag sources, as the README tells a host to.
+            declared_pins=""
+            for ((field = 3; field < ${#row[@]}; field += 3)); do
+              name=${row[field]}
+              git=${row[field + 1]}
+              tag=${row[field + 2]}
+              (cd "$host" && uv add "$name @ git+$git" --tag "$tag")
+              declared_pins+="- \`$name = { git = \"$git\", tag = \"$tag\" }\`"$'\n'
+            done
+            (cd "$host" && uv add "$distribution @ git+$repository@$COMMIT$fragment" && uv run python -c "import $module")
+            pins+="- \`$distribution = { git = \"$repository\", tag = \"v$VERSION\"$subdirectory }\`"$'\n'"$declared_pins"
           done <<<"$rows"
           delimiter="pins-$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
           {

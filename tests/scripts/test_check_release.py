@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 import json
+import tomllib
 from pathlib import Path
 
 import pytest
 
-from check_release import REPOSITORY_ROOT, main, release_faults, release_rows
+from check_release import (
+    REPOSITORY_ROOT,
+    HostPin,
+    main,
+    release_faults,
+    release_rows,
+)
 
 RELEASE = "3.4.5"
 OTHER = "9.9.9"
@@ -87,9 +94,28 @@ def test_the_rows_print_for_the_workflow(capsys: pytest.CaptureFixture[str]) -> 
 
     printed = [line.split("|") for line in capsys.readouterr().out.splitlines()]
     assert printed == [
-        [row.name, row.directory, row.package, *row.host_pins]
+        [
+            row.name,
+            row.directory,
+            row.package,
+            *(field for pin in row.host_pins for field in (pin.name, pin.git, pin.tag)),
+        ]
         for row in release_rows(REPOSITORY_ROOT)
     ]
+
+
+def test_the_host_pins_of_this_repository_are_its_tag_sources() -> None:
+    pinned = 0
+    for row in release_rows(REPOSITORY_ROOT):
+        pyproject = REPOSITORY_ROOT / row.directory / "pyproject.toml"
+        project = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+        sources = project.get("tool", {}).get("uv", {}).get("sources", {})
+        for pin in row.host_pins:
+            assert sources[pin.name]["git"] == pin.git
+            assert sources[pin.name]["tag"] == pin.tag
+            pinned += 1
+
+    assert pinned
 
 
 def test_a_tree_in_lockstep_passes_for_its_own_version(tree: Path) -> None:
@@ -187,9 +213,11 @@ def test_a_package_json_without_a_version_fails_loud(tree: Path) -> None:
         release_faults(tree, None)
 
 
-LOGLINE_PIN = "overnightworks-logline @ git+https://example.test/logline@v0.4.0"
+LOGLINE_GIT = "https://example.test/logline"
+LOGLINE_TAG = "v0.4.0"
+LOGLINE_PIN = HostPin("overnightworks-logline", LOGLINE_GIT, LOGLINE_TAG)
 LOGLINE_SOURCE = (
-    'overnightworks-logline = { git = "https://example.test/logline", tag = "v0.4.0",'
+    f'overnightworks-logline = {{ git = "{LOGLINE_GIT}", tag = "{LOGLINE_TAG}",'
     ' group = "dev" }'
 )
 
@@ -238,7 +266,7 @@ def _declare_dependencies(
             id="a Git source no runtime dependency names is no host pin",
         ),
         pytest.param(
-            [LOGLINE_PIN],
+            [f"overnightworks-logline @ git+{LOGLINE_GIT}@{LOGLINE_TAG}"],
             [LOGLINE_SOURCE],
             (),
             id="a runtime dependency that already carries a URL",
@@ -255,7 +283,7 @@ def test_a_name_only_dependency_is_pinned_by_its_git_source(
     tree: Path,
     dependencies: list[str],
     sources: list[str],
-    expected: tuple[str, ...],
+    expected: tuple[HostPin, ...],
 ) -> None:
     _declare_dependencies(tree, "libs/client", dependencies, sources)
 
