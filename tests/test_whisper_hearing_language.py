@@ -9,16 +9,16 @@ import pytest
 from faster_whisper import WhisperModel
 
 from speech_client.wire import Language
-from speech_service.hearing import (
+from speech_service.hearing_models import HearingModel, voiced_floor
+from speech_service.pcm import HEARING_SAMPLE_RATE
+from speech_service.voice_windows import WINDOW_SECONDS
+from speech_service.whisper_hearing import (
     LanguageIdentifier,
     LanguageScores,
     ScoreIdentifier,
     Utterance,
     WhisperHearing,
 )
-from speech_service.hearing_models import HearingModel, voiced_floor
-from speech_service.pcm import HEARING_SAMPLE_RATE
-from speech_service.voice_windows import WINDOW_SECONDS
 from tests.support.whisper_support import StandInWhisper
 
 pytestmark = pytest.mark.integration

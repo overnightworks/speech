@@ -10,21 +10,18 @@ from __future__ import annotations
 import json
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final, Protocol
 
 import numpy as np
 
 from speech_client.realtime_wire import SoundName
-from speech_service.config import setting_variable
 from speech_service.pcm import HEARING_SAMPLE_RATE, INT16_SCALE, whole_milliseconds
-from speech_service.voice_activity import one_thread_session
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
     import numpy.typing as npt
-    from onnxruntime import InferenceSession
 
 type Scores = npt.NDArray[np.float32]
 
@@ -41,8 +38,9 @@ MODEL_FILES: Final = (MODEL_FILE, f"{MODEL_FILE}.data", LABELS_FILE, "LICENSE")
 BUILD_COMMAND: Final = (
     "uv run --locked --no-build --script scripts/build_sound_model.py"
 )
-DIRECTORY_SETTING: Final = setting_variable("sound_model_directory")
-SWITCH: Final = setting_variable("sound_events")
+# The names of `Settings.sound_model_directory` and `Settings.sound_events`.
+DIRECTORY_SETTING: Final = "SPEECH_SOUND_MODEL_DIRECTORY"
+SWITCH: Final = "SPEECH_SOUND_EVENTS"
 _INPUT: Final = "waveform"
 _KEPT_SAMPLES: Final = WINDOW_SAMPLES + HOP_SAMPLES
 # The model's labels are AudioSet's; Applause is its own class there, not a child of
@@ -54,6 +52,16 @@ _LABELS_OF: Final[Mapping[SoundName, tuple[str, ...]]] = {
     SoundName.CLAPPING: ("Clapping", "Applause"),
     SoundName.SCREAMING: ("Screaming",),
 }
+
+
+class SoundModel(Protocol):
+    """An opened sound model: the two calls of ONNX Runtime's session that are used."""
+
+    def get_inputs(self) -> Sequence[Any]:
+        """The model's inputs, each with a `name` and a `shape`."""
+
+    def run(self, output_names: None, inputs: Mapping[str, Scores], /) -> Sequence[Any]:
+        """The model's answers to `inputs`; `None` asks for every output."""
 
 
 class SoundModelError(RuntimeError):
@@ -164,12 +172,12 @@ class SoundTaggers:
     def __init__(
         self,
         directory: Path,
-        open_model: Callable[[Path], InferenceSession] = one_thread_session,
+        open_model: Callable[[Path], SoundModel],
     ) -> None:
         """Start unloaded; `open_model` opens the session over the model file."""
         self.directory = directory
         self._open_model = open_model
-        self._session: InferenceSession | None = None
+        self._session: SoundModel | None = None
         self._columns: Mapping[SoundName, tuple[int, ...]] = {}
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sounds")
 
@@ -221,6 +229,6 @@ def _column(labels: list[str], label: str) -> int:
     return labels.index(label)
 
 
-def _scored(session: InferenceSession, window: SoundWindow) -> Scores:
+def _scored(session: SoundModel, window: SoundWindow) -> Scores:
     (scores,) = session.run(None, {_INPUT: window.samples})
     return scores

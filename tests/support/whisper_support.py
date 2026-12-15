@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING, Self
 
 from faster_whisper.feature_extractor import FeatureExtractor
 
-from speech_service.hearing import HearingLibraries
 from speech_service.voice_activity import SileroDetectors, open_shipped_model
+from speech_service.whisper_hearing import HearingLibraries
 
 if TYPE_CHECKING:
     from pathlib import Path
