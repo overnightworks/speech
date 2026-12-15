@@ -1,8 +1,0 @@
-claim_id = "27cf3cdf27b04168b6291db33e4b8437"
-agent = "Claude 4545c4ae-c5d9-4895-84c9-9ba20bcd6e85"
-role = "builder"
-base = "11f342c245129fe96596e67a5de8b8d30a0dfe22"
-branch = "claude/issue-962-live-session-hearing-sound-join-the-core"
-scope = ["docs/ARCHITECTURE.md", "pyproject.toml", "scripts/hearing_figures.py", "scripts/sustained_figures.py", "src/speech_service/hearing.py", "src/speech_service/live_session.py", "src/speech_service/service.py", "src/speech_service/sound_events.py", "src/speech_service/voice_windows.py", "src/speech_service/whisper_hearing.py", "tests"]
-opened_commit = "a23c3aab712a34850ad3bdbefea43048b6a6c270"
-whole_reason = "The engine move, the three source modules and the test support split must land together, or the core contract or the nine test modules go red between them."
