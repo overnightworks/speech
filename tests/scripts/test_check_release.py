@@ -89,18 +89,32 @@ def test_the_rows_of_this_repository_name_a_package_that_exists() -> None:
         assert (REPOSITORY_ROOT / row.directory / "src" / row.package).is_dir()
 
 
-def test_the_rows_print_for_the_workflow(capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_rows_print_for_the_workflow(
+    tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project = tree / "libs/client" / "pyproject.toml"
+    project.write_text(
+        project.read_text().replace(
+            "[tool.hatch",
+            'dependencies = ["overnightworks-logline>=0.4"]\n\n'
+            "[tool.uv.sources]\n"
+            'overnightworks-logline = { git = "https://example.test/logline", '
+            'tag = "v0.4.0" }\n\n'
+            "[tool.hatch",
+            1,
+        )
+    )
+    monkeypatch.setattr("check_release.REPOSITORY_ROOT", tree)
+
     assert main(["--rows"]) == 0
 
-    printed = [line.split("|") for line in capsys.readouterr().out.splitlines()]
-    assert printed == [
-        [
-            row.name,
-            row.directory,
-            row.package,
-            *(field for pin in row.host_pins for field in (pin.name, pin.git, pin.tag)),
-        ]
-        for row in release_rows(REPOSITORY_ROOT)
+    assert capsys.readouterr().out.splitlines() == [
+        "root-service|.|root_service",
+        (
+            "the-client|libs/client|the_client|overnightworks-logline"
+            "|https://example.test/logline|v0.4.0"
+        ),
+        "the-contract|libs/contract|the_contract",
     ]
 
 

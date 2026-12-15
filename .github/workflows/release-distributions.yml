@@ -62,7 +62,7 @@ jobs:
         id: install
         run: |
           rows=$(python3 scripts/check_release.py --rows)
-          python_version=$(cat "$GITHUB_WORKSPACE/.python-version")
+          export UV_PYTHON=$(cat "$GITHUB_WORKSPACE/.python-version")
           pins=""
           while IFS='|' read -ra row; do
             distribution=${row[0]}
@@ -76,15 +76,17 @@ jobs:
               subdirectory=", subdirectory = \"$directory\""
             fi
             host="$RUNNER_TEMP/host-$module"
-            uv init --bare --no-workspace --python "$python_version" "$host"
+            uv init --bare --no-workspace "$host"
             # The dependencies the distribution declares by name only are pinned
-            # by the host as tag sources, as the README tells a host to.
+            # by the host as tag sources, as the README tells a host to; the
+            # sources are written unresolved, so the pins' order does not matter
+            # and the distribution's own add resolves them once.
             declared_pins=""
             for ((field = 3; field < ${#row[@]}; field += 3)); do
               name=${row[field]}
               git=${row[field + 1]}
               tag=${row[field + 2]}
-              (cd "$host" && uv add "$name @ git+$git" --tag "$tag")
+              (cd "$host" && uv add --frozen "$name @ git+$git" --tag "$tag")
               declared_pins+="- \`$name = { git = \"$git\", tag = \"$tag\" }\`"$'\n'
             done
             (cd "$host" && uv add "$distribution @ git+$repository@$COMMIT$fragment" && uv run python -c "import $module")
