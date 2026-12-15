@@ -11,6 +11,7 @@ import asyncio
 import base64
 import contextlib
 import socket
+import threading
 from http import HTTPStatus
 from http.client import HTTPConnection
 from typing import TYPE_CHECKING
@@ -47,8 +48,10 @@ from speech_client.testing import (
     OffWireRequestError,
     RefusalAnswer,
     SayText,
+    ServedSession,
     SessionAnswer,
     TakeAudio,
+    UpgradeAsked,
     health_offering,
     wait_until,
 )
@@ -468,3 +471,17 @@ def test_an_upgrade_answered_with_no_answer_spends_one_reconnect_attempt() -> No
     visits, ended = visits_and_outcome(ANSWERS_THEN_DRAINS, NoAnswer(), ENDS_IN_ORDER)
 
     assert (visits, ended) == (3, Closed())
+
+
+def test_a_close_reply_held_before_the_connection_arrives_fails_nothing() -> None:
+    async def scenario() -> list[object]:
+        failures: list[object] = []
+        asyncio.get_running_loop().set_exception_handler(
+            lambda _loop, context: failures.append(context)
+        )
+        session = ServedSession(UpgradeAsked({}, "/"), threading.Lock())
+        session.hold_close_reply()
+        await asyncio.sleep(0)
+        return failures
+
+    assert asyncio.run(scenario()) == []
