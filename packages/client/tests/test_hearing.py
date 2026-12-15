@@ -251,6 +251,8 @@ def test_a_finished_session_ends_every_further_events_call_at_once() -> None:
 def test_a_deadline_below_the_opening_bound_ends_a_stalled_opening_past_deadline() -> (
     None
 ):
+    """WIRE-179: the caller's own deadline ends the call `PastDeadline`."""
+
     async def scenario() -> float:
         async with await asyncio.start_server(silent_peer, LOOPBACK, 0) as server:
             started = time.monotonic()

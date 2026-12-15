@@ -21,6 +21,12 @@ from pydantic import ValidationError
 
 from packages.client.tests.support.elapsed_support import well_before
 from packages.client.tests.support.http_support import chunk, head
+from packages.client.tests.support.kernel_support import (
+    address_of,
+    connect_times_out,
+    reads_time_out,
+    resolves_to,
+)
 from speech_client import hearing as hearing_module
 from speech_client import speak as speak_module
 from speech_client import utterances as utterances_module
@@ -78,6 +84,7 @@ if TYPE_CHECKING:
     from http.client import HTTPConnection
     from types import ModuleType
 
+    from packages.client.tests.support.kernel_support import Address
     from speech_client.speak import SpeakOutcome, SpeakStreamItem
     from speech_client.wire import RequestField
     from support.listener_support import Answer, RawListener
@@ -100,6 +107,9 @@ RELEASED_SPEAK_WAV = (
     / "speak.wav"
 )
 
+
+# An address reserved for documentation, which no network routes.
+_DOCUMENTATION_HOST = "192.0.2.1"
 
 SPEECH = Speech("Hallo", VOICE)
 TOKENS = CallerTokens(WORKLOAD_TOKEN, PERSON_TOKEN)
@@ -214,7 +224,7 @@ def _closes(connection: socket.socket, stopped: threading.Event) -> None:
 def test_a_server_that_drips_cannot_hold_the_call_past_the_deadline(
     raw: bytes, drip: bytes, raw_listener: RawListener
 ) -> None:
-    """The deadline bounds the whole call, not each read."""
+    """WIRE-179: the deadline bounds the whole call, not each read."""
     with raw_listener(_sends_then_drips(raw, drip)) as (base_url, _):
         began = time.monotonic()
         outcome = _speak(_bounds(base_url, deadline_seconds=DEADLINE_SECONDS))
@@ -297,6 +307,41 @@ def test_a_deadline_that_has_passed_before_the_connect_is_past_the_deadline(
         outcome = _speak(_bounds(base_url, deadline_seconds=1e-9))
 
     assert outcome == PastDeadline()
+
+
+@pytest.mark.parametrize(
+    ("times_out", "expected"),
+    [
+        pytest.param(connect_times_out, Unreachable(), id="at-connect-is-unreachable"),
+        pytest.param(reads_time_out, Cut(), id="once-connected-is-cut"),
+    ],
+)
+def test_a_timeout_the_network_reports_is_not_the_callers_deadline(
+    times_out: Callable[[pytest.MonkeyPatch, Address], None],
+    expected: Unreachable | Cut,
+    raw_listener: RawListener,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WIRE-179, WIRE-180: a kernel timeout is `Unreachable` at connect, else `Cut`."""
+    with raw_listener(_closes) as (base_url, _):
+        times_out(monkeypatch, address_of(base_url))
+        outcome = _speak(_bounds(base_url))
+
+    assert outcome == expected
+
+
+def test_a_timeout_the_network_reports_at_connect_tries_the_next_address(
+    raw_listener: RawListener, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A kernel connect timeout on one address tries the next address."""
+    with raw_listener(_WAV_HEAD + chunk(_WAV_BODY) + chunk(b"")) as (base_url, _):
+        listener = address_of(base_url)
+        silent = (_DOCUMENTATION_HOST, listener[1])
+        resolves_to(monkeypatch, silent, listener)
+        connect_times_out(monkeypatch, silent)
+        outcome = _speak(_bounds(base_url))
+
+    assert outcome == Spoken(_WAV_BODY)
 
 
 @pytest.mark.parametrize(

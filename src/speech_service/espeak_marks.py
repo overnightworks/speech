@@ -14,7 +14,6 @@ from __future__ import annotations
 import ctypes
 import logging
 import re
-import threading
 import unicodedata
 from dataclasses import dataclass
 from enum import IntEnum, StrEnum
@@ -24,6 +23,7 @@ from speech_client.wire import SentenceMarks, Sound, Word
 from speech_service.failures import failure_fields, payload_free_chain
 
 if TYPE_CHECKING:
+    import threading
     from collections.abc import Callable, Iterator, Sequence
 
     from piper_tts import PiperVoice
@@ -107,7 +107,6 @@ class WordsOffReason(StrEnum):
 
     ALIGNMENT_OUTPUT = "alignment_output"
     LIBRARY = "library"
-    LOCK = "lock"
     VERSION = "version"
     SELF_TEST = "self_test"
 
@@ -165,7 +164,7 @@ class _Collector:
         # An exception cannot unwind through the C caller; the pass reads `failed`.
         try:
             return self._collect(events)
-        except Exception:  # noqa: BLE001 - the failure is kept in `failed` and never raised through C
+        except UnicodeDecodeError:
             self.failed = True
             return _ABORT
 
@@ -292,11 +291,8 @@ def _checked(
         if len(voice.session.get_outputs()) != _OUTPUTS_WITH_ALIGNMENT:
             raise _WordsOffError(WordsOffReason.ALIGNMENT_OUTPUT)
         from piper_tts import espeakbridge
-        from piper_tts import voice as piper_voice
+        from piper_tts.phonemize_espeak import ESPEAK_LOCK
 
-        lock = piper_voice._ESPEAK_PHONEMIZER_LOCK  # noqa: SLF001 - piper offers no public handle on its lock
-        if not isinstance(lock, type(threading.Lock())):
-            raise _WordsOffError(WordsOffReason.LOCK)
         # Piper initializes espeak on its first phonemize; the passes need it.
         voice.phonemize(_SELF_TEST_TEXT)
         # ctypes.CDLL releases the GIL while espeak speaks: the event loop is not held.
@@ -305,7 +301,7 @@ def _checked(
         raise _WordsOffError(WordsOffReason.LIBRARY) from error
     if library.espeak_Info(None) != ESPEAK_VERSION.encode("ascii"):
         raise _WordsOffError(WordsOffReason.VERSION)
-    events = EspeakEvents(library, lock)
+    events = EspeakEvents(library, ESPEAK_LOCK)
     if not _gives_the_known_positions(events):
         raise _WordsOffError(WordsOffReason.SELF_TEST)
     return events

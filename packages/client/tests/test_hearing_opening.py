@@ -25,6 +25,7 @@ from packages.client.tests.support.hearing_support import (
     SessionScenario,
     fixed_tokens,
     leaves,
+    origin_on,
     outcome_at,
     passes_the_limit,
     session_on_port,
@@ -32,9 +33,14 @@ from packages.client.tests.support.hearing_support import (
     stalled_service,
     takes_every_event,
 )
+from packages.client.tests.support.kernel_support import (
+    address_of,
+    loop_connects_time_out,
+    reads_time_out_after_upgrade,
+)
 from packages.client.tests.support.reconnect_support import WHOLE_RUN_SECONDS
 from speech_client.hearing import CallerTokens, Closed
-from speech_client.outcomes import OverCap, Unreachable
+from speech_client.outcomes import Cut, OverCap, Unreachable
 
 pytestmark = pytest.mark.integration
 
@@ -43,6 +49,7 @@ if TYPE_CHECKING:
 
     from websockets.asyncio.server import ServerConnection
 
+    from packages.client.tests.support.kernel_support import Address
     from speech_client.hearing import HearingOutcome, HearingSession
 
 OPENING_SHORT = 0.3  # passed at once by a stalled peer, far below the deadline
@@ -73,6 +80,32 @@ def test_a_stalled_opening_ends_with_unreachable_at_the_bound(stall: str) -> Non
 
     assert ended == Unreachable()
     assert elapsed < well_before(SESSION_DEADLINE_SECONDS)
+
+
+@pytest.mark.parametrize(
+    ("times_out", "expected"),
+    [
+        pytest.param(
+            loop_connects_time_out, Unreachable(), id="at-connect-is-unreachable"
+        ),
+        pytest.param(
+            reads_time_out_after_upgrade, Cut(), id="once-up-before-created-is-cut"
+        ),
+    ],
+)
+def test_a_timeout_the_network_reports_does_not_end_the_first_opening_as_past_deadline(
+    times_out: Callable[[pytest.MonkeyPatch, Address], None],
+    expected: Unreachable | Cut,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WIRE-179, WIRE-180: a kernel timeout is `Unreachable` at connect, else `Cut`."""
+
+    async def scenario() -> HearingOutcome | None:
+        async with stalled_service() as (port, _):
+            times_out(monkeypatch, address_of(origin_on(port)))
+            return await outcome_at(port)
+
+    assert asyncio.run(scenario()) == expected
 
 
 def test_a_deadline_equal_to_the_opening_bound_leaves_the_opening_to_end_it() -> None:

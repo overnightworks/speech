@@ -7,10 +7,10 @@ import contextlib
 
 from websockets.exceptions import ConnectionClosed, InvalidHandshake
 
-from speech_client.outcomes import Cut, Malformed, PastDeadline, Unreachable
+from speech_client.outcomes import Cut, Malformed, Unreachable
 from speech_client.realtime_wire import ServerEventError
 
-type FailureOutcome = PastDeadline | Malformed | Cut | Unreachable
+type FailureOutcome = Malformed | Cut | Unreachable
 
 
 class SourceFailedError(Exception):
@@ -21,10 +21,12 @@ class SourceFailedError(Exception):
         self.original = original
 
 
-# In order: a timeout is an `OSError` too. A dropped handshake is the one
-# `InvalidMessage` that is `Cut`; `_wire_session` handles it first.
+# In order: a dropped handshake is the one `InvalidMessage` that is `Cut`;
+# `_wire_session` handles it first. A `TimeoutError` is an `OSError`, so the
+# network's is `Unreachable`: the hearing's deadline is no failure of a task, and an
+# expired opening bound cancels the task before `accept_first_event`'s timeout is
+# mapped.
 _FAILURE_OUTCOMES: tuple[tuple[type[Exception], FailureOutcome], ...] = (
-    (TimeoutError, PastDeadline()),
     (InvalidHandshake, Malformed()),
     (ConnectionClosed, Cut()),
     (ServerEventError, Malformed()),
