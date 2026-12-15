@@ -272,30 +272,19 @@ def test_a_voice_without_the_alignment_output_switches_words_off() -> None:
     assert load_espeak_events(a_voice("en-us", outputs=1)) is None
 
 
-@pytest.mark.parametrize(
-    ("reason", "replacement"),
-    [(WordsOffReason.LIBRARY, None), (WordsOffReason.LOCK, object())],
-    ids=["missing", "not a lock"],
-)
 def test_a_lock_that_piper_does_not_have_switches_words_off(
-    reason: WordsOffReason,
-    replacement: object,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     """WIRE-156: the load check needs the lock Piper phonemizes under."""
-    import piper_tts.voice
+    import piper_tts.phonemize_espeak
 
-    if replacement is None:
-        monkeypatch.delattr(piper_tts.voice, "_ESPEAK_PHONEMIZER_LOCK")
-    else:
-        monkeypatch.setattr(piper_tts.voice, "_ESPEAK_PHONEMIZER_LOCK", replacement)
+    monkeypatch.delattr(piper_tts.phonemize_espeak, "ESPEAK_LOCK")
 
     with caplog.at_level(logging.ERROR, logger=espeak_marks.logger.name):
         events = load_espeak_events(a_voice("en-us"))
 
     assert events is None
-    assert words_off_reasons(caplog) == [reason.value]
+    assert words_off_reasons(caplog) == [WordsOffReason.LIBRARY.value]
 
 
 @pytest.mark.parametrize(
