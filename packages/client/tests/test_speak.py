@@ -224,7 +224,7 @@ def _closes(connection: socket.socket, stopped: threading.Event) -> None:
 def test_a_server_that_drips_cannot_hold_the_call_past_the_deadline(
     raw: bytes, drip: bytes, raw_listener: RawListener
 ) -> None:
-    """The deadline bounds the whole call, not each read."""
+    """WIRE-179: the deadline bounds the whole call, not each read."""
     with raw_listener(_sends_then_drips(raw, drip)) as (base_url, _):
         began = time.monotonic()
         outcome = _speak(_bounds(base_url, deadline_seconds=DEADLINE_SECONDS))
@@ -322,7 +322,7 @@ def test_a_timeout_the_network_reports_is_not_the_callers_deadline(
     raw_listener: RawListener,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """WIRE-179: the kernel's timeout is `Unreachable` at connect, `Cut` once up."""
+    """WIRE-180: the kernel's timeout is `Unreachable` at connect, `Cut` once up."""
     with raw_listener(_closes) as (base_url, _):
         times_out(monkeypatch, address_of(base_url))
         outcome = _speak(_bounds(base_url))
@@ -333,7 +333,7 @@ def test_a_timeout_the_network_reports_is_not_the_callers_deadline(
 def test_a_timeout_the_network_reports_at_connect_tries_the_next_address(
     raw_listener: RawListener, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """WIRE-179: a kernel connect timeout tries the next address, not `Unreachable`."""
+    """WIRE-180: a kernel connect timeout tries the next address, not `Unreachable`."""
     with raw_listener(_WAV_HEAD + chunk(_WAV_BODY) + chunk(b"")) as (base_url, _):
         listener = address_of(base_url)
         silent = (_DOCUMENTATION_HOST, listener[1])

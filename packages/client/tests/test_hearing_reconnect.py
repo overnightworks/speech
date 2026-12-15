@@ -255,7 +255,7 @@ def test_an_unreachable_service_counts_every_attempt_and_ends_reconnect_failed()
 def test_a_timeout_the_network_reports_costs_each_reopening_one_attempt(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """WIRE-179: the kernel's connect timeout is `Unreachable`, one attempt each."""
+    """WIRE-180: the kernel's connect timeout is `Unreachable`, one attempt each."""
 
     async def scenario() -> HearingOutcome | None:
         with serving(ANSWERS_THEN_DRAINS) as fake:

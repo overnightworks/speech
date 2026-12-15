@@ -95,8 +95,9 @@ old session's unfinished items), or the code of a failed item or of an `error` e
 (`ServiceFailed`).
 
 - WIRE-179: `PastDeadline` ends a call only when the caller's own deadline has passed.
-  A timeout the network reports ends it as `Unreachable` before the connection is up
-  (it costs a reconnect one attempt) and as `Cut` once it is up.
+- WIRE-180: A timeout the network reports ends a call as `Unreachable` before the connection is up,
+  where it costs a reconnect one attempt, and as `Cut` once the connection is up, which
+  the reconnect rule above reads as any cut.
 
 ## Request
 
