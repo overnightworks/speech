@@ -2,8 +2,8 @@
 
 The home server's speech service: it speaks text in the voices of a closed
 catalogue and hears recordings and live audio for the apps that call it,
-Presentator among them. This page is for the operator who starts and configures
-it; an app developer reads [the wire](docs/wire.md).
+Presentator among them. This page is for the operator; an app developer reads
+[the wire](docs/wire.md).
 
 ```mermaid
 flowchart LR
@@ -14,9 +14,9 @@ flowchart LR
 ```
 
 One process offers `GET /health`, the speak route, a recording route and a live
-hearing WebSocket on a TCP address. Piper voices are resident; a GPU voice loads
-on its first request, or at start with `SPEECH_LOAD_GPU_VOICES_AT_START`; hearing
-is on when `SPEECH_HEARING_MODEL` names a model. Only `/health` needs no token.
+hearing WebSocket. Piper voices are resident; a GPU voice loads on first
+request, or at start with `SPEECH_LOAD_GPU_VOICES_AT_START`; hearing is on when
+`SPEECH_HEARING_MODEL` names a model. Only `/health` needs no token.
 
 ## Quick start
 
@@ -28,18 +28,17 @@ uv run speech-fetch-voice
 SPEECH_CONFIG_FILE=/absolute/path/to/speech.toml uv run speech-service
 ```
 
-`speech-fetch-voice` fetches the offered voices at their pins in the catalogue
-(`SPEECH_VOICES` narrows them); the service itself never downloads. It listens on
+`speech-fetch-voice` fetches the offered voices at their catalogue pins
+(`SPEECH_VOICES` narrows them); the service never downloads. It listens on
 `127.0.0.1:8080` and refuses to start without the caller file;
 [`docs/wire.md`](docs/wire.md) (WIRE-112) names its keys.
 
 - **Hearing.** `uv run speech-fetch-hearing-model large-v3`, then
   `SPEECH_HEARING_MODEL=large-v3` (on a GPU also `uv sync --locked --extra gpu`).
-  `small` fits a CPU but can mishear; use `large-v3` where meaning counts.
+  `small` fits a CPU but can mishear; `large-v3` where meaning counts.
   Sounds are on with hearing: build the sound model once with
   `uv run --locked --no-build --script scripts/build_sound_model.py ~/.cache/frame-mn10`
-  (torch CPU into uv's cache, about a minute), or start with `SPEECH_SOUND_EVENTS=false`.
-  The images carry it.
+  (torch CPU, about a minute), or start with `SPEECH_SOUND_EVENTS=false`. The images carry it.
 - **A GPU voice.** Set `SPEECH_PROVIDER_ROOT=$PWD/providers` (absolute), run `uv sync --locked`
   in `providers/qwen`, fetch again. Qwen runs on `cuda`, reserving 0.45 of it.
 - **A container.** `Dockerfile` builds the small image: CPU, the Piper voices
@@ -50,7 +49,7 @@ SPEECH_CONFIG_FILE=/absolute/path/to/speech.toml uv run speech-service
 
 Every release publishes `ghcr.io/overnightworks/speech:<version>` (small) and
 `:<version>-gpu`, which bakes every catalogue voice and large-v3 and loads Qwen
-and large-v3 at start. It is configured like the small image; what differs:
+and large-v3 at start. It is configured like the small image, except:
 
 - **One GPU**, not shared by assumption: beside Qwen, large-v3 held a 13.2 GB
   card on an RTX 3090; the service and Qwen server peaked at 12.7 GB of host RAM.
@@ -99,30 +98,31 @@ Every setting is read from `SPEECH_*`. The wire's settings are in
 
 ## Install as a dependency
 
-Three Python distributions and the browser package are released together at one
-version, as the Git tag `vX.Y.Z`, and go to no registry. A host pins each by Git:
+Three Python distributions and the browser package are released at one version,
+the Git tag `vX.Y.Z`, and go to no registry. A host pins the Python
+distributions under `[tool.uv.sources]`:
 
-```text
-overnightworks-speech-client @ git+https://github.com/overnightworks/speech@vX.Y.Z#subdirectory=packages/client
-overnightworks-speech-provider-contract @ git+https://github.com/overnightworks/speech@vX.Y.Z#subdirectory=providers/provider-contract
-overnightworks-speech-service @ git+https://github.com/overnightworks/speech@vX.Y.Z
+```toml
+overnightworks-speech-client = { git = "https://github.com/overnightworks/speech", tag = "vX.Y.Z", subdirectory = "packages/client" }
+overnightworks-speech-provider-contract = { git = "https://github.com/overnightworks/speech", tag = "vX.Y.Z", subdirectory = "providers/provider-contract" }
+overnightworks-speech-service = { git = "https://github.com/overnightworks/speech", tag = "vX.Y.Z" }
 ```
 
-The host also pins each dependency a distribution declares by name only, as the
+The host pins each dependency a distribution declares by name only, as the
 release notes list it. The service pin installs the CPU path; GPU hearing needs
 `[gpu]`. The browser package is the release file
-`https://github.com/overnightworks/speech/releases/download/vX.Y.Z/overnightworks-speech-browser-X.Y.Z.tgz`;
-the release notes give the `sha512-` integrity for the lockfile.
+`https://github.com/overnightworks/speech/releases/download/vX.Y.Z/overnightworks-speech-browser-X.Y.Z.tgz`
+(`sha512-` integrity in the notes). Its wire constants come from the
+client of the same release, and speech's browser tests drive it through that
+client's `speech_client.relay`: the proven pair.
 
-`packages/client` and `packages/browser` each document their calls. The app keeps
-the routes and the tokens; none reaches the browser. `scripts/check_release.py`
-holds all four at one version.
+`packages/client` and `packages/browser` document their calls;
+`scripts/check_release.py` holds all four at one version.
 
 ## Release
 
 An agent dispatches `release.yml` and `release-distributions.yml` with a
-version once the release item's review and CI are green, and the head reports
-the release to the operator:
+version once the release item's review and CI are green:
 
 ```sh
 gh workflow run release.yml -f version=YYYY.MM.DD.N
@@ -136,12 +136,12 @@ gate, described in
 [quality's `docs/release.md`](https://github.com/overnightworks/quality/blob/2d2b68bf3916b34f6f2c72a540c1e3d8a947b750/docs/release.md).
 
 If the small image fails after the gpu image was pushed, re-run the failed jobs
-(`gh run rerun <run-id> --failed`): it builds the small image and sets the tag.
+(`gh run rerun <run-id> --failed`): it builds the small image and the tag.
 
 ## Proofs
 
 Each proof re-runs itself under `probe-run`, uses a free port and its own names,
-and cleans up what it started:
+and cleans up:
 
 | Command | What it proves |
 | --- | --- |
@@ -151,7 +151,7 @@ and cleans up what it started:
 
 ## Documentation
 
-- [`docs/wire.md`](docs/wire.md): the speak, hearing and health wire, its refusals and settings, for an app developer.
+- [`docs/wire.md`](docs/wire.md): the speak, hearing and health wire, its refusals and settings, for app developers.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): the parts, the trust and the delivery, for an engineer changing the service.
 - [`docs/VISION.md`](docs/VISION.md): what the service is for.
 - [`AGENTS.md`](AGENTS.md): commands and checks, for agents.
