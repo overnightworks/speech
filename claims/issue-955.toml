@@ -1,5 +1,5 @@
 claim_id = "eb2d827024824cb9b878648ef5a8a695"
-agent = "Claude 1ceed579-6997-4273-aba5-7d3638a7b78c"
+agent = "Claude 4545c4ae-c5d9-4895-84c9-9ba20bcd6e85"
 role = "builder"
 base = "618ac451ee3773df6471ede750d6ed21bfc9b91f"
 branch = "claude/issue-955-the-gate-tests-run-on-fakeclock-and-loop"
