@@ -11,8 +11,9 @@
 - `Cut`, `PastDeadline` and `Unreachable`, as for `speak`
   (`speech_client.outcomes`).
 
-A timeout is `PastDeadline` before anything else; then a closed or reset
-connection is `Cut`; only then a parse failure is `Malformed`.
+The caller's own deadline is `PastDeadline` before anything else; a timeout the
+network reports is `Unreachable` before the connection is up and `Cut` after; then a
+closed or reset connection is `Cut`; only then a parse failure is `Malformed`.
 
 A defect of the caller raises and is no outcome: a deadline or cap of 0 or
 below, and a base URL that is not `http`, has no host or carries a path, query or

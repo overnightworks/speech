@@ -5,11 +5,12 @@ records and these, so a caller matches one closed union per call:
 
 - `Cut`: the connection was up and the answer ended, closed or was reset
   before it was whole.
-- `PastDeadline`: the total deadline passed, at connect, send or any read.
+- `PastDeadline`: the caller's own deadline passed, at connect, send or any read.
 - `OverCap`: the body would pass the byte cap; reading stops there.
 - `Malformed`: the answer breaks the wire.
-- `Unreachable`: the name did not resolve, no address accepted the connection, or
-  the service did not open the session within the opening bound.
+- `Unreachable`: the name did not resolve, no address accepted the connection (a
+  timeout the network reports included), or the service did not open the session
+  within the opening bound.
 
 `Refused` and `Busy` are the two answers of a refusal body, which `refusal_outcome`
 reads from a response in one place for `speak`, the voice preference and the
@@ -20,8 +21,9 @@ hearing session's upgrade; a refusal off the wire is `Malformed`.
   The hearing session ends with it at its first opening; `busy_wait` reads it
   from a response.
 
-A timeout is `PastDeadline` before anything else, except the hearing session's
-opening bound, which is `Unreachable`; then a closed or reset
+The caller's own deadline is `PastDeadline` before anything else; then the hearing
+session's opening bound is `Unreachable`; a timeout the network reports is
+`Unreachable` before the connection is up and `Cut` after; then a closed or reset
 connection is `Cut`; only then a parse failure is `Malformed`.
 """
 
@@ -53,7 +55,7 @@ class Cut:
 
 @dataclass(frozen=True, slots=True)
 class PastDeadline:
-    """The total deadline passed."""
+    """The caller's own deadline passed."""
 
 
 @dataclass(frozen=True, slots=True)

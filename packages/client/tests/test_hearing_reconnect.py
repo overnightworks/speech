@@ -29,6 +29,10 @@ from packages.client.tests.support.hearing_support import (
     serving_in_loop,
     session_to,
 )
+from packages.client.tests.support.kernel_support import (
+    address_of,
+    loop_connects_time_out,
+)
 from packages.client.tests.support.reconnect_support import (
     ANSWERS_THEN_DRAINS,
     BOUND,
@@ -244,6 +248,19 @@ def test_an_unreachable_service_counts_every_attempt_and_ends_reconnect_failed()
         async with serve(drains_and_goes, LOOPBACK, 0) as server:
             port = server.sockets[0].getsockname()[1]
             return (await hear(origin_on(port)))[1]
+
+    assert asyncio.run(scenario()) == ReconnectFailed()
+
+
+def test_a_timeout_the_network_reports_costs_each_reopening_one_attempt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WIRE-179, WIRE-180: a kernel connect timeout is `Unreachable`, per attempt."""
+
+    async def scenario() -> HearingOutcome | None:
+        with serving(ANSWERS_THEN_DRAINS) as fake:
+            loop_connects_time_out(monkeypatch, address_of(fake.origin), after=1)
+            return (await hear(fake.origin))[1]
 
     assert asyncio.run(scenario()) == ReconnectFailed()
 

@@ -2,10 +2,11 @@
 
 `speak`, `speak_stream` and `fetch_health` open one connection through
 `exchange` (one answer) or `exchange_stream` (items), which own the mapping
-from transport exceptions to the shared outcomes: at connect a timeout is
-`PastDeadline` and any other `OSError` is `Unreachable`; once connected a
-timeout is `PastDeadline`, then `OSError` and `IncompleteRead` are `Cut`, then
-`HTTPException` is `Malformed`.
+from transport exceptions to the shared outcomes: at connect the caller's own
+deadline is `PastDeadline` and any `OSError`, a timeout the network reports
+included, is `Unreachable`; once connected the caller's own deadline is
+`PastDeadline`, then `OSError`, a timeout the network reports included, and
+`IncompleteRead` are `Cut`, then `HTTPException` is `Malformed`.
 """
 
 from __future__ import annotations
@@ -98,6 +99,11 @@ class _DeadlineSocket(socket.socket):
         return super().recv_into(buffer, nbytes, flags)
 
 
+def _is_own_deadline(error: OSError) -> bool:
+    """Whether `error` is our deadline's timeout; the kernel's carries ETIMEDOUT."""
+    return isinstance(error, TimeoutError) and error.errno is None
+
+
 def _connect(
     host: str, port: int, deadline: float, clock: Callable[[], float]
 ) -> socket.socket:
@@ -109,11 +115,10 @@ def _connect(
         try:
             candidate.arm()
             candidate.connect(address)
-        except TimeoutError:
-            candidate.close()
-            raise
         except OSError as error:
             candidate.close()
+            if _is_own_deadline(error):
+                raise
             failure = error
         else:
             return candidate
@@ -159,10 +164,8 @@ def _open(
 ) -> HTTPConnection | PastDeadline | Unreachable:
     try:
         connected = _connect(origin.host, origin.port, deadline, clock)
-    except TimeoutError:
-        return PastDeadline()
-    except OSError:
-        return Unreachable()
+    except OSError as error:
+        return PastDeadline() if _is_own_deadline(error) else Unreachable()
     connection = HTTPConnection(origin.host, origin.port)
     connection.response_class = _StrictResponse
     connection.sock = connected
@@ -170,9 +173,9 @@ def _open(
 
 
 def _ended_by(error: OSError | HTTPException) -> Cut | PastDeadline | Malformed:
+    if isinstance(error, OSError) and _is_own_deadline(error):
+        return PastDeadline()
     match error:
-        case TimeoutError():
-            return PastDeadline()
         case OSError() | IncompleteRead():
             return Cut()
         case _:
