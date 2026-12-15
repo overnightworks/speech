@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from httpx2 import Response as ClientResponse
-    from piper.config import SynthesisConfig
+    from piper_tts.config import SynthesisConfig
 
     from speech_service.clock import Clock
     from speech_service.service import Runtime

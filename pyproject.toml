@@ -110,7 +110,7 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel", "pydantic_settings.BaseS
 
 [tool.ruff.lint.flake8-tidy-imports]
 # Piper stays unloaded until the process holds it.
-banned-module-level-imports = ["piper"]
+banned-module-level-imports = ["piper_tts"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -185,7 +185,7 @@ forbidden_modules = [
     "ctranslate2",
     "faster_whisper",
     "onnxruntime",
-    "piper",
+    "piper_tts",
     "huggingface_hub",
     "fastapi",
     "starlette",
