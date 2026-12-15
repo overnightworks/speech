@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator, Mapping
     from pathlib import Path
 
-    from piper import AudioChunk, PiperVoice
+    from piper_tts import AudioChunk, PiperVoice
 
     from speech_service.catalogue import CatalogueEntry
     from speech_service.config import Settings
@@ -89,7 +89,7 @@ def gives_marks(speaking: object) -> GivesMarks:
 
 def load_piper_voice(onnx: Path) -> PiperVoice:
     """The voice of an ONNX file, with the alignment output the word marks need."""
-    from piper import PiperVoice
+    from piper_tts import PiperVoice
 
     return PiperVoice.load(onnx, include_alignments=True)
 

@@ -29,10 +29,10 @@ SCRIPTS = Path(PROVE.__file__).parent
 
 @pytest.fixture
 def piper_beside_the_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The service finds fake Piper voice files, and a fake `piper` module."""
+    """The service finds fake Piper voice files, and a fake `piper_tts` module."""
     modules = tmp_path / "modules"
     modules.mkdir()
-    (modules / "piper.py").write_text(_RECORDING_PIPER, encoding="utf-8")
+    (modules / "piper_tts.py").write_text(_RECORDING_PIPER, encoding="utf-8")
     voice_cache = tmp_path / "voices"
     voice_cache.mkdir()
     for voice in PIPER_VOICES:
@@ -106,7 +106,7 @@ def test_a_hearing_service_without_a_card_is_started_once_its_voice_speaks(
     fetch_model(HearingModel.SMALL, cache, write_snapshot)
     monkeypatch.setenv("SPEECH_HUGGINGFACE_CACHE", str(cache))
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
-    (tmp_path / "modules" / "piper.py").write_text(SPEAKING_PIPER, encoding="utf-8")
+    (tmp_path / "modules" / "piper_tts.py").write_text(SPEAKING_PIPER, encoding="utf-8")
 
     with HEARING.hearing_service(
         "cuda", HearingModel.SMALL.value, RUNTIME.PIPER_PROOF_VOICE

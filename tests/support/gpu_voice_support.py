@@ -132,7 +132,7 @@ def started_service(
 ) -> Iterator[StartedService]:
     """Start the service over a held fake Qwen load; end it and its server on exit.
 
-    The service serves one Piper and one Qwen voice; a recording fake `piper` module
+    The service serves one Piper and one Qwen voice; a recording fake `piper_tts` module
     is importable by it.
     `environment_changes` sets (a string) or removes (`None`) variables of the
     inherited environment.
@@ -143,7 +143,7 @@ def started_service(
     install_qwen(cache)
     modules = tmp_path / "modules"
     modules.mkdir()
-    (modules / "piper.py").write_text(_RECORDING_PIPER, encoding="utf-8")
+    (modules / "piper_tts.py").write_text(_RECORDING_PIPER, encoding="utf-8")
     voice_cache = tmp_path / "piper"
     voice_cache.mkdir()
     for voice in PIPER_VOICES:
@@ -186,7 +186,7 @@ def started_service(
 
 
 def install_piper(monkeypatch: pytest.MonkeyPatch, voice_cache: Path) -> None:
-    """Piper's files in `voice_cache`, loaded by a fake `piper` module."""
+    """Piper's files in `voice_cache`, loaded by a fake `piper_tts` module."""
 
     class LocalVoice:
         config = SimpleNamespace(sample_rate=PIPER_SAMPLE_RATE)
@@ -196,7 +196,7 @@ def install_piper(monkeypatch: pytest.MonkeyPatch, voice_cache: Path) -> None:
 
     monkeypatch.setitem(
         sys.modules,
-        "piper",
+        "piper_tts",
         SimpleNamespace(
             PiperVoice=SimpleNamespace(load=lambda _path, **_options: LocalVoice())
         ),

@@ -1,6 +1,6 @@
 """The words and sounds of a Piper sentence, read from espeak-ng's own word events.
 
-Piper phonemizes with the espeak-ng it links into `piper/espeakbridge.so`. That
+Piper phonemizes with the espeak-ng it links into `piper_tts/espeakbridge.so`. That
 library also reports, while it speaks a text, which text position each word and each
 phoneme belongs to. After a sentence's audio, one pass over that sentence ties the
 phonemes Piper spoke to the words of the input. A sentence is mapped only when every
@@ -26,7 +26,7 @@ from speech_service.failures import failure_fields, payload_free_chain
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
 
-    from piper import PiperVoice
+    from piper_tts import PiperVoice
 
 logger = logging.getLogger(__name__)
 
@@ -215,7 +215,7 @@ class EspeakEvents:
         data = text.encode("utf-8")
         try:
             with self._lock:
-                from piper import espeakbridge
+                from piper_tts import espeakbridge
 
                 espeakbridge.set_voice(espeak_voice)
                 self._settle()
@@ -291,8 +291,8 @@ def _checked(
     try:
         if len(voice.session.get_outputs()) != _OUTPUTS_WITH_ALIGNMENT:
             raise _WordsOffError(WordsOffReason.ALIGNMENT_OUTPUT)
-        from piper import espeakbridge
-        from piper import voice as piper_voice
+        from piper_tts import espeakbridge
+        from piper_tts import voice as piper_voice
 
         lock = piper_voice._ESPEAK_PHONEMIZER_LOCK  # noqa: SLF001 - piper offers no public handle on its lock
         if not isinstance(lock, type(threading.Lock())):

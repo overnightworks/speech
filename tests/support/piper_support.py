@@ -1,4 +1,4 @@
-"""A fake `piper` package whose voice loader a test names."""
+"""A fake `piper_tts` package whose voice loader a test names."""
 
 from __future__ import annotations
 
@@ -16,9 +16,9 @@ if TYPE_CHECKING:
 def install_fake_piper(
     monkeypatch: pytest.MonkeyPatch, load: Callable[..., object]
 ) -> None:
-    """Replace `piper` for the test, with `PiperVoice.load` being `load`."""
-    # Imported first so `from piper.config import ...` still finds the real submodule.
-    importlib.import_module("piper.config")
+    """Replace `piper_tts` for the test, with `PiperVoice.load` being `load`."""
+    # Imported first so `from piper_tts.config import ...` finds the real submodule.
+    importlib.import_module("piper_tts.config")
     monkeypatch.setitem(
-        sys.modules, "piper", SimpleNamespace(PiperVoice=SimpleNamespace(load=load))
+        sys.modules, "piper_tts", SimpleNamespace(PiperVoice=SimpleNamespace(load=load))
     )
