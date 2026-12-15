@@ -11,6 +11,7 @@ import asyncio
 import base64
 import contextlib
 import socket
+import threading
 from http import HTTPStatus
 from http.client import HTTPConnection
 from typing import TYPE_CHECKING
@@ -25,6 +26,13 @@ from websockets.exceptions import (
 from websockets.frames import CloseCode
 from websockets.sync.client import connect
 
+from packages.client.tests.support.hearing_support import ENDS_IN_ORDER, session_to
+from packages.client.tests.support.reconnect_support import (
+    ANSWERS_THEN_DRAINS,
+    outcome_from_answers,
+    visits_and_outcome,
+)
+from speech_client.hearing import Closed
 from speech_client.realtime_wire import (
     AudioAppend,
     ErrorEvent,
@@ -36,11 +44,14 @@ from speech_client.speak import Cut, SpeakingBounds, speak_stream
 from speech_client.testing import (
     AudioAnswer,
     FakeSpeechService,
+    NoAnswer,
     OffWireRequestError,
     RefusalAnswer,
     SayText,
+    ServedSession,
     SessionAnswer,
     TakeAudio,
+    UpgradeAsked,
     health_offering,
     wait_until,
 )
@@ -67,6 +78,7 @@ if TYPE_CHECKING:
 
     from websockets.sync.client import ClientConnection
 
+    from speech_client.hearing import HearingOutcome
     from speech_client.realtime_wire import ServerEvent
 
 PLANTED_HEADER_VALUE = "a-value-the-fake-must-not-repeat"
@@ -430,3 +442,46 @@ def test_a_step_still_pending_at_the_exit_is_cancelled_without_a_defect() -> Non
         wait_until(lambda: fake.sessions[0].frames)
 
     assert fake.sessions[0].closed
+
+
+def test_a_held_close_reply_finishes_the_apps_close_only_once_released() -> None:
+    async def scenario() -> tuple[bool, HearingOutcome | None]:
+        with FakeSpeechService() as fake:
+            session = session_to(fake.origin)
+            await session.__aenter__()
+            await anext(session.events())
+            fake.sessions[0].hold_close_reply()
+            closing = asyncio.create_task(session.__aexit__(None, None, None))
+            finished_while_held, _ = await asyncio.wait({closing}, timeout=0.3)
+            fake.sessions[0].hold_close_reply(held=False)
+            await closing
+            return bool(finished_while_held), session.outcome
+
+    finished_while_held, outcome = asyncio.run(scenario())
+
+    assert not finished_while_held
+    assert outcome == Closed()
+
+
+def test_an_upgrade_answered_with_no_answer_ends_the_first_opening_cut() -> None:
+    assert outcome_from_answers(NoAnswer()) == Cut()
+
+
+def test_an_upgrade_answered_with_no_answer_spends_one_reconnect_attempt() -> None:
+    visits, ended = visits_and_outcome(ANSWERS_THEN_DRAINS, NoAnswer(), ENDS_IN_ORDER)
+
+    assert (visits, ended) == (3, Closed())
+
+
+def test_a_close_reply_held_before_the_connection_arrives_fails_nothing() -> None:
+    async def scenario() -> list[object]:
+        failures: list[object] = []
+        asyncio.get_running_loop().set_exception_handler(
+            lambda _loop, context: failures.append(context)
+        )
+        session = ServedSession(UpgradeAsked({}, "/"), threading.Lock())
+        session.hold_close_reply()
+        await asyncio.sleep(0)
+        return failures
+
+    assert asyncio.run(scenario()) == []

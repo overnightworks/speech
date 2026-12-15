@@ -38,7 +38,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from speech_client.hearing import HearingOutcome, HearingSession
-    from speech_client.testing import BareAnswer, ServedSession
+    from speech_client.testing import ServedSession, UpgradeAnswer
 
 
 BOUND = ReconnectBound(attempts=3, pause_seconds=0.05, within_seconds=3)
@@ -100,7 +100,7 @@ async def hear(
 
 
 def outcome_from_answers(
-    *answers: SessionAnswer | RefusalAnswer | BareAnswer,
+    *answers: UpgradeAnswer,
     scenario: HearScenario = HearScenario(),
 ) -> HearingOutcome | None:
     async def run() -> HearingOutcome | None:
@@ -111,7 +111,7 @@ def outcome_from_answers(
 
 
 def visits_and_outcome(
-    *answers: SessionAnswer | RefusalAnswer | BareAnswer,
+    *answers: UpgradeAnswer,
     scenario: HearScenario = HearScenario(),
 ) -> tuple[int, HearingOutcome | None]:
     async def run() -> tuple[int, HearingOutcome | None]:

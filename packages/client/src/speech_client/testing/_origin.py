@@ -18,10 +18,11 @@ from urllib.parse import urlsplit, urlunsplit
 from websockets.asyncio.server import serve
 
 from speech_client.testing._hearing import (
-    BareAnswer,
     Conversation,
+    NoAnswer,
     ServedSession,
     SessionAnswer,
+    UpgradeAnswer,
     UpgradeAsked,
 )
 from speech_client.testing._speaking import (
@@ -110,6 +111,10 @@ async def _let_accepts_settle() -> None:
         await asyncio.sleep(0)
 
 
+async def _send_nothing(_writer: asyncio.StreamWriter) -> None:
+    """Answer nothing: the connection closes once the request is served."""
+
+
 async def _pipe(source: asyncio.StreamReader, sink: asyncio.StreamWriter) -> None:
     """Pass the bytes of `source` to `sink`, then close `sink`."""
     try:
@@ -134,9 +139,7 @@ class FakeSpeechService:
         self._speech_answers: deque[AudioAnswer | RefusalAnswer] = deque(
             [AudioAnswer()]
         )
-        self._upgrade_answers: deque[SessionAnswer | RefusalAnswer | BareAnswer] = (
-            deque([SessionAnswer()])
-        )
+        self._upgrade_answers: deque[UpgradeAnswer] = deque([SessionAnswer()])
         self._health_requests: list[HealthAsked] = []
         self._speech_requests: list[SpeechAsked] = []
         self._upgrades: list[UpgradeAsked] = []
@@ -159,8 +162,8 @@ class FakeSpeechService:
 
     def answer_upgrades(
         self,
-        first: SessionAnswer | RefusalAnswer | BareAnswer,
-        *rest: SessionAnswer | RefusalAnswer | BareAnswer,
+        first: UpgradeAnswer,
+        *rest: UpgradeAnswer,
     ) -> None:
         """Answer the upgrades still to come with these, in order."""
         with self._lock:
@@ -329,6 +332,8 @@ class FakeSpeechService:
                 return partial(self._relay, conversation, request.head, reader)
         if isinstance(answer, RefusalAnswer):
             return partial(send_refusal, answer)
+        if isinstance(answer, NoAnswer):
+            return _send_nothing
         return partial(send_whole, status=answer.status, body=b"")
 
     async def _relay(

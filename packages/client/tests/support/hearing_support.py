@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
     from speech_client.hearing import HearingOutcome
     from speech_client.realtime_wire import SustainedSpeech
-    from speech_client.testing import BareAnswer, RefusalAnswer, UpgradeAsked
+    from speech_client.testing import UpgradeAnswer, UpgradeAsked
 
 LOOPBACK = "127.0.0.1"
 WORKLOAD_TOKEN = "workload-secret"
@@ -56,7 +56,7 @@ SAYS_NONSENSE = SessionAnswer(SayText("not json"), opens=False)
 
 @contextlib.contextmanager
 def serving(
-    *answers: SessionAnswer | RefusalAnswer | BareAnswer,
+    *answers: UpgradeAnswer,
 ) -> Iterator[FakeSpeechService]:
     """The fake, answering the upgrades with `answers` in order."""
     with FakeSpeechService() as fake:

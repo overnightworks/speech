@@ -18,6 +18,9 @@ taken so far; an answer taken after the call holds until the next one.
 A `SessionAnswer` takes the client's `session.update`, says `session.created`
 unless told not to, then plays its steps and those `ServedSession.play` adds; a
 refused upgrade is only an `UpgradeAsked`. `wait_until` is the one bounded wait.
+A `NoAnswer` reads and records the upgrade, then closes the connection without a
+byte, as a crashed service or a proxy in front does. `ServedSession.hold_close_reply`
+holds the reply to the client's own close until it is called again with `held=False`.
 The front of the origin relays an upgrade to an internal `websockets` server on
 the same loop and passes the bytes both ways. That server's logger is the
 package's own `speech_client.testing.socket`, set above `CRITICAL`; no global
@@ -65,6 +68,7 @@ from speech_client.testing._hearing import (
     BareAnswer,
     Close,
     Drop,
+    NoAnswer,
     Open,
     Say,
     SayText,
@@ -72,6 +76,7 @@ from speech_client.testing._hearing import (
     SessionAnswer,
     Step,
     TakeAudio,
+    UpgradeAnswer,
     UpgradeAsked,
     transcript_completed,
 )
@@ -101,6 +106,7 @@ __all__ = [
     "Drop",
     "FakeSpeechService",
     "HealthAsked",
+    "NoAnswer",
     "OffWireRequestError",
     "Open",
     "RefusalAnswer",
@@ -111,6 +117,7 @@ __all__ = [
     "SpeechAsked",
     "Step",
     "TakeAudio",
+    "UpgradeAnswer",
     "UpgradeAsked",
     "health_offering",
     "transcript_completed",

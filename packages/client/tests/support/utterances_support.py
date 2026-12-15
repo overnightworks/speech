@@ -52,7 +52,7 @@ if TYPE_CHECKING:
     from speech_client.hearing import Reconnected, TokenSource
     from speech_client.moments import SustainMoments
     from speech_client.realtime_wire import ServerEvent
-    from speech_client.testing import BareAnswer, FakeSpeechService, RefusalAnswer
+    from speech_client.testing import FakeSpeechService, UpgradeAnswer
     from speech_client.utterances import UtteranceOutcome
 
 type Peer = Callable[[], contextlib.AbstractAsyncContextManager[str]]
@@ -249,7 +249,7 @@ class Bounds:
 
 @contextlib.asynccontextmanager
 async def service_answering(
-    *answers: SessionAnswer | RefusalAnswer | BareAnswer,
+    *answers: UpgradeAnswer,
 ) -> AsyncIterator[str]:
     """The fake, answering the upgrades with `answers`, as a service to hear."""
     with serving(*answers) as fake:
