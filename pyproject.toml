@@ -8,8 +8,8 @@ version = "0.34.0"
 description = "Local speech synthesis, one process on the card."
 requires-python = ">=3.14"
 dependencies = [
-    "av==19.0.2",
-    "fastapi==0.168.0",
+    "av==19.1.0",
+    "fastapi==0.168.1",
     "faster-whisper==1.2.1",
     "huggingface-hub==2.7.0",
     "overnightworks-webauth",
@@ -18,7 +18,7 @@ dependencies = [
     "piper-tts[alignment]==1.9.1",
     "python-multipart==0.0.34",
     "pydantic-settings==2.16.4",
-    "uvicorn==0.56.0",
+    "uvicorn==0.57.0",
     "overnightworks-speech-client",
     "overnightworks-speech-provider-contract",
     "websockets==17.4",
