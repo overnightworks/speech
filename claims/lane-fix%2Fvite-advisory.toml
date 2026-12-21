@@ -1,7 +1,0 @@
-claim_id = "3dac81b122664c79924425d435933072"
-agent = "Claude d8d21f0b-359f-4ca3-bd96-0286c4733c6a"
-role = "builder"
-base = "a03689231771be30d4a4d7ae33f5e4abc50a5812"
-branch = "fix/vite-advisory"
-scope = ["packages/browser/pnpm-lock.yaml"]
-opened_commit = "e6171940fd287489cc585a9aa56bf5b8741b2583"
