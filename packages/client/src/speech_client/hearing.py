@@ -108,12 +108,12 @@ A failure outside these outcomes ends the session at once; `outcome` stays
 A caller reads `events()` while it sends: the session waits for the caller to
 take an event before it reads the next one.
 
-Leaving the context in order ends the hearing as `end()` does and closes the
-connection with the normal code. Every close, also of an end already decided, is
-over within the socket's close timeout, at the deadline or, before the first
-event, at the opening bound, which then keeps the end's outcome. Leaving under
-cancellation, or a cancel while leaving, aborts the connection at once, without a
-close handshake.
+Leaving the context ends the hearing as `end()` does, also under cancellation.
+In order it closes the connection with the normal code. Every close, also of an
+end already decided, is over within the socket's close timeout, at the deadline
+or, before the first event, at the opening bound, which then keeps the end's
+outcome. Leaving under cancellation, or a cancel while leaving, aborts the
+connection at once, without a close handshake.
 """
 
 from __future__ import annotations
@@ -419,10 +419,9 @@ class HearingSession:
     ) -> None:
         """Close the connection and wait until the session is gone."""
         runner, _ = self._entered()
+        self.end()
         if left_under_cancellation(exception):
             runner.cancel()
-        else:
-            self.end()
         # A cancel landing while the runner runs is passed to it and raised here; after
         # it, asyncio raises it here or at the next await. Nothing absorbs it.
         await runner

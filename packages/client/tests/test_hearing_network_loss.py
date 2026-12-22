@@ -246,14 +246,26 @@ def test_audio_held_behind_a_paused_transport_is_written_only_while_the_hearing_
     assert asyncio.run(scenario()) == arriving
 
 
-def test_audio_still_held_as_the_context_is_left_is_not_written() -> None:
+@pytest.mark.parametrize(
+    "cancelled",
+    [pytest.param(False, id="in-order"), pytest.param(True, id="by-a-cancel")],
+)
+def test_audio_still_held_as_the_context_is_left_is_not_written(
+    *, cancelled: bool
+) -> None:
     async def scenario() -> list[bytes]:
         working = DeafPeer(reads=True)
         async with serving_in_loop(working) as (origin, _):
-            async with asyncio.timeout(10):
+
+            async def hears() -> None:
                 async with session_to(origin, _scenario()) as session:
                     assert isinstance(await anext(session.events()), SessionCreated)
                     session.send(MARKED_CHUNK)
+                    if cancelled:
+                        raise asyncio.CancelledError
+
+            async with asyncio.timeout(10):
+                await asyncio.wait({asyncio.create_task(hears())})
                 await working.closed.wait()
         return audio_sent(working)
 
