@@ -1,8 +1,0 @@
-claim_id = "83ca3e6ae6004a33814896f1deee69a3"
-agent = "Claude 92d2eb27-ceb9-4b7f-a3a3-0a07ecccf520"
-role = "builder"
-base = "7ae3b0b62addcc2a625ef2f5f984f1a178c07989"
-branch = "claude/issue-993-quality-0-37-0"
-scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release-distributions.yml", ".github/workflows/release.yml", "quality/config.toml"]
-opened_commit = "dba8620ec9516d515b3f8ee35b039fa56a7020e2"
-whole_reason = "One pin move: the release's new rows and the pin that brings them move together."
