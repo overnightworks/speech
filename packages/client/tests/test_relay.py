@@ -27,7 +27,11 @@ from packages.client.tests.support.hearing_support import (
     session_to,
     tap_connections,
 )
-from packages.client.tests.support.reconnect_support import audio_sent
+from packages.client.tests.support.reconnect_support import (
+    HELD_CHUNKS,
+    MARKED_CHUNK,
+    audio_sent,
+)
 from speech_client.hearing import (
     OPENING_SECONDS,
     Closed,
@@ -742,8 +746,6 @@ def test_audio_held_when_the_hop_ends_is_not_written_while_the_browser_closes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     connections = tap_connections(monkeypatch)
-    marked = b"\x5a\x5a" * 2400
-    held_chunks = 20
 
     async def scenario() -> tuple[RelayOutcome, _SlowClose, int]:
         app_ended = asyncio.Event()
@@ -766,8 +768,8 @@ def test_audio_held_when_the_hop_ends_is_not_written_while_the_browser_closes(
                 )
                 await opened.wait()
                 await flood_until_paused(session, connections)
-                for _ in range(held_chunks):
-                    session.send(marked)
+                for _ in range(HELD_CHUNKS):
+                    session.send(MARKED_CHUNK)
                 app_ended.set()
                 await browser.closing.wait()
                 deaf.reads_again.set()
@@ -775,12 +777,12 @@ def test_audio_held_when_the_hop_ends_is_not_written_while_the_browser_closes(
                     wait_until,
                     lambda: (
                         deaf.closed.is_set()
-                        or audio_sent(deaf).count(marked) == held_chunks
+                        or audio_sent(deaf).count(MARKED_CHUNK) == HELD_CHUNKS
                     ),
                 )
                 browser.released.set()
                 ended = await hop
-            return ended, browser, audio_sent(deaf).count(marked)
+            return ended, browser, audio_sent(deaf).count(MARKED_CHUNK)
 
     ended, browser, arrived = asyncio.run(scenario())
 

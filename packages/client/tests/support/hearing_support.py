@@ -136,8 +136,9 @@ async def serving_in_loop(
 ) -> AsyncIterator[tuple[str, list[ServerConnection]]]:
     """Serve connection n with handler n (the last serves the rest) in the test's loop.
 
-    For the cases that move the loop's clock from inside a handler, which a fake on
-    a thread of its own cannot meet. Yield the origin and the connections so far.
+    For the cases whose handler shares the test's loop, as one that moves the loop's
+    clock or is told through asyncio events, which a fake on a thread of its own
+    cannot meet. Yield the origin and the connections so far.
     """
     arrivals: list[ServerConnection] = []
 

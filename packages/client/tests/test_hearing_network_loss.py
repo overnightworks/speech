@@ -21,7 +21,13 @@ from packages.client.tests.support.hearing_support import (
     session_to,
     tap_connections,
 )
-from packages.client.tests.support.reconnect_support import CHUNK, CHUNK_MS, audio_sent
+from packages.client.tests.support.reconnect_support import (
+    CHUNK,
+    CHUNK_MS,
+    HELD_CHUNKS,
+    MARKED_CHUNK,
+    audio_sent,
+)
 from speech_client import hearing
 from speech_client.hearing import (
     Closed,
@@ -208,15 +214,13 @@ def test_an_end_decided_behind_a_waiting_ping_comes_within_the_close_timeout(
     ("leaves", "arriving"),
     [
         pytest.param(True, 0, id="leaving"),
-        pytest.param(False, 20, id="staying"),
+        pytest.param(False, HELD_CHUNKS, id="staying"),
     ],
 )
 def test_audio_held_behind_a_paused_transport_is_written_only_while_the_hearing_runs(
     monkeypatch: pytest.MonkeyPatch, arriving: int, *, leaves: bool
 ) -> None:
     connections = tap_connections(monkeypatch)
-    marked = b"\x5a\x5a" * 2400
-    held_chunks = 20
 
     async def scenario() -> int:
         deaf = DeafPeer()
@@ -225,8 +229,8 @@ def test_audio_held_behind_a_paused_transport_is_written_only_while_the_hearing_
             async with asyncio.timeout(10):
                 async with session:
                     await _paused(session.events(), session, connections)
-                    for _ in range(held_chunks):
-                        session.send(marked)
+                    for _ in range(HELD_CHUNKS):
+                        session.send(MARKED_CHUNK)
                     if leaves:
                         # Runs once leaving has begun, which waits for the close.
                         asyncio.get_running_loop().call_soon(deaf.reads_again.set)
@@ -234,24 +238,22 @@ def test_audio_held_behind_a_paused_transport_is_written_only_while_the_hearing_
                         deaf.reads_again.set()
                         await asyncio.to_thread(
                             wait_until,
-                            lambda: audio_sent(deaf).count(marked) == held_chunks,
+                            lambda: audio_sent(deaf).count(MARKED_CHUNK) == HELD_CHUNKS,
                         )
                 await deaf.closed.wait()
-                return audio_sent(deaf).count(marked)
+                return audio_sent(deaf).count(MARKED_CHUNK)
 
     assert asyncio.run(scenario()) == arriving
 
 
 def test_audio_still_held_as_the_context_is_left_is_not_written() -> None:
-    marked = b"\x5a\x5a" * 2400
-
     async def scenario() -> list[bytes]:
         working = DeafPeer(reads=True)
         async with serving_in_loop(working) as (origin, _):
             async with asyncio.timeout(10):
                 async with session_to(origin, _scenario()) as session:
                     assert isinstance(await anext(session.events()), SessionCreated)
-                    session.send(marked)
+                    session.send(MARKED_CHUNK)
                 await working.closed.wait()
         return audio_sent(working)
 
