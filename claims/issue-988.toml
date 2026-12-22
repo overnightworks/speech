@@ -1,0 +1,8 @@
+claim_id = "e5a119f2f1ab4763ba36d0548db058aa"
+agent = "Claude 92d2eb27-ceb9-4b7f-a3a3-0a07ecccf520"
+role = "builder"
+base = "38e5d6ff93581d94477b5ece5d53240edef14aa0"
+branch = "claude/issue-988-fake-marks-per-sentence"
+scope = ["packages/client/src/speech_client/testing", "packages/client/tests/test_speak.py", "packages/client/tests/test_speak_events.py", "packages/client/tests/test_speak_held.py", "packages/client/tests/test_testing.py", "packages/client/tests/test_voice_preference.py"]
+opened_commit = "8c42a0f456d1ff574673e4a8ad9786a5a456d881"
+whole_reason = "One answer type of the fake and the tests that build it."
