@@ -554,7 +554,8 @@ def test_a_failing_writer_ends_the_session_at_once_and_is_raised_from_leaving(
     assert asyncio.run(scenario()) == (True, None)
 
 
-@pytest.mark.parametrize("yields_before_cancel", range(9))
+# From 1: at 0 the writer has not taken the chunk, so leaving the context drops it.
+@pytest.mark.parametrize("yields_before_cancel", range(1, 9))
 def test_an_unexpected_failure_beats_a_cancel_landing_with_it(
     yields_before_cancel: int,
 ) -> None:
