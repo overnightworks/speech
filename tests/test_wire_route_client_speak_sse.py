@@ -12,6 +12,7 @@ from speech_client.speak import (
     SentenceMarks,
     SpeakingBounds,
     Speech,
+    SpokenChunk,
     speak_stream,
 )
 from speech_client.voice_preference import (
@@ -102,7 +103,7 @@ def _marked_preference(
 
 
 def _audio(items: list[MarkedStreamItem]) -> bytes:
-    return b"".join(item for item in items if isinstance(item, bytes))
+    return b"".join(item.wav for item in items if isinstance(item, SpokenChunk))
 
 
 def test_a_marked_stream_hands_over_each_sentences_audio_then_its_marks() -> None:
@@ -110,9 +111,9 @@ def test_a_marked_stream_hands_over_each_sentences_audio_then_its_marks() -> Non
     *items, end = _marked(FakeMarkingSpeaking())
 
     assert [type(item) for item in items] == [
-        bytes,
+        SpokenChunk,
         SentenceMarks,
-        bytes,
+        SpokenChunk,
         SentenceMarks,
     ]
     assert [item for item in items if isinstance(item, SentenceMarks)] == [
@@ -127,9 +128,7 @@ def test_the_audio_of_a_marked_stream_is_the_audio_of_the_default_stream() -> No
 
     *_, marked_end = marked = _marked(FakeMarkingSpeaking())
 
-    assert _audio(marked) == b"".join(
-        chunk for chunk in plain_chunks if isinstance(chunk, bytes)
-    )
+    assert _audio(marked) == _audio(plain_chunks)
     assert marked_end == plain_end
 
 
@@ -137,7 +136,7 @@ def test_the_default_stream_of_a_voice_that_marks_carries_no_marks() -> None:
     """WIRE-151: without `stream_format` the items are the audio and its end."""
     *items, end = _plain(FakeMarkingSpeaking())
 
-    assert all(isinstance(item, bytes) for item in items)
+    assert all(isinstance(item, SpokenChunk) for item in items)
     assert isinstance(end, Finished)
 
 
@@ -159,9 +158,9 @@ def test_a_marked_preference_names_the_voice_first_then_audio_marks_and_the_end(
 
     assert first == VoiceChosen(VoiceId.THORSTEN)
     assert [type(item) for item in items] == [
-        bytes,
+        SpokenChunk,
         SentenceMarks,
-        bytes,
+        SpokenChunk,
         SentenceMarks,
     ]
     assert isinstance(end, Finished)
@@ -181,5 +180,5 @@ def test_the_default_preference_stream_keeps_its_item_types() -> None:
     first, *items, end = _served(FakeMarkingSpeaking(), stream)
 
     assert isinstance(first, VoiceChosen)
-    assert all(isinstance(item, bytes) for item in items)
+    assert all(isinstance(item, SpokenChunk) for item in items)
     assert isinstance(end, Finished)

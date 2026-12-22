@@ -10,11 +10,15 @@ the GPU image to the small one. It streams the WAV as `speak_stream` does
 - `VoiceChosen`: the voice that speaks. The `instructions` go only to a voice
   that takes them (WIRE-142); for any other voice they are left out. It comes
   just before the first chunk, so a consumer knows the voice before any audio.
-- the `bytes` chunks of the WAV, and with `stream_format` `StreamFormat.SSE`
-  each sentence's `SentenceMarks` after its audio (`speech_client.speak`).
+- the audio: each piece is a `SpokenChunk`, the WAV bytes as received, the PCM16
+  samples they complete, the sample rate and how long they play; the first comes
+  once the WAV header is whole. With `stream_format` `StreamFormat.SSE` each
+  sentence's `SentenceMarks` follows its audio (`speech_client.speak`).
 - `Finished` with the exact seconds of audio, or a failure: `Refused`, `Busy`,
   `Cut`, `PastDeadline`, `OverCap`, `Malformed` or `Unreachable`, as for `speak`
-  (`speech_client.outcomes`). A failure before any chunk is the only item.
+  (`speech_client.outcomes`). A failure before any chunk is the only item,
+  except that a consumer holding the stream at `VoiceChosen` past the deadline
+  gets `PastDeadline` after it and no chunk.
   `Refused` is `unavailable` for the field `voice` when no voice of the
   preference is offered, or when every offered one answered `unavailable`. A
   health fetch that breaks the wire (a status other than 200, a body that is no
@@ -41,9 +45,11 @@ from typing import TYPE_CHECKING, Final, Literal, overload
 
 from speech_client._speech_stream import (
     Finished,
+    OpenedWav,
+    SpokenChunk,
+    open_wav,
     request_headers,
     speech_chunks,
-    with_length,
 )
 from speech_client._transport import checked_origin
 from speech_client.health import UnexpectedStatus, fetch_health
@@ -91,13 +97,14 @@ __all__ = [
     "Refused",
     "SpeakingBounds",
     "SpeechWithPreference",
+    "SpokenChunk",
     "Unreachable",
     "VoiceChosen",
     "speak_stream_with_preference",
 ]
 
 _HEALTH_BODY_LIMIT: Final = 64 * 1024
-# The stream is one WAV: `with_length` reads the length its header carries.
+# The stream is one WAV: `open_wav` reads its header.
 _AUDIO_FORMAT: Final = ResponseFormat.WAV
 
 
@@ -121,7 +128,7 @@ class VoiceChosen:
     voice: VoiceId
 
 
-type PreferenceStreamItem = VoiceChosen | bytes | Finished | StreamFailure
+type PreferenceStreamItem = VoiceChosen | SpokenChunk | Finished | StreamFailure
 type MarkedPreferenceStreamItem = PreferenceStreamItem | SentenceMarks
 
 
@@ -131,8 +138,8 @@ def _unhealthy(health: HealthOutcome) -> StreamFailure:
     return health
 
 
-def _is_unavailable(item: bytes | SentenceMarks | StreamFailure) -> bool:
-    return isinstance(item, Refused) and item.refusal == refusal(
+def _is_unavailable(failure: StreamFailure) -> bool:
+    return isinstance(failure, Refused) and failure.refusal == refusal(
         RefusalCode.UNAVAILABLE, "voice"
     )
 
@@ -215,24 +222,24 @@ def _checked_speakers(
 
 @dataclass(frozen=True, slots=True)
 class _Speaking:
-    """The voice that answered with audio, its first item and the items after it."""
+    """The voice that answered with audio and its stream, opened on its chunks."""
 
     chosen: VoiceChosen
-    first: bytes | SentenceMarks
+    opened: OpenedWav
     chunks: Generator[bytes | SentenceMarks | StreamFailure]
     seconds_left: Callable[[], float]
 
-    def resumed(self) -> Generator[bytes | SentenceMarks | StreamFailure]:
-        """The first item and the ones after it, unless the deadline passed.
+    def resumed(self) -> Generator[MarkedPreferenceStreamItem]:
+        """The first chunk and the items after it, unless the deadline passed.
 
-        The first item is already read, so no socket read ends it at the
+        The first chunk is already read, so no socket read ends it at the
         deadline; the consumer may have held the stream past it.
         """
         if self.seconds_left() <= 0:
             yield PastDeadline()
         else:
-            yield self.first
-            yield from self.chunks
+            yield self.opened.first
+            yield from self.opened.rest
 
 
 def _choose(
@@ -242,7 +249,7 @@ def _choose(
     headers: dict[str, str],
     stream_format: StreamFormat,
 ) -> _Speaking | StreamFailure:
-    """The first voice that does not answer `unavailable` before any audio."""
+    """The first voice that does not answer `unavailable` before its first chunk."""
     remaining = speakers
     began = monotonic()
     while True:
@@ -263,17 +270,17 @@ def _choose(
             _AUDIO_FORMAT,
             stream_format,
         )
-        first = next(chunks)
-        if isinstance(first, bytes | SentenceMarks):
+        opened = open_wav(chunks)
+        if isinstance(opened, OpenedWav):
             return _Speaking(
                 VoiceChosen(voice),
-                first,
+                opened,
                 chunks,
                 lambda: _seconds_left(service.deadline_seconds, began),
             )
         chunks.close()
-        if not _is_unavailable(first):
-            return first
+        if not _is_unavailable(opened):
+            return opened
         remaining = remaining[remaining.index(voice) + 1 :]
 
 
@@ -291,7 +298,7 @@ def _stream(
     else:
         with closing(speaking.chunks):
             yield speaking.chosen
-            yield from with_length(speaking.resumed())
+            yield from speaking.resumed()
 
 
 @overload

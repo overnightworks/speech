@@ -12,6 +12,7 @@ from speech_client.speak import (
     Finished,
     PastDeadline,
     SpeakingBounds,
+    SpokenChunk,
     speak,
     speak_stream,
 )
@@ -74,6 +75,7 @@ def test_an_answer_held_at_or_past_its_last_part_is_held_before_its_end(
 ) -> None:
     """The parts arrive and the last chunk does not, so the deadline ends the call."""
     answer = AudioAnswer(held_before=held_before)
+    header, samples = answer.parts
 
     with FakeSpeechService() as fake:
         fake.answer_speech(answer)
@@ -81,7 +83,11 @@ def test_an_answer_held_at_or_past_its_last_part_is_held_before_its_end(
             speak_stream(_bounds(fake.origin, DEADLINE_SECONDS), SPEECH, TOKENS)
         )
 
-    assert items == [*answer.parts, PastDeadline()]
+    assert items == [
+        SpokenChunk(header, b"", SAMPLE_RATE),
+        SpokenChunk(samples, samples, SAMPLE_RATE),
+        PastDeadline(),
+    ]
 
 
 def test_a_stream_paused_between_its_parts_finishes_once_the_rest_comes() -> None:
@@ -96,5 +102,8 @@ def test_a_stream_paused_between_its_parts_finishes_once_the_rest_comes() -> Non
         fake.release()
         remaining = list(stream)
 
-    assert arrived == first
-    assert remaining == [rest, Finished(200 / SAMPLE_RATE)]
+    assert arrived == SpokenChunk(first, rest, SAMPLE_RATE)
+    assert remaining == [
+        SpokenChunk(rest, rest, SAMPLE_RATE),
+        Finished(200 / SAMPLE_RATE),
+    ]

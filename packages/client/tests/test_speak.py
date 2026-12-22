@@ -11,6 +11,7 @@ import socket
 import struct
 import time
 from contextlib import nullcontext
+from itertools import repeat
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -38,10 +39,12 @@ from speech_client.speak import (
     Cut,
     Finished,
     Malformed,
+    OverCap,
     PastDeadline,
     Refused,
     SpeakingBounds,
     Spoken,
+    SpokenChunk,
     Unreachable,
     speak,
     speak_stream,
@@ -52,6 +55,10 @@ from speech_client.testing import (
     FakeSpeechService,
     RefusalAnswer,
     Sentence,
+)
+from speech_client.voice_preference import (
+    SpeechWithPreference,
+    speak_stream_with_preference,
 )
 from speech_client.wav_framing import (
     DATA_TAG,
@@ -181,6 +188,7 @@ _WAV_HEAD = head("200 OK", "Content-Type: audio/wav", "Transfer-Encoding: chunke
 _OGG_HEAD = head("200 OK", "Content-Type: audio/ogg", "Transfer-Encoding: chunked")
 _WAV_BODY = b"".join(AudioAnswer().parts)
 _OGG_BODY = b"OggS\0\0\0\0"
+_HEADER = wav_header(SAMPLE_RATE)
 
 
 def _refusal_response(
@@ -241,6 +249,7 @@ def test_a_server_that_drips_cannot_hold_the_call_past_the_deadline(
             speak_module,
             {
                 "Spoken",
+                "SpokenChunk",
                 "Finished",
                 "SpeakStreamItem",
                 "speak_stream",
@@ -266,6 +275,7 @@ def test_a_server_that_drips_cannot_hold_the_call_past_the_deadline(
                 "CallerTokens",
                 "SpeakingBounds",
                 "SpeechWithPreference",
+                "SpokenChunk",
                 "speak_stream_with_preference",
             },
             id="voice-preference",
@@ -766,20 +776,68 @@ def _streamed(raw: bytes, raw_listener: RawListener) -> list[SpeakStreamItem]:
 
 
 @pytest.mark.parametrize("piece_bytes", [1, 7, 1000])
-def test_the_stream_ends_with_the_exact_seconds_whatever_the_chunking(
+def test_the_chunks_hold_the_body_and_its_audio_whatever_the_chunking(
     piece_bytes: int,
 ) -> None:
-    """The length is counted from the PCM bytes, however the head is split."""
-    pcm = b"\x01\x00" * 4410
-    wav = wav_header(SAMPLE_RATE) + pcm
+    """The header is read once and the rate it names is on every chunk."""
+    rate = 24_000
+    pcm = bytes(range(256)) * 9 + b"\x07"
+    header = wav_header(rate)
+    wav = header + pcm
     parts = tuple(wav[at : at + piece_bytes] for at in range(0, len(wav), piece_bytes))
 
     with FakeSpeechService() as fake:
         fake.answer_speech(AudioAnswer(Sentence(parts)))
-        *pieces, end = _streamed_from(fake.origin)
+        *chunks, end = _streamed_from(fake.origin)
 
-    assert b"".join(pieces) == wav
-    assert end == Finished(len(pcm) // 2 / SAMPLE_RATE)
+    assert b"".join(chunk.wav for chunk in chunks) == wav
+    assert b"".join(chunk.pcm for chunk in chunks) == pcm[:-1]
+    assert chunks[0].wav.startswith(header)
+    assert {chunk.sample_rate for chunk in chunks} == {rate}
+    assert end == Finished(len(pcm) // 2 / rate)
+    assert sum(chunk.seconds for chunk in chunks) == pytest.approx(end.seconds)
+
+
+@pytest.mark.parametrize(
+    ("parts", "completed", "samples"),
+    [
+        pytest.param(
+            (_HEADER, b"\x01\x00\x02\x00"),
+            (b"", b"\x01\x00\x02\x00"),
+            (0, 2),
+            id="header-alone",
+        ),
+        pytest.param(
+            (_HEADER + b"\x01", b"\x00\x02\x00"),
+            (b"", b"\x01\x00\x02\x00"),
+            (0, 2),
+            id="sample-split-between-two-pieces",
+        ),
+        pytest.param(
+            (_HEADER + b"\x01\x00", b"\x02"),
+            (b"\x01\x00", b""),
+            (1, 0),
+            id="odd-last-byte",
+        ),
+    ],
+)
+def test_each_chunk_holds_its_bytes_and_the_samples_they_complete(
+    parts: tuple[bytes, ...], completed: tuple[bytes, ...], samples: tuple[int, ...]
+) -> None:
+    with FakeSpeechService() as fake:
+        fake.answer_speech(AudioAnswer(Sentence(parts)))
+        *chunks, end = _streamed_from(fake.origin)
+
+    assert chunks == list(map(SpokenChunk, parts, completed, repeat(SAMPLE_RATE)))
+    assert [chunk.seconds for chunk in chunks] == [n / SAMPLE_RATE for n in samples]
+    assert end == Finished(sum(samples) / SAMPLE_RATE)
+
+
+def test_a_chunk_is_shown_without_its_sound() -> None:
+    shown = repr(SpokenChunk(b"RIFF", b"\x01\x00", SAMPLE_RATE))
+
+    assert "RIFF" not in shown
+    assert "x01" not in shown
 
 
 def test_a_format_chunk_after_another_chunk_still_gives_the_exact_seconds() -> None:
@@ -791,45 +849,135 @@ def test_a_format_chunk_after_another_chunk_still_gives_the_exact_seconds() -> N
 
     with FakeSpeechService() as fake:
         fake.answer_speech(AudioAnswer(Sentence(parts)))
-        *pieces, end = _streamed_from(fake.origin)
+        *chunks, end = _streamed_from(fake.origin)
 
-    assert b"".join(pieces) == wav
+    assert b"".join(chunk.wav for chunk in chunks) == wav
     assert end == Finished(len(pcm) // 2 / SAMPLE_RATE)
 
 
-def test_a_head_whose_format_chunk_is_shorter_than_its_fields_is_malformed() -> None:
-    wav = struct.pack(
-        "<4sI4s4sI4sI",
-        RIFF_TAG,
-        STREAMING_DATA_SIZE,
-        WAVE_TAG,
-        FMT_TAG,
-        0,
-        DATA_TAG,
-        STREAMING_DATA_SIZE,
-    )
-    parts = tuple(wav[at : at + 1] for at in range(len(wav)))
-
-    with FakeSpeechService() as fake:
-        fake.answer_speech(AudioAnswer(Sentence(parts)))
-        streamed = _streamed_from(fake.origin)
-
-    assert streamed[-1] == Malformed()
+def _by_stream(service: SpeakingBounds) -> list[object]:
+    return list(speak_stream(service, SPEECH, TOKENS))
 
 
-def test_a_wav_without_audio_data_is_malformed_in_the_stream_and_the_blocking_call(
-    raw_listener: RawListener,
+def _by_preference(service: SpeakingBounds) -> list[object]:
+    speech = SpeechWithPreference(SPEECH.text, (VOICE,))
+    return list(speak_stream_with_preference(service, speech, TOKENS))
+
+
+def _by_speak(service: SpeakingBounds) -> list[object]:
+    return [_speak(service)]
+
+
+# A header that names no usable format, and pieces of one that never gets whole.
+_HALF_HEADER = _HEADER[:20]
+_NO_DATA = _HEADER[: _HEADER.rindex(DATA_TAG)]
+_NO_FORMAT = struct.pack(
+    "<4sI4s4sI", RIFF_TAG, STREAMING_DATA_SIZE, WAVE_TAG, DATA_TAG, STREAMING_DATA_SIZE
+)
+_SHORT_FORMAT = struct.pack(
+    "<4sI4s4sI4sI",
+    RIFF_TAG,
+    STREAMING_DATA_SIZE,
+    WAVE_TAG,
+    FMT_TAG,
+    0,
+    DATA_TAG,
+    STREAMING_DATA_SIZE,
+)
+_ZERO_RATE = wav_header(0)
+
+
+@pytest.mark.parametrize("call", [_by_stream, _by_preference, _by_speak])
+@pytest.mark.parametrize(
+    ("answer", "deadline_seconds", "cap_bytes", "failure"),
+    [
+        pytest.param(
+            AudioAnswer(Sentence((_HALF_HEADER,)), cut=True),
+            GENEROUS_DEADLINE_SECONDS,
+            CAP_BYTES,
+            Cut(),
+            id="cut-inside-the-header",
+        ),
+        pytest.param(
+            AudioAnswer(Sentence((_HALF_HEADER,)), held_before=1),
+            DEADLINE_SECONDS,
+            CAP_BYTES,
+            PastDeadline(),
+            id="stall-inside-the-header",
+        ),
+        pytest.param(
+            AudioAnswer(Sentence((_HALF_HEADER, _HEADER[20:]))),
+            GENEROUS_DEADLINE_SECONDS,
+            len(_HALF_HEADER),
+            OverCap(),
+            id="cap-inside-the-header",
+        ),
+        pytest.param(
+            AudioAnswer(Sentence((_NO_DATA,))),
+            GENEROUS_DEADLINE_SECONDS,
+            CAP_BYTES,
+            Malformed(),
+            id="no-data",
+        ),
+        pytest.param(
+            AudioAnswer(Sentence((_NO_FORMAT + b"\x01\x00",))),
+            GENEROUS_DEADLINE_SECONDS,
+            CAP_BYTES,
+            Malformed(),
+            id="no-format-before-data",
+        ),
+        pytest.param(
+            AudioAnswer(Sentence((_SHORT_FORMAT,))),
+            GENEROUS_DEADLINE_SECONDS,
+            CAP_BYTES,
+            Malformed(),
+            id="format-shorter-than-its-fields",
+        ),
+        pytest.param(
+            AudioAnswer(Sentence((_ZERO_RATE, b"\x01\x00"))),
+            GENEROUS_DEADLINE_SECONDS,
+            CAP_BYTES,
+            Malformed(),
+            id="rate-of-zero",
+        ),
+        pytest.param(
+            AudioAnswer(Sentence((_ZERO_RATE,)), held_before=1),
+            GENEROUS_DEADLINE_SECONDS,
+            CAP_BYTES,
+            Malformed(),
+            id="unusable-header-then-a-stall",
+        ),
+        pytest.param(
+            AudioAnswer(Sentence((_ZERO_RATE,)), cut=True),
+            GENEROUS_DEADLINE_SECONDS,
+            CAP_BYTES,
+            Malformed(),
+            id="unusable-header-then-a-cut",
+        ),
+        pytest.param(
+            AudioAnswer(Sentence((_ZERO_RATE, b"\x01\x00"))),
+            GENEROUS_DEADLINE_SECONDS,
+            len(_ZERO_RATE),
+            Malformed(),
+            id="unusable-header-then-the-cap",
+        ),
+    ],
+)
+def test_a_failure_before_the_first_chunk_is_the_only_item(
+    call: Callable[[SpeakingBounds], list[object]],
+    answer: AudioAnswer,
+    deadline_seconds: float,
+    cap_bytes: int,
+    failure: object,
 ) -> None:
-    """Both calls take the same terminal check: the blocking one is the stream's end."""
-    wav = wav_header(SAMPLE_RATE)
-    raw = _WAV_HEAD + chunk(wav[: wav.rindex(b"data")]) + chunk(b"")
+    """No voice is named and no audio leaves; an unusable header ends at once."""
+    with FakeSpeechService() as fake:
+        fake.answer_speech(answer)
+        items = call(
+            _bounds(fake.origin, deadline_seconds=deadline_seconds, cap_bytes=cap_bytes)
+        )
 
-    streamed = _streamed(raw, raw_listener)
-    with raw_listener(raw) as (base_url, _):
-        spoken = _speak(_bounds(base_url))
-
-    assert streamed[-1] == Malformed()
-    assert spoken == Malformed()
+    assert items == [failure]
 
 
 @pytest.mark.parametrize("body", [b"OggS" + bytes(64), b"OggS"], ids=["long", "short"])
@@ -877,4 +1025,5 @@ def test_a_stream_cut_off_after_audio_ends_cut_not_finished() -> None:
         fake.answer_speech(AudioAnswer(Sentence((wav,)), cut=True))
         items = _streamed_from(fake.origin)
 
-    assert items == [wav, Cut()]
+    header = wav_header(SAMPLE_RATE)
+    assert items == [SpokenChunk(wav, wav[len(header) :], SAMPLE_RATE), Cut()]

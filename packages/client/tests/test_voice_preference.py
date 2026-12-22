@@ -86,7 +86,7 @@ def test_the_first_voice_of_the_preference_that_is_offered_ready_speaks() -> Non
         first, *chunks, end = _stream(fake.origin, [VoiceId.RYAN, VoiceId.THORSTEN])
 
     assert first == VoiceChosen(VoiceId.RYAN)
-    assert b"".join(chunks) == AUDIO
+    assert b"".join(chunk.wav for chunk in chunks) == AUDIO
     assert end == Finished(4 / SAMPLE_RATE)
     assert _asked_voices(fake) == (VoiceId.RYAN,)
 
@@ -166,7 +166,7 @@ def test_a_voice_that_turns_unavailable_mid_call_hands_over_to_the_next_offered(
         first, *chunks, end = _stream(fake.origin, preference, instructions=TONE)
 
     assert first == VoiceChosen(VoiceId.KERSTIN)
-    assert b"".join(chunks) == AUDIO
+    assert b"".join(chunk.wav for chunk in chunks) == AUDIO
     assert isinstance(end, Finished)
     assert _asked_voices(fake) == (VoiceId.RYAN, VoiceId.KERSTIN)
 
@@ -336,6 +336,6 @@ def test_the_stream_ends_as_the_failure_after_a_chunk_and_tries_no_other_voice()
         first, *chunks, end = _stream(fake.origin, [VoiceId.RYAN, VoiceId.THORSTEN])
 
     assert first == VoiceChosen(VoiceId.RYAN)
-    assert b"".join(chunks) == AUDIO
+    assert b"".join(chunk.wav for chunk in chunks) == AUDIO
     assert end == Cut()
     assert _asked_voices(fake) == (VoiceId.RYAN,)

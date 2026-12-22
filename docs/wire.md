@@ -30,6 +30,9 @@ validation error before the network.
 `speak_stream` and `speak_stream_with_preference` take `stream_format` `sse`
 (WIRE-158) and then also yield each sentence's `SentenceMarks` after its audio;
 a stream that ends without `done` ends `Cut`. Their items are unchanged without it.
+Each piece of audio is a `SpokenChunk`: the WAV bytes as received, the PCM16 samples
+they complete, the sample rate and how long they play; the first comes once the WAV
+header is whole.
 `speech_client.voice_preference` speaks a `SpeechWithPreference`, a text with an
 ordered preference of voices instead of one voice: it reads health, speaks with the
 first voice that `speaking.voices` offers as `ready` in the requested language, sends

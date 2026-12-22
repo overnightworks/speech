@@ -25,6 +25,7 @@ from speech_client.speak import (
     SpeakingBounds,
     Speech,
     Spoken,
+    SpokenChunk,
     speak,
     speak_stream,
 )
@@ -354,10 +355,12 @@ def test_the_stream_carries_the_wav_and_ends_with_the_exact_seconds() -> None:
     assert isinstance(spoken, Spoken)
 
     *chunks, end = streamed
-    assert all(isinstance(chunk, bytes) for chunk in chunks)
-    assert b"".join(chunks) == spoken.audio
+    assert all(isinstance(chunk, SpokenChunk) for chunk in chunks)
+    assert b"".join(chunk.wav for chunk in chunks) == spoken.audio
     assert isinstance(end, Finished)
     pcm = spoken.audio.split(b"data", 1)[1][4:]  # after the chunk id and size
+    assert b"".join(chunk.pcm for chunk in chunks) == pcm
+    assert {chunk.sample_rate for chunk in chunks} == {SPEAK_SAMPLE_RATE}
     assert end.seconds == len(pcm) // 2 / SPEAK_SAMPLE_RATE
 
 
@@ -373,7 +376,7 @@ def test_the_stream_hands_over_the_first_audio_while_the_voice_still_renders() -
             still_rendering = not voice.release_last_chunk.is_set()
             voice.release_all()
             rest = await asyncio.to_thread(list, stream)
-            return still_rendering and isinstance(first, bytes), rest
+            return still_rendering and isinstance(first, SpokenChunk), rest
 
     first_came_early, rest = asyncio.run(scenario())
 
@@ -407,7 +410,7 @@ def test_a_streamed_preference_hands_over_the_first_audio_while_the_voice_render
             still_rendering = not voice.release_last_chunk.is_set()
             voice.release_all()
             rest = await asyncio.to_thread(list, items)
-            return still_rendering and isinstance(first, bytes), chosen, rest
+            return still_rendering and isinstance(first, SpokenChunk), chosen, rest
 
     first_came_early, chosen, rest = asyncio.run(scenario())
 

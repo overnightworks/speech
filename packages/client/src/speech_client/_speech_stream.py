@@ -75,9 +75,23 @@ type StreamFailure = (
     Refused | Busy | Cut | PastDeadline | OverCap | Malformed | Unreachable
 )
 type SpeakOutcome = Spoken | StreamFailure
-type SpeakStreamItem = bytes | Finished | StreamFailure
+type SpeakStreamItem = SpokenChunk | Finished | StreamFailure
 type MarkedStreamItem = SpeakStreamItem | SentenceMarks
 type _Content = bytes | SentenceMarks | OverCap | Malformed | Cut
+
+
+@dataclass(frozen=True, slots=True)
+class SpokenChunk:
+    """One piece of the WAV: the bytes as received and the samples they complete."""
+
+    wav: bytes = field(repr=False)
+    pcm: bytes = field(repr=False)
+    sample_rate: int
+
+    @property
+    def seconds(self) -> float:
+        """How long `pcm` plays."""
+        return _pcm_seconds(len(self.pcm), self.sample_rate)
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +99,11 @@ class Finished:
     """The body ended whole, and the audio it carried lasted exactly `seconds`."""
 
     seconds: float
+
+
+def _pcm_seconds(pcm_bytes: int, sample_rate: int) -> float:
+    """How long the whole samples of `pcm_bytes` play at `sample_rate`."""
+    return pcm_bytes // PcmFormat.sample_bytes / sample_rate
 
 
 def _judged_head(head: bytearray, response_format: ResponseFormat) -> bytes | Malformed:
@@ -210,42 +229,48 @@ def _answer(
         yield _refusal(response)
 
 
-def _wav_start(head: bytes) -> tuple[int, int] | None:
-    """The PCM offset and rate of `head`, or `None` until a `fmt ` precedes `data`."""
+def _wav_start(head: bytes) -> tuple[int, int] | Malformed | None:
+    """The PCM offset and rate of `head`, or `None` until it reaches `data`.
+
+    A `data` without a usable `fmt ` before it is `Malformed`: nothing after it
+    can repair the header.
+    """
     for chunk in riff_chunks(head):
         if chunk.tag == DATA_TAG:
-            pcm_at = chunk.start + CHUNK_HEADER_BYTES
             format_chunk = wav_format(head[: chunk.start])
-            return None if format_chunk is None else (pcm_at, format_chunk.rate)
+            if format_chunk is None or format_chunk.rate == 0:
+                return Malformed()
+            return chunk.start + CHUNK_HEADER_BYTES, format_chunk.rate
     return None
 
 
-class _WavLength:
-    """The audio length of a WAV that arrives in pieces, counted from its PCM bytes."""
+class _Samples:
+    """The whole PCM16 samples of a WAV's audio, cut from pieces that may split one."""
 
-    def __init__(self) -> None:
-        self._head = bytearray()
+    def __init__(self, sample_rate: int) -> None:
+        self._sample_rate = sample_rate
+        self._split = b""
         self._pcm_bytes = 0
-        self._sample_rate = 0
-        self._in_data = False
 
-    def feed(self, piece: bytes) -> None:
-        if self._in_data:
-            self._pcm_bytes += len(piece)
-            return
-        self._head += piece
-        start = _wav_start(bytes(self._head))
-        if start is not None:
-            pcm_at, self._sample_rate = start
-            self._in_data = True
-            self._pcm_bytes = len(self._head) - pcm_at
-            self._head.clear()
+    def chunk(self, wav: bytes, audio: bytes) -> SpokenChunk:
+        """The item of `wav`, whose part `audio` is PCM."""
+        pending = self._split + audio
+        whole = len(pending) - len(pending) % PcmFormat.sample_bytes
+        self._split = pending[whole:]
+        self._pcm_bytes += whole
+        return SpokenChunk(wav, pending[:whole], self._sample_rate)
 
-    def seconds(self) -> float | None:
-        """The exact seconds fed, or `None` if the body holds no usable `data`."""
-        if not self._in_data or self._sample_rate == 0:
-            return None
-        return self._pcm_bytes // PcmFormat.sample_bytes / self._sample_rate
+    def finished(self) -> Finished:
+        """The end of a body whose samples were all cut."""
+        return Finished(_pcm_seconds(self._pcm_bytes, self._sample_rate))
+
+
+@dataclass(frozen=True, slots=True)
+class OpenedWav:
+    """A stream whose WAV header is whole: its first chunk and the items after it."""
+
+    first: SpokenChunk
+    rest: Generator[MarkedStreamItem]
 
 
 def request_headers(tokens: CallerTokens, traceparent: str | None) -> dict[str, str]:
@@ -280,17 +305,52 @@ def speech_chunks(
     )
 
 
+def _after_header(
+    samples: _Samples, chunks: Generator[bytes | SentenceMarks | StreamFailure]
+) -> Generator[MarkedStreamItem]:
+    for item in chunks:
+        if isinstance(item, bytes):
+            yield samples.chunk(item, item)
+        else:
+            yield item
+            if not isinstance(item, SentenceMarks):
+                return
+    yield samples.finished()
+
+
+def open_wav(
+    chunks: Generator[bytes | SentenceMarks | StreamFailure],
+) -> OpenedWav | StreamFailure:
+    """Read `chunks` until the WAV header is whole, or to the failure before that.
+
+    The caller closes `chunks`.
+    """
+    head = bytearray()
+    for item in chunks:
+        if isinstance(item, SentenceMarks):
+            return Malformed()
+        if not isinstance(item, bytes):
+            return item
+        head += item
+        start = _wav_start(bytes(head))
+        if isinstance(start, Malformed):
+            return start
+        if start is not None:
+            pcm_at, sample_rate = start
+            samples = _Samples(sample_rate)
+            first = samples.chunk(bytes(head), bytes(head[pcm_at:]))
+            return OpenedWav(first, _after_header(samples, chunks))
+    return Malformed()
+
+
 def with_length(
     chunks: Generator[bytes | SentenceMarks | StreamFailure],
 ) -> Generator[MarkedStreamItem]:
-    length = _WavLength()
+    """The WAV's `chunks` as items that say how long they play, then `Finished`."""
     with closing(chunks):
-        for item in chunks:
-            yield item
-            if isinstance(item, SentenceMarks):
-                continue
-            if not isinstance(item, bytes):
-                return
-            length.feed(item)
-    seconds = length.seconds()
-    yield Malformed() if seconds is None else Finished(seconds)
+        opened = open_wav(chunks)
+        if isinstance(opened, OpenedWav):
+            yield opened.first
+            yield from opened.rest
+        else:
+            yield opened
