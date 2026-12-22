@@ -500,7 +500,7 @@ def _timed_models() -> list[object]:
 def test_a_time_that_is_not_finite_or_is_negative_is_refused(
     timed: Word | Sound, field: str, seconds: float
 ) -> None:
-    """WIRE-153, WIRE-159: a time of a word or a sound is finite and not negative."""
+    """WIRE-182: a time of a word or a sound is finite and not negative."""
     model = type(timed)
     payload = timed.model_dump() | {field: seconds}
 
@@ -524,7 +524,7 @@ def test_a_time_of_zero_is_a_time(timed: Word | Sound, field: str) -> None:
     ids=["nan", "infinity", "minus-infinity", "negative", "too-large-for-a-float"],
 )
 def test_a_marks_event_with_a_time_that_is_no_time_is_no_event(number: str) -> None:
-    """WIRE-153: `read_audio_event` reports such a marks event as `ValueError`."""
+    """WIRE-182: `read_audio_event` reports such a marks event as `ValueError`."""
     marks = SentenceMarks(sounds=(Sound(ipa="a", start=0.25, end=0.5),))
     frame = marks_event(marks).rstrip()
     assert read_audio_event(frame) == marks

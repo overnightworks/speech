@@ -296,6 +296,19 @@ def test_the_request_asks_for_sse_and_the_default_request_does_not_name_it(
                 s.delta(s.wav),
                 audio_event(
                     AudioEventType.MARKS,
+                    words=[s.word.model_dump(mode="json") | {"end": -0.1}],
+                    sounds=None,
+                ),
+                s.done,
+            ),
+            Malformed(),
+            id="a-word-with-a-time-that-is-no-time",
+        ),
+        pytest.param(
+            lambda s: s.answer(
+                s.delta(s.wav),
+                audio_event(
+                    AudioEventType.MARKS,
                     words=None,
                     sounds=[{"ipa": "a", "start": 0, "end": 1, "estimated": "yes"}],
                 ),
@@ -319,7 +332,7 @@ def test_a_stream_that_breaks_the_wire_ends_as_that_failure_and_never_finished(
     scenario: Scenario,
     raw_listener: RawListener,
 ) -> None:
-    """WIRE-158: a stream without `done` failed; what is no event breaks the wire."""
+    """WIRE-158, WIRE-183: no `done` is a failure; what is no event breaks the wire."""
     with raw_listener(answer(scenario)) as (base_url, _):
         items = scenario.stream(base_url)
 
