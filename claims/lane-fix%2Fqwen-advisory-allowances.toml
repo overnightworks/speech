@@ -1,7 +1,0 @@
-claim_id = "9f5a14804fbb4326b8ae3200309c4b01"
-agent = "Claude 92d2eb27-ceb9-4b7f-a3a3-0a07ecccf520"
-role = "builder"
-base = "7ae3b0b62addcc2a625ef2f5f984f1a178c07989"
-branch = "fix/qwen-advisory-allowances"
-scope = ["quality/config.toml"]
-opened_commit = "fccf519017868e719d1cbad7354f7f421101f643"
