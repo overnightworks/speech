@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from packages.client.tests.support.hearing_support import (
+    DeafPeer,
     SessionScenario,
     serving,
     session_to,
@@ -44,6 +45,9 @@ if TYPE_CHECKING:
 BOUND = ReconnectBound(attempts=3, pause_seconds=0.05, within_seconds=3)
 CHUNK_MS = 100
 CHUNK = bytes(SessionInput().format.rate * PcmFormat.sample_bytes * CHUNK_MS // 1000)
+# Audio a test can tell from every other chunk, and how many of them it holds back.
+MARKED_CHUNK = b"\x5a" * len(CHUNK)
+HELD_CHUNKS = 20
 WHOLE_RUN_SECONDS = 15
 UNAVAILABLE = RefusalAnswer(refusal(RefusalCode.UNAVAILABLE))
 ANSWERS_THEN_DRAINS = SessionAnswer(
@@ -162,7 +166,7 @@ async def collected(session: HearingSession) -> list[ServerEvent | Reconnected]:
     return [event async for event in session.events()]
 
 
-def audio_sent(served: ServedSession) -> list[bytes]:
+def audio_sent(served: ServedSession | DeafPeer) -> list[bytes]:
     """The audio chunks the client sent to `served`, in order."""
     events = (parse_client_event(frame) for frame in served.frames)
     return [

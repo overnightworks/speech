@@ -33,14 +33,17 @@ the browser hop at once, and the end is hard: a frame the relay receives, or an
 event the session yields, after `app_ended` is set, also when it was set before
 the call, reaches neither the session nor `on_event`, and the hop returns
 `AppEnded`. A browser that disconnects in the same pass still ends the hop as
-`BrowserLeft`. Two limits stay: frames the relay accepted before the end and the
-session still holds may be written to the service until the session is left (at
-most the session's held limit), and an `on_event` call already running when
-the end is set is cancelled.
+`BrowserLeft`. An `on_event` call already running when the end is set is
+cancelled.
+However the hop ends, a cancel of `relay` included, the relay ends the session
+before it waits for the app's `on_event` or for the browser's close: once the hop
+has ended no held audio is written, only what the socket already took may still
+arrive.
 `relay` itself returns when the session has closed: within the socket's close
-timeout, or at the session's deadline when the service no longer reads. A cancel
-of `relay`, a caller's timeout included, aborts the service socket at once,
-without a close handshake, whenever it lands, and leaves no task behind.
+timeout, or at the session's deadline if that ends sooner. A cancel of `relay`,
+a caller's timeout included, does not wait for that close, whenever it lands, and
+leaves no task behind: a service socket still open once a running `on_event` call
+has returned is aborted, without a close handshake.
 `relay` enters and leaves `session` itself: pass it unentered. A failure of
 `on_event` or of `on_text` is raised, and no task the relay started outlives it;
 the browser socket is then left to the app, as for the token source's. A text
@@ -231,6 +234,8 @@ async def relay(
         try:
             await asyncio.wait(ends, return_when=asyncio.FIRST_COMPLETED)
         finally:
+            # Before any wait, so nothing held is written while the hop winds up.
+            session.end()
             for end in ends:
                 end.cancel()
             await asyncio.gather(*ends, return_exceptions=True)
