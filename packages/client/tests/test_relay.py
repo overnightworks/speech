@@ -18,7 +18,16 @@ from packages.client.tests.support.elapsed_support import (
     seconds_to_cancel_after_end,
     well_before,
 )
-from packages.client.tests.support.hearing_support import fixed_tokens
+from packages.client.tests.support.hearing_support import (
+    DeafPeer,
+    SessionScenario,
+    fixed_tokens,
+    flood_until_paused,
+    serving_in_loop,
+    session_to,
+    tap_connections,
+)
+from packages.client.tests.support.reconnect_support import audio_sent
 from speech_client.hearing import (
     OPENING_SECONDS,
     Closed,
@@ -38,6 +47,7 @@ from speech_client.outcomes import (
 )
 from speech_client.realtime_wire import (
     DurationUsage,
+    SessionCreated,
     TranscriptCompleted,
     TranscriptDelta,
     TranscriptLanguage,
@@ -50,6 +60,7 @@ from speech_client.relay import (
     RuleBroken,
     relay,
 )
+from speech_client.testing import wait_until
 from speech_client.wire import Language, RefusalCode, refusal
 
 pytestmark = pytest.mark.integration
@@ -59,7 +70,7 @@ if TYPE_CHECKING:
 
     from websockets.asyncio.server import ServerConnection
 
-    from speech_client.hearing import CallerTokens, HearingOutcome
+    from speech_client.hearing import CallerTokens, HearingOutcome, Reconnected
     from speech_client.realtime_wire import ServerEvent
     from speech_client.relay import RelayOutcome
 
@@ -133,6 +144,9 @@ class _Session:
 
     def send(self, pcm: bytes) -> None:
         self.sent.append(pcm)
+
+    def end(self) -> None:
+        """The hop has ended; nothing is held here to drop."""
 
     async def events(self) -> AsyncIterator[ServerEvent]:
         for index, event in enumerate(self._events):
@@ -702,3 +716,75 @@ def test_a_service_that_does_not_open_ends_the_hop_with_the_service_failed_close
     assert outcome == Unreachable()
     assert closed_with == [HopClose.SERVICE_FAILED]
     assert elapsed < well_before(CLOSE_TIMEOUT_SECONDS)
+
+
+class _SlowClose(_Browser):
+    """A browser whose close hangs until released.
+
+    It records what the session's outcome was as it was handed its code.
+    """
+
+    def __init__(self, session: HearingSession) -> None:
+        super().__init__([])
+        self._session = session
+        self.outcome_at_close: HearingOutcome | None = None
+        self.closing = asyncio.Event()
+        self.released = asyncio.Event()
+
+    async def close(self, code: int) -> None:
+        self.outcome_at_close = self._session.outcome
+        await super().close(code)
+        self.closing.set()
+        await self.released.wait()
+
+
+def test_audio_held_when_the_hop_ends_is_not_written_while_the_browser_closes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connections = tap_connections(monkeypatch)
+    marked = b"\x5a\x5a" * 2400
+    held_chunks = 20
+
+    async def scenario() -> tuple[RelayOutcome, _SlowClose, int]:
+        app_ended = asyncio.Event()
+        opened = asyncio.Event()
+
+        async def on_event(event: ServerEvent | Reconnected) -> None:
+            if isinstance(event, SessionCreated):
+                opened.set()
+
+        deaf = DeafPeer()
+        async with serving_in_loop(deaf) as (origin, _):
+            session = session_to(
+                origin,
+                SessionScenario(deadline_seconds=30, held_limit_bytes=1024 * 1024),
+            )
+            browser = _SlowClose(session)
+            async with asyncio.timeout(10):
+                hop = asyncio.create_task(
+                    relay(browser, session, app_ended=app_ended, on_event=on_event)
+                )
+                await opened.wait()
+                await flood_until_paused(session, connections)
+                for _ in range(held_chunks):
+                    session.send(marked)
+                app_ended.set()
+                await browser.closing.wait()
+                deaf.reads_again.set()
+                await asyncio.to_thread(
+                    wait_until,
+                    lambda: (
+                        deaf.closed.is_set()
+                        or audio_sent(deaf).count(marked) == held_chunks
+                    ),
+                )
+                browser.released.set()
+                ended = await hop
+            return ended, browser, audio_sent(deaf).count(marked)
+
+    ended, browser, arrived = asyncio.run(scenario())
+
+    assert ended == AppEnded()
+    assert browser.closed_with == [HopClose.NORMAL]
+    assert browser.outcome_at_close is None
+    assert arrived == 0

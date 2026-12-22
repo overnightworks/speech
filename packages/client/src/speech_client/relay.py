@@ -33,12 +33,13 @@ the browser hop at once, and the end is hard: a frame the relay receives, or an
 event the session yields, after `app_ended` is set, also when it was set before
 the call, reaches neither the session nor `on_event`, and the hop returns
 `AppEnded`. A browser that disconnects in the same pass still ends the hop as
-`BrowserLeft`. Two limits stay: frames the relay accepted before the end and the
-session still holds may be written to the service until the session is left (at
-most the session's held limit), and an `on_event` call already running when
-the end is set is cancelled.
+`BrowserLeft`. An `on_event` call already running when the end is set is
+cancelled.
+However the hop ends, the relay ends the session before it closes the browser:
+once the hop has ended no held audio is written, only what the socket already
+took may still arrive.
 `relay` itself returns when the session has closed: within the socket's close
-timeout, or at the session's deadline when the service no longer reads. A cancel
+timeout, or at the session's deadline if that ends sooner. A cancel
 of `relay`, a caller's timeout included, aborts the service socket at once,
 without a close handshake, whenever it lands, and leaves no task behind.
 `relay` enters and leaves `session` itself: pass it unentered. A failure of
@@ -230,6 +231,8 @@ async def relay(
         ]
         try:
             await asyncio.wait(ends, return_when=asyncio.FIRST_COMPLETED)
+            # Before any wait, so nothing held is written while the hop winds up.
+            session.end()
         finally:
             for end in ends:
                 end.cancel()

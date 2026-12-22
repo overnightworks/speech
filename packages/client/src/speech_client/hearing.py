@@ -42,8 +42,12 @@ tokens a source returns.
   over ends the session with `OverCap`, at any moment. A chunk leaves the held
   audio when its write begins, and audio is written only after the session's
   `session.created`. `NEEDED_HOLD_BYTES` is the limit that covers the opening
-  bound and a whole reconnect. There is no commit: the service ends turns
-  itself (WIRE-65), and a commit with no audio is refused (WIRE-64).
+  bound, the write bound and a whole reconnect together. There is no commit: the
+  service ends turns itself (WIRE-65), and a commit with no audio is refused
+  (WIRE-64).
+- `end()` ends the hearing in order without waiting for the close: audio still
+  held is dropped, and only what the socket already took may still arrive. The
+  outcome is `Closed` unless another end was decided before.
 - `events()` yields the typed server events until the session ends, and the
   client-side `Reconnected` between two wire sessions.
 - `outcome` is `None` while the session runs and one `HearingOutcome` after
@@ -68,6 +72,12 @@ tokens a source returns.
     opening: the token source, the handshake and the wait for the first event, which
     the service sends first. A service that does not speak by then ends the opening
     with `Unreachable`; a strictly smaller deadline wins.
+
+Each write on an open session is bounded by `WRITE_SECONDS`. A write that does not
+finish by then, as when the network dies silently or the service stops reading,
+aborts the connection, which the reconnect rule below reads as a cut. Audio that
+never fills the socket is not noticed by a write; the socket's keepalive cuts
+such a connection.
 
 Once the hearing has had one successful opening, a session that closes with
 `DRAIN_CLOSE_CODE` or is cut after its `session.created`, having sent no `error` and no
@@ -98,10 +108,12 @@ A failure outside these outcomes ends the session at once; `outcome` stays
 A caller reads `events()` while it sends: the session waits for the caller to
 take an event before it reads the next one.
 
-Leaving the context in order closes the connection with the normal code, within
-the socket's close timeout, at the deadline or, before the first event, at the
-opening bound, which then keeps the end's outcome. Leaving under cancellation, or a
-cancel while leaving, aborts the connection at once, without a close handshake.
+Leaving the context in order ends the hearing as `end()` does and closes the
+connection with the normal code. Every close, also of an end already decided, is
+over within the socket's close timeout, at the deadline or, before the first
+event, at the opening bound, which then keeps the end's outcome. Leaving under
+cancellation, or a cancel while leaving, aborts the connection at once, without a
+close handshake.
 """
 
 from __future__ import annotations
@@ -186,6 +198,7 @@ __all__ = [
     "NEEDED_HOLD_BYTES",
     "OPENING_SECONDS",
     "RECONNECT_BOUND",
+    "WRITE_SECONDS",
     "Busy",
     "CallerTokens",
     "Closed",
@@ -250,11 +263,13 @@ class Reconnected:
 
 
 OPENING_SECONDS: Final = 5.0
+WRITE_SECONDS: Final = 5.0
 RECONNECT_BOUND: Final = ReconnectBound(
     attempts=5, pause_seconds=0.5, within_seconds=10
 )
 NEEDED_HOLD_BYTES: Final = int(
-    max(OPENING_SECONDS, RECONNECT_BOUND.within_seconds) * INPUT_BYTES_PER_SECOND
+    (OPENING_SECONDS + WRITE_SECONDS + RECONNECT_BOUND.within_seconds)
+    * INPUT_BYTES_PER_SECOND
 )
 
 
@@ -336,6 +351,11 @@ async def _abandoned(opening: asyncio.Task[ClientConnection | NoToken]) -> None:
                 opened.transport.abort()
 
 
+async def _send_within_bound(socket: ClientConnection, message: str) -> None:
+    async with asyncio.timeout(WRITE_SECONDS):
+        await socket.send(message)
+
+
 def _refusal_outcome(refused: InvalidStatus) -> HearingOutcome:
     answer = refused.response
     return refusal_outcome(answer.status_code, answer.headers, answer.body)
@@ -398,11 +418,11 @@ class HearingSession:
         traceback: TracebackType | None,
     ) -> None:
         """Close the connection and wait until the session is gone."""
-        runner, end = self._entered()
+        runner, _ = self._entered()
         if left_under_cancellation(exception):
             runner.cancel()
-        elif not end.done():
-            end.set_result(Closed())
+        else:
+            self.end()
         # A cancel landing while the runner runs is passed to it and raised here; after
         # it, asyncio raises it here or at the next await. Nothing absorbs it.
         await runner
@@ -412,6 +432,14 @@ class HearingSession:
             message = "the session is used outside `async with`"
             raise RuntimeError(message)
         return self._runner, self._end
+
+    def end(self) -> None:
+        """End the hearing in order, without waiting for the close; see the module."""
+        _, end = self._entered()
+        self._held.clear()
+        self._held_bytes = 0
+        if not end.done():
+            end.set_result(Closed())
 
     def send(self, pcm: bytes) -> None:
         """Queue PCM16 audio; past the held limit the session ends with `OverCap`."""
@@ -536,7 +564,10 @@ class HearingSession:
         try:
             await socket.send(self._update)
             wire.ended = await self._converse(socket, end, opening, wire)
-            await socket.close()
+            # websockets' close waits for a paused transport before its own
+            # close timeout starts to count.
+            async with asyncio.timeout(socket.close_timeout):
+                await socket.close()
             return wire.ended
         finally:
             # websockets aborts only on its close timeout, not on a cancelled
@@ -678,15 +709,20 @@ class HearingSession:
         # The reader tells how the connection ended.
         with contextlib.suppress(ConnectionClosed):
             await wire.opened.wait()
-            while True:
-                moment = self._moments.take_due(self._written_bytes, wire.offset_ms)
-                if moment is not None:
-                    await socket.send(moment)
-                elif self._held:
-                    pcm = self._held.popleft()
-                    self._held_bytes -= len(pcm)
-                    self._written_bytes += len(pcm)
-                    await socket.send(audio_append(pcm))
-                else:
-                    self._held_changed.clear()
-                    await self._held_changed.wait()
+            try:
+                while True:
+                    moment = self._moments.take_due(self._written_bytes, wire.offset_ms)
+                    if moment is not None:
+                        await _send_within_bound(socket, moment)
+                    elif self._held:
+                        pcm = self._held.popleft()
+                        self._held_bytes -= len(pcm)
+                        self._written_bytes += len(pcm)
+                        await _send_within_bound(socket, audio_append(pcm))
+                    else:
+                        self._held_changed.clear()
+                        await self._held_changed.wait()
+            except TimeoutError:
+                # Releases every wait on the transport, a keepalive ping's too,
+                # which close() alone would not.
+                socket.transport.abort()

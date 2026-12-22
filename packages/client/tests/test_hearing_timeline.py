@@ -40,6 +40,7 @@ from speech_client.hearing import (
     NEEDED_HOLD_BYTES,
     OPENING_SECONDS,
     RECONNECT_BOUND,
+    WRITE_SECONDS,
     Closed,
     ReconnectCause,
     Reconnected,
@@ -138,10 +139,12 @@ def test_one_byte_over_the_held_limit_ends_the_hearing_during_a_pause() -> None:
     assert elapsed < well_before(pause_seconds)
 
 
-def test_the_needed_hold_covers_the_opening_bound_and_the_reconnect_bound() -> None:
+def test_the_needed_hold_covers_the_opening_write_and_reconnect_bounds_together() -> (
+    None
+):
     audio_rate = SessionInput().format.rate * PcmFormat.sample_bytes
-    assert OPENING_SECONDS * audio_rate <= NEEDED_HOLD_BYTES
-    assert RECONNECT_BOUND.within_seconds * audio_rate <= NEEDED_HOLD_BYTES
+    together = OPENING_SECONDS + WRITE_SECONDS + RECONNECT_BOUND.within_seconds
+    assert together * audio_rate <= NEEDED_HOLD_BYTES
 
 
 @pytest.mark.parametrize(
@@ -156,13 +159,15 @@ def test_the_needed_hold_is_held_through_a_reconnect_and_one_sample_more_is_not(
 ) -> None:
     async def scenario() -> tuple[HearingOutcome | None, list[ServedSession]]:
         tokens = Tokens(2)
-        with serving(DRAINS, reads(2)) as fake:
+        with serving(DRAINS, reads(3)) as fake:
             session = session_to(
                 fake.origin, holding_scenario(NEEDED_HOLD_BYTES, tokens)
             )
             async with session:
                 await tokens.reached(2)
-                session.send(bytes(NEEDED_HOLD_BYTES - 2))
+                # In parts, each within the message size the fake takes.
+                session.send(bytes(NEEDED_HOLD_BYTES // 2))
+                session.send(bytes(NEEDED_HOLD_BYTES // 2 - 2))
                 session.send(bytes(2 + extra_bytes))
                 tokens.release(2)
                 async with asyncio.timeout(WHOLE_RUN_SECONDS):

@@ -67,10 +67,11 @@ stayed open; no timer of it runs while a session is open, so a reopened session 
 stays open, silent or not, runs to the hearing deadline. Any other refusal or
 `Malformed` ends the hearing with it, and a bound that runs out ends it with
 `ReconnectFailed`. Audio is held under the caller's byte limit meanwhile
-(`NEEDED_HOLD_BYTES` covers the opening bound and a whole reconnect), a chunk leaves the
-held audio when its write begins and is never written again, and audio is written only
-after a session's `session.created`. The positions of `speech_started` and
-`speech_stopped` lie on one audio timeline across sessions: the service's position plus
+(`NEEDED_HOLD_BYTES` covers the opening bound, the write bound and a whole reconnect
+together), a chunk leaves the held audio when its write begins and is never written again,
+and audio is written only after a session's `session.created`. The positions of
+`speech_started` and `speech_stopped` lie on one audio timeline across sessions: the
+service's position plus
 the audio of every chunk whose write began on an earlier session, in whole milliseconds,
 rounded down, lost audio included. Before the new session's events `events()` yields
 `Reconnected` (a client-side record, no wire event): its cause (`DRAIN` or `CUT`) and
@@ -86,8 +87,10 @@ start. `speech_client.relay` relays a browser's binary audio frames to such a se
 for an app's server and hands the app the typed events, never the browser; it ends the
 hop when the browser leaves, breaks a frame rule or the app ends it, and closes the
 browser with a code of its own (`NoToken` closes it in order, `ReconnectFailed` as a
-service failure). A text frame of the page's own reaches the app's `on_text` unread,
-bounded like every frame; without `on_text` it breaks the frame rule as `TEXT_FRAME`.
+service failure). Once the hop has ended no held audio is written, only what the socket
+already took may still arrive; the relay ends the hearing and then closes the browser. A
+text frame of the page's own reaches the app's `on_text` unread, bounded like every frame;
+without `on_text` it breaks the frame rule as `TEXT_FRAME`.
 `speech_client.utterances` builds the session on top of the relay and hands the app
 finished utterances (text, language, audio positions, the item's id and the turn's
 `traceparent`, WIRE-150), optionally the text so far, a `Reconnected` (it forgets the
@@ -98,6 +101,9 @@ old session's unfinished items), or the code of a failed item or of an `error` e
 - WIRE-180: A timeout the network reports ends a call as `Unreachable` before the connection is up,
   where it costs a reconnect one attempt, and as `Cut` once the connection is up, which
   the reconnect rule above reads as any cut.
+- WIRE-181: A live hearing whose network dies silently is cut by the client: within 5 s once the
+  socket takes no more audio, else by the keepalive, at most 50 s after the loss. The reconnect
+  rule above then applies, and a hearing that cannot be reopened ends `ReconnectFailed`.
 
 ## Request
 

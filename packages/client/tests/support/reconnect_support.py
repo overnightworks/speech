@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from packages.client.tests.support.hearing_support import (
+    DeafPeer,
     SessionScenario,
     serving,
     session_to,
@@ -162,7 +163,7 @@ async def collected(session: HearingSession) -> list[ServerEvent | Reconnected]:
     return [event async for event in session.events()]
 
 
-def audio_sent(served: ServedSession) -> list[bytes]:
+def audio_sent(served: ServedSession | DeafPeer) -> list[bytes]:
     """The audio chunks the client sent to `served`, in order."""
     events = (parse_client_event(frame) for frame in served.frames)
     return [
