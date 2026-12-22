@@ -26,6 +26,7 @@ from speech_client.speak import (
     Sound,
     SpeakingBounds,
     Speech,
+    SpokenChunk,
     Word,
     speak_stream,
 )
@@ -74,6 +75,16 @@ class Scenario:
     def wav(self) -> bytes:
         """The WAV the answer carries."""
         return wav_header(SAMPLE_RATE) + self.pcm
+
+    @property
+    def wav_chunk(self) -> SpokenChunk:
+        """The item of the whole `wav`."""
+        return SpokenChunk(self.wav, self.pcm, SAMPLE_RATE)
+
+    @property
+    def pcm_chunk(self) -> SpokenChunk:
+        """The item of a further `pcm`."""
+        return SpokenChunk(self.pcm, self.pcm, SAMPLE_RATE)
 
     @property
     def first_marks(self) -> SentenceMarks:
@@ -166,6 +177,18 @@ def _health_answer(voice: VoiceId) -> bytes:
     )
 
 
+# A stream, the answers it takes before the speak and the items it opens with.
+_BOTH_STREAMS = [
+    pytest.param(Scenario.stream, (), [], id="speak_stream"),
+    pytest.param(
+        Scenario.stream_with_preference,
+        (_health_answer(SPEECH.voice),),
+        [VoiceChosen(SPEECH.voice)],
+        id="speak_stream_with_preference",
+    ),
+]
+
+
 @pytest.fixture
 def scenario() -> Scenario:
     return Scenario()
@@ -188,10 +211,9 @@ def test_the_items_are_the_audio_and_the_marks_in_arrival_order_then_finished(
         items = scenario.stream(fake.origin)
 
     assert items == [
-        wav[:20],
-        wav[20:],
+        scenario.wav_chunk,
         first,
-        scenario.pcm,
+        scenario.pcm_chunk,
         second,
         Finished(len(scenario.pcm) / SAMPLE_RATE),
     ]
@@ -205,9 +227,9 @@ def test_an_sse_stream_cut_after_its_second_sentence_ends_cut(
         items = scenario.stream(fake.origin)
 
     assert items == [
-        scenario.wav,
+        scenario.wav_chunk,
         scenario.first_marks,
-        scenario.pcm,
+        scenario.pcm_chunk,
         scenario.second_marks,
         Cut(),
     ]
@@ -224,9 +246,9 @@ def test_an_sse_stream_held_in_its_second_sentence_sends_nothing_past_the_hold(
         items = hurried.stream(fake.origin)
 
     assert items == [
-        scenario.wav,
+        scenario.wav_chunk,
         scenario.first_marks,
-        scenario.pcm,
+        scenario.pcm_chunk,
         PastDeadline(),
     ]
 
@@ -246,7 +268,7 @@ def test_an_sse_stream_held_in_its_second_sentence_goes_on_once_released(
         fake.release()
         remaining = list(stream)
 
-    assert arrived == [scenario.wav, scenario.first_marks, scenario.pcm]
+    assert arrived == [scenario.wav_chunk, scenario.first_marks, scenario.pcm_chunk]
     assert remaining == [
         scenario.second_marks,
         Finished(len(scenario.pcm) / SAMPLE_RATE),
@@ -439,18 +461,7 @@ def test_a_stream_that_breaks_the_wire_ends_as_that_failure_and_never_finished(
     assert not any(isinstance(item, Finished) for item in items)
 
 
-@pytest.mark.parametrize(
-    ("stream", "earlier_answers", "opening"),
-    [
-        pytest.param(Scenario.stream, (), [], id="speak_stream"),
-        pytest.param(
-            Scenario.stream_with_preference,
-            (_health_answer(SPEECH.voice),),
-            [VoiceChosen(SPEECH.voice)],
-            id="speak_stream_with_preference",
-        ),
-    ],
-)
+@pytest.mark.parametrize(("stream", "earlier_answers", "opening"), _BOTH_STREAMS)
 def test_a_time_that_is_no_time_ends_malformed_after_what_was_yielded(
     stream: Callable[[Scenario, str], Sequence[MarkedPreferenceStreamItem]],
     earlier_answers: tuple[bytes, ...],
@@ -474,7 +485,30 @@ def test_a_time_that_is_no_time_ends_malformed_after_what_was_yielded(
     with raw_listener(*earlier_answers, answer) as (base_url, _):
         items = stream(scenario, base_url)
 
-    assert items == [*opening, scenario.wav, scenario.first_marks, Malformed()]
+    assert items == [*opening, scenario.wav_chunk, scenario.first_marks, Malformed()]
+
+
+@pytest.mark.parametrize(("stream", "earlier_answers", "opening"), _BOTH_STREAMS)
+def test_marks_before_the_header_is_whole_end_the_stream_malformed_alone(
+    stream: Callable[[Scenario, str], Sequence[MarkedPreferenceStreamItem]],
+    earlier_answers: tuple[bytes, ...],
+    opening: list[VoiceChosen],
+    scenario: Scenario,
+    raw_listener: RawListener,
+) -> None:
+    """A failure before the first chunk is the only item: no voice is named."""
+    del opening
+    answer = scenario.answer(
+        scenario.delta(scenario.wav[:20]),
+        scenario.marks(scenario.word),
+        scenario.delta(scenario.wav[20:]),
+        scenario.done,
+    )
+
+    with raw_listener(*earlier_answers, answer) as (base_url, _):
+        items = stream(scenario, base_url)
+
+    assert items == [Malformed()]
 
 
 def test_an_event_that_never_ends_stops_over_the_cap(
