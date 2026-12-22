@@ -1,7 +1,0 @@
-claim_id = "f74ee230b6074d1b87e5815f0bfbe93a"
-agent = "Claude d8d21f0b-359f-4ca3-bd96-0286c4733c6a"
-role = "builder"
-base = "801491dfc43a769ce6e90f4b7d2b328aa37f86c7"
-branch = "dependabot/uv/uv-speech-f47c70a135"
-scope = ["pyproject.toml", "uv.lock"]
-opened_commit = "1c0cbb6cdcea2d09b0b7ada887d51ac20bd2c3a0"
