@@ -1,11 +1,10 @@
 """A live turn writes a line per step in one trace, and no line holds what was heard."""
 
 import asyncio
-import json
 from typing import TYPE_CHECKING
 
 import pytest
-from logline.testing import configured
+from logline.testing import LogLine, LogStream, captured, configured
 
 from speech_client.realtime_wire import TranscriptCompleted
 from speech_client.wire import RefusalCode
@@ -32,17 +31,15 @@ if TYPE_CHECKING:
 SPEECH_WINDOWS = 16
 WAIT = "turn_end_wait.ended"
 HEARING = "hearing.ended"
-Line = dict[str, object]
 
 
-def _lines(capsys: pytest.CaptureFixture[str], *events: str) -> list[Line]:
-    written = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    return [line for line in written if line["event"] in events]
+def _lines(capsys: pytest.CaptureFixture[str], *events: str) -> list[LogLine]:
+    return LogStream(capsys.readouterr().out).events(*events)
 
 
 def _drive(
     scenario: Callable[[], Awaitable[None]], capsys: pytest.CaptureFixture[str]
-) -> list[Line]:
+) -> list[LogLine]:
     with configured("speech"):
         asyncio.run(scenario())
     return _lines(capsys, WAIT, HEARING)
@@ -160,9 +157,7 @@ def test_a_failed_decode_ends_the_hearing_as_failed_with_the_error_type_alone(
     assert "exception" not in hearing
 
 
-def test_a_failed_decode_writes_one_error_line_the_hearing_line(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+def test_a_failed_decode_writes_one_error_line_the_hearing_line() -> None:
     async def scenario() -> None:
         engine = FakeHearing()
         engine.fail_transcription = True
@@ -170,12 +165,10 @@ def test_a_failed_decode_writes_one_error_line_the_hearing_line(
         await commit_a_turn(session)
         await socket.until_closed()
 
-    with configured("speech"):
+    with captured("speech", level="error") as errors:
         asyncio.run(scenario())
 
-    written = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    errors = [line["event"] for line in written if line["level"] == "error"]
-    assert errors == [HEARING]
+    assert [line["event"] for line in errors.all()] == [HEARING]
 
 
 def test_a_send_that_fails_after_the_decode_is_no_failed_hearing_and_ends_no_session(
@@ -196,7 +189,7 @@ def test_a_send_that_fails_after_the_decode_is_no_failed_hearing_and_ends_no_ses
     with configured("speech"):
         asyncio.run(scenario())
 
-    written = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    written = LogStream(capsys.readouterr().out).all()
     events = [line["event"] for line in written]
     assert "hearing.failed" not in events
     assert "session.refused" not in events
@@ -258,11 +251,7 @@ def test_a_finished_utterance_writes_the_measures_of_its_decode_and_never_its_te
         asyncio.run(scenario())
 
     written = capsys.readouterr().out
-    (measured,) = [
-        json.loads(line)
-        for line in written.splitlines()
-        if json.loads(line)["event"] == "hearing.measured"
-    ]
+    (measured,) = LogStream(written).events("hearing.measured")
     assert (measured["no_speech_prob"], measured["avg_logprob"]) == (0.1, -0.3)
     assert measured["voiced_ms"] == pytest.approx(
         SPEECH_WINDOWS * WINDOW_SECONDS * 1000, abs=1
