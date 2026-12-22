@@ -51,6 +51,7 @@ from speech_client.testing import (
     AudioAnswer,
     FakeSpeechService,
     RefusalAnswer,
+    Sentence,
 )
 from speech_client.wav_framing import (
     DATA_TAG,
@@ -774,7 +775,7 @@ def test_the_stream_ends_with_the_exact_seconds_whatever_the_chunking(
     parts = tuple(wav[at : at + piece_bytes] for at in range(0, len(wav), piece_bytes))
 
     with FakeSpeechService() as fake:
-        fake.answer_speech(AudioAnswer(parts))
+        fake.answer_speech(AudioAnswer(Sentence(parts)))
         *pieces, end = _streamed_from(fake.origin)
 
     assert b"".join(pieces) == wav
@@ -789,7 +790,7 @@ def test_a_format_chunk_after_another_chunk_still_gives_the_exact_seconds() -> N
     parts = tuple(wav[at : at + 1] for at in range(len(wav)))
 
     with FakeSpeechService() as fake:
-        fake.answer_speech(AudioAnswer(parts))
+        fake.answer_speech(AudioAnswer(Sentence(parts)))
         *pieces, end = _streamed_from(fake.origin)
 
     assert b"".join(pieces) == wav
@@ -810,7 +811,7 @@ def test_a_head_whose_format_chunk_is_shorter_than_its_fields_is_malformed() -> 
     parts = tuple(wav[at : at + 1] for at in range(len(wav)))
 
     with FakeSpeechService() as fake:
-        fake.answer_speech(AudioAnswer(parts))
+        fake.answer_speech(AudioAnswer(Sentence(parts)))
         streamed = _streamed_from(fake.origin)
 
     assert streamed[-1] == Malformed()
@@ -873,7 +874,7 @@ def test_a_stream_cut_off_after_audio_ends_cut_not_finished() -> None:
     wav = wav_header(SAMPLE_RATE) + b"\x01\x00" * 100
 
     with FakeSpeechService() as fake:
-        fake.answer_speech(AudioAnswer((wav,), cut=True))
+        fake.answer_speech(AudioAnswer(Sentence((wav,)), cut=True))
         items = _streamed_from(fake.origin)
 
     assert items == [wav, Cut()]

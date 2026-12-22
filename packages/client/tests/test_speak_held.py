@@ -15,7 +15,12 @@ from speech_client.speak import (
     speak,
     speak_stream,
 )
-from speech_client.testing import SAMPLE_RATE, AudioAnswer, FakeSpeechService
+from speech_client.testing import (
+    SAMPLE_RATE,
+    AudioAnswer,
+    FakeSpeechService,
+    Sentence,
+)
 from speech_client.wav_head import wav_header
 from speech_client.wire import CallerTokens, ResponseFormat, Speech, VoiceId
 
@@ -85,7 +90,7 @@ def test_a_stream_paused_between_its_parts_finishes_once_the_rest_comes() -> Non
     rest = b"\x01\x00" * 100
 
     with FakeSpeechService() as fake:
-        fake.answer_speech(AudioAnswer((first, rest), held_before=1))
+        fake.answer_speech(AudioAnswer(Sentence((first, rest)), held_before=1))
         stream = speak_stream(_bounds(fake.origin), SPEECH, TOKENS)
         arrived = next(stream)
         fake.release()
