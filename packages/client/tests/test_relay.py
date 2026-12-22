@@ -72,6 +72,7 @@ pytestmark = pytest.mark.integration
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 
+    from websockets.asyncio.client import ClientConnection
     from websockets.asyncio.server import ServerConnection
 
     from speech_client.hearing import CallerTokens, HearingOutcome, Reconnected
@@ -742,6 +743,26 @@ class _SlowClose(_Browser):
         await self.released.wait()
 
 
+async def _hold_marked_audio(
+    session: HearingSession, connections: list[ClientConnection]
+) -> None:
+    """Fill the session's transport, then leave marked chunks held behind it."""
+    await flood_until_paused(session, connections)
+    for _ in range(HELD_CHUNKS):
+        session.send(MARKED_CHUNK)
+
+
+async def _read_again(deaf: DeafPeer) -> None:
+    """Let `deaf` read, until the connection ends or every marked chunk is there."""
+    deaf.reads_again.set()
+    await asyncio.to_thread(
+        wait_until,
+        lambda: (
+            deaf.closed.is_set() or audio_sent(deaf).count(MARKED_CHUNK) == HELD_CHUNKS
+        ),
+    )
+
+
 def test_audio_held_when_the_hop_ends_is_not_written_while_the_browser_closes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -767,19 +788,10 @@ def test_audio_held_when_the_hop_ends_is_not_written_while_the_browser_closes(
                     relay(browser, session, app_ended=app_ended, on_event=on_event)
                 )
                 await opened.wait()
-                await flood_until_paused(session, connections)
-                for _ in range(HELD_CHUNKS):
-                    session.send(MARKED_CHUNK)
+                await _hold_marked_audio(session, connections)
                 app_ended.set()
                 await browser.closing.wait()
-                deaf.reads_again.set()
-                await asyncio.to_thread(
-                    wait_until,
-                    lambda: (
-                        deaf.closed.is_set()
-                        or audio_sent(deaf).count(MARKED_CHUNK) == HELD_CHUNKS
-                    ),
-                )
+                await _read_again(deaf)
                 browser.released.set()
                 ended = await hop
             return ended, browser, audio_sent(deaf).count(MARKED_CHUNK)
@@ -790,3 +802,50 @@ def test_audio_held_when_the_hop_ends_is_not_written_while_the_browser_closes(
     assert browser.closed_with == [HopClose.NORMAL]
     assert browser.outcome_at_close is None
     assert arrived == 0
+
+
+def test_audio_held_when_a_cancel_ends_the_hop_is_not_written_while_the_app_cleans_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connections = tap_connections(monkeypatch)
+
+    async def scenario() -> tuple[bool, int]:
+        opened = asyncio.Event()
+        cleaning = asyncio.Event()
+        cleaned = asyncio.Event()
+
+        async def on_event(event: ServerEvent | Reconnected) -> None:
+            if isinstance(event, SessionCreated):
+                opened.set()
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    cleaning.set()
+                    await cleaned.wait()
+
+        deaf = DeafPeer()
+        async with serving_in_loop(deaf) as (origin, _):
+            session = session_to(
+                origin,
+                SessionScenario(deadline_seconds=30, held_limit_bytes=1024 * 1024),
+            )
+            async with asyncio.timeout(10):
+                hop = asyncio.create_task(
+                    relay(
+                        _Browser([]),
+                        session,
+                        app_ended=asyncio.Event(),
+                        on_event=on_event,
+                    )
+                )
+                await opened.wait()
+                await _hold_marked_audio(session, connections)
+                hop.cancel()
+                await cleaning.wait()
+                await _read_again(deaf)
+                cleaned.set()
+                await asyncio.wait({hop})
+                await deaf.closed.wait()
+            return hop.cancelled(), audio_sent(deaf).count(MARKED_CHUNK)
+
+    assert asyncio.run(scenario()) == (True, 0)
