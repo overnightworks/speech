@@ -101,9 +101,9 @@ old session's unfinished items), or the code of a failed item or of an `error` e
 - WIRE-180: A timeout the network reports ends a call as `Unreachable` before the connection is up,
   where it costs a reconnect one attempt, and as `Cut` once the connection is up, which
   the reconnect rule above reads as any cut.
-- WIRE-181: A live hearing whose network dies silently is cut by the client: within 5 s once the
-  socket takes no more audio, else by the keepalive, at most 50 s after the loss. The reconnect
-  rule above then applies, and a hearing that cannot be reopened ends `ReconnectFailed`.
+- WIRE-181: The client cuts a live hearing whose network dies silently: within 5 s once the
+  socket takes no more audio, else by the keepalive at most 50 s after the loss. It is reopened
+  as above or ends `ReconnectFailed`.
 
 ## Request
 
