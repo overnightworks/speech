@@ -1,6 +1,7 @@
 """The wire: token headers, hearing request, refusals, speak request, health."""
 
 import json
+import math
 
 import pytest
 from pydantic import ValidationError
@@ -31,6 +32,8 @@ from speech_client.wire import (
     VoiceId,
     Word,
     audio_event,
+    marks_event,
+    read_audio_event,
     refusal,
     speech_request_body,
     speech_request_headers,
@@ -476,3 +479,52 @@ def test_a_sound_serializes_when_the_options_already_leave_the_flag_out(
     sound = Sound(ipa="a", start=0.0, end=0.05)
 
     assert "estimated" not in sound.model_dump(**exclusion)
+
+
+def _timed_models() -> list[object]:
+    return [
+        pytest.param(
+            Word(text="a", start_char=0, end_char=1, start=0.25, end=0.5), id="word"
+        ),
+        pytest.param(Sound(ipa="a", start=0.25, end=0.5), id="sound"),
+    ]
+
+
+@pytest.mark.parametrize("timed", _timed_models())
+@pytest.mark.parametrize("field", ["start", "end"])
+@pytest.mark.parametrize(
+    "seconds",
+    [math.nan, math.inf, -math.inf, -0.001],
+    ids=["nan", "infinity", "minus-infinity", "negative"],
+)
+def test_a_time_that_is_not_finite_or_is_negative_is_refused(
+    timed: Word | Sound, field: str, seconds: float
+) -> None:
+    """WIRE-153, WIRE-159: a time of a word or a sound is finite and not negative."""
+    with pytest.raises(ValidationError) as refused:
+        type(timed).model_validate(timed.model_dump() | {field: seconds})
+
+    assert [error["loc"] for error in refused.value.errors()] == [(field,)]
+
+
+@pytest.mark.parametrize("timed", _timed_models())
+@pytest.mark.parametrize("field", ["start", "end"])
+def test_a_time_of_zero_is_a_time(timed: Word | Sound, field: str) -> None:
+    accepted = type(timed).model_validate(timed.model_dump() | {field: 0.0})
+
+    assert accepted.model_dump()[field] == 0.0
+
+
+@pytest.mark.parametrize(
+    "number",
+    ["NaN", "Infinity", "-Infinity", "-0.001", "1e999"],
+    ids=["nan", "infinity", "minus-infinity", "negative", "too-large-for-a-float"],
+)
+def test_a_marks_event_with_a_time_that_is_no_time_is_no_event(number: str) -> None:
+    """WIRE-153: `read_audio_event` reports such a marks event as `ValueError`."""
+    marks = SentenceMarks(sounds=(Sound(ipa="a", start=0.25, end=0.5),))
+    frame = marks_event(marks).rstrip()
+    assert read_audio_event(frame) == marks
+
+    with pytest.raises(ValueError, match="validation error"):
+        read_audio_event(frame.replace(b"0.5", number.encode()))
