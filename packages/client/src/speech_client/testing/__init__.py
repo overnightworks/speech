@@ -92,6 +92,7 @@ from speech_client.testing._speaking import (
     HealthAsked,
     OffWireRequestError,
     RefusalAnswer,
+    Sentence,
     SpeechAsked,
     health_offering,
 )
@@ -112,6 +113,7 @@ __all__ = [
     "RefusalAnswer",
     "Say",
     "SayText",
+    "Sentence",
     "ServedSession",
     "SessionAnswer",
     "SpeechAsked",

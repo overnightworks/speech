@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -21,6 +21,7 @@ from speech_client.speak import (
     Finished,
     Malformed,
     OverCap,
+    PastDeadline,
     SentenceMarks,
     Sound,
     SpeakingBounds,
@@ -28,7 +29,12 @@ from speech_client.speak import (
     Word,
     speak_stream,
 )
-from speech_client.testing import SAMPLE_RATE, AudioAnswer, FakeSpeechService
+from speech_client.testing import (
+    SAMPLE_RATE,
+    AudioAnswer,
+    FakeSpeechService,
+    Sentence,
+)
 from speech_client.wav_head import wav_header
 from speech_client.wire import AudioEventType, StreamFormat, VoiceId, audio_event
 
@@ -61,6 +67,27 @@ class Scenario:
     def wav(self) -> bytes:
         """The WAV the answer carries."""
         return wav_header(SAMPLE_RATE) + self.pcm
+
+    @property
+    def first_marks(self) -> SentenceMarks:
+        """The marks of the first of two sentences."""
+        return SentenceMarks(words=(self.word,))
+
+    @property
+    def second_marks(self) -> SentenceMarks:
+        """The marks of the second of two sentences."""
+        return SentenceMarks(words=())
+
+    def two_sentences(
+        self, *, cut: bool = False, held_before: int | None = None
+    ) -> AudioAnswer:
+        """A fake answer of the WAV's sentence and one more of bare audio."""
+        return AudioAnswer(
+            Sentence((self.wav,), self.first_marks),
+            Sentence((self.pcm,), self.second_marks),
+            cut=cut,
+            held_before=held_before,
+        )
 
     @property
     def done(self) -> bytes:
@@ -117,28 +144,82 @@ def test_the_items_are_the_audio_and_the_marks_in_arrival_order_then_finished(
     scenario: Scenario,
 ) -> None:
     wav = scenario.wav
-    marks = SentenceMarks(words=(scenario.word,))
+    first = SentenceMarks(words=(scenario.word,))
+    second = SentenceMarks(words=())
 
     with FakeSpeechService() as fake:
-        fake.answer_speech(AudioAnswer((wav[:20], wav[20:]), marks=marks))
+        fake.answer_speech(
+            AudioAnswer(
+                Sentence((wav[:20], wav[20:]), first),
+                Sentence((scenario.pcm,), second),
+            )
+        )
         items = scenario.stream(fake.origin)
 
     assert items == [
         wav[:20],
         wav[20:],
-        marks,
-        Finished(len(scenario.pcm) // 2 / SAMPLE_RATE),
+        first,
+        scenario.pcm,
+        second,
+        Finished(len(scenario.pcm) / SAMPLE_RATE),
     ]
 
 
-def test_an_sse_stream_cut_after_audio_ends_cut(scenario: Scenario) -> None:
-    marks = SentenceMarks(words=(scenario.word,))
-
+def test_an_sse_stream_cut_after_its_second_sentence_ends_cut(
+    scenario: Scenario,
+) -> None:
     with FakeSpeechService() as fake:
-        fake.answer_speech(AudioAnswer((scenario.wav,), marks=marks, cut=True))
+        fake.answer_speech(scenario.two_sentences(cut=True))
         items = scenario.stream(fake.origin)
 
-    assert items == [scenario.wav, marks, Cut()]
+    assert items == [
+        scenario.wav,
+        scenario.first_marks,
+        scenario.pcm,
+        scenario.second_marks,
+        Cut(),
+    ]
+
+
+def test_an_sse_stream_held_in_its_second_sentence_sends_nothing_past_the_hold(
+    scenario: Scenario,
+) -> None:
+    """The hold counts over the events of all sentences."""
+    hurried = replace(scenario, deadline_seconds=0.5)
+
+    with FakeSpeechService() as fake:
+        fake.answer_speech(scenario.two_sentences(held_before=3))
+        items = hurried.stream(fake.origin)
+
+    assert items == [
+        scenario.wav,
+        scenario.first_marks,
+        scenario.pcm,
+        PastDeadline(),
+    ]
+
+
+def test_an_sse_stream_held_in_its_second_sentence_goes_on_once_released(
+    scenario: Scenario,
+) -> None:
+    with FakeSpeechService() as fake:
+        fake.answer_speech(scenario.two_sentences(held_before=3))
+        stream = speak_stream(
+            SpeakingBounds(fake.origin, scenario.deadline_seconds, scenario.cap_bytes),
+            SPEECH,
+            TOKENS,
+            stream_format=StreamFormat.SSE,
+        )
+        arrived = [next(stream), next(stream), next(stream)]
+        fake.release()
+        remaining = list(stream)
+
+    assert arrived == [scenario.wav, scenario.first_marks, scenario.pcm]
+    assert remaining == [
+        scenario.second_marks,
+        Finished(len(scenario.pcm) / SAMPLE_RATE),
+    ]
 
 
 def test_a_marks_item_without_words_or_sounds_holds_none(
