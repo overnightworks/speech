@@ -63,22 +63,52 @@ class SpeechAsked:
 
 
 @dataclass(frozen=True, slots=True)
-class AudioAnswer:
-    """A chunked 200 of `parts`, sent verbatim, one chunk or event per part.
+class Sentence:
+    """One voice sentence: its audio `parts`, then its `marks` (WIRE-152).
 
-    A raw request is answered under its `response_format`'s media type. An
-    `sse` request is answered with one audio event per part, one marks event of
-    `marks`, then `done`. `cut` ends the answer without its end: no `done` and
-    no last chunk. `held_before` holds the answer after the status and headers
-    have left, before the chunk or event of that index, until the fake's
-    `release()`; an index at or past the last holds before the end. The default
-    parts are a WAV, right only for `wav`.
+    A voice that marks nothing gives one sentence, with the default marks.
     """
 
-    parts: tuple[bytes, ...] = (wav_header(SAMPLE_RATE), _FOUR_SAMPLES)
+    parts: tuple[bytes, ...]
     marks: SentenceMarks = field(default_factory=SentenceMarks)
-    cut: bool = False
-    held_before: int | None = None
+
+
+_WAV_SENTENCE: Final = Sentence((wav_header(SAMPLE_RATE), _FOUR_SAMPLES))
+
+
+@dataclass(frozen=True, slots=True, init=False)
+class AudioAnswer:
+    """A chunked 200 of its sentences in order, one chunk or event per part.
+
+    A raw request is answered with the parts, verbatim, under its
+    `response_format`'s media type. An `sse` request is answered, sentence by
+    sentence, with one audio event per part and one marks event, then `done`.
+    `cut` ends the answer without its end: no `done` and no last chunk.
+    `held_before` holds the answer after the status and headers have left,
+    before the chunk or event of that index, counted over the whole answer,
+    until the fake's `release()`; an index at or past the last holds before the
+    end. The default sentence is a WAV, right only for `wav`.
+    """
+
+    sentences: tuple[Sentence, ...]
+    cut: bool
+    held_before: int | None
+
+    def __init__(
+        self,
+        first: Sentence = _WAV_SENTENCE,
+        *rest: Sentence,
+        cut: bool = False,
+        held_before: int | None = None,
+    ) -> None:
+        object.__setattr__(self, "sentences", (first, *rest))
+        object.__setattr__(self, "cut", cut)
+        object.__setattr__(self, "held_before", held_before)
+
+    @property
+    def parts(self) -> tuple[bytes, ...]:
+        """The audio of all sentences, in order."""
+        return tuple(part for sentence in self.sentences for part in sentence.parts)
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,9 +219,13 @@ async def send_refusal(answer: RefusalAnswer, writer: asyncio.StreamWriter) -> N
 def _pieces(answer: AudioAnswer, speech: SpeechRequest) -> tuple[bytes, ...]:
     if speech.stream_format is StreamFormat.AUDIO:
         return answer.parts
-    events = (
-        *(audio_delta_event(part) for part in answer.parts),
-        marks_event(answer.marks),
+    events = tuple(
+        event
+        for sentence in answer.sentences
+        for event in (
+            *map(audio_delta_event, sentence.parts),
+            marks_event(sentence.marks),
+        )
     )
     return events if answer.cut else (*events, audio_event(AudioEventType.DONE))
 
