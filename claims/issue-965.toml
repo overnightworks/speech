@@ -1,8 +1,0 @@
-claim_id = "7a28a23b4a4f4b1985625c6ba26f7162"
-agent = "Claude 92d2eb27-ceb9-4b7f-a3a3-0a07ecccf520"
-role = "builder"
-base = "7ae3b0b62addcc2a625ef2f5f984f1a178c07989"
-branch = "claude/issue-965-silent-network-loss"
-scope = ["docs/wire.md", "packages/browser/package.json", "packages/client/pyproject.toml", "packages/client/src/speech_client/hearing.py", "packages/client/src/speech_client/relay.py", "packages/client/tests", "providers/provider-contract/pyproject.toml", "providers/qwen/uv.lock", "pyproject.toml", "uv.lock"]
-opened_commit = "7d6670fda04340331d702bd0b375eb33a2a0ab2b"
-whole_reason = "The two bounds, the hold they need and the release that ships them are one behaviour."
