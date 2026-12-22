@@ -3,6 +3,6 @@ agent = "Claude 92d2eb27-ceb9-4b7f-a3a3-0a07ecccf520"
 role = "builder"
 base = "38e5d6ff93581d94477b5ece5d53240edef14aa0"
 branch = "claude/issue-987-finite-wire-times"
-scope = ["docs/wire.md", "packages/client/src/speech_client/wire.py", "packages/client/tests/test_speak_events.py", "packages/client/tests/test_wire.py"]
+scope = ["docs/wire.md", "packages/client/src/speech_client/wire.py", "packages/client/tests/test_wire.py"]
 opened_commit = "a1ece3c5e9bd56d52a4da571990dbc550a3ef4b1"
 whole_reason = "One type in the wire model, its sentence and its tests."
