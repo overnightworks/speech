@@ -265,7 +265,12 @@ def test_audio_still_held_as_the_context_is_left_is_not_written(
                         raise asyncio.CancelledError
 
             async with asyncio.timeout(10):
-                await asyncio.wait({asyncio.create_task(hears())})
+                hearing_task = asyncio.create_task(hears())
+                await asyncio.wait({hearing_task})
+                if cancelled:
+                    assert hearing_task.cancelled()
+                else:
+                    hearing_task.result()
                 await working.closed.wait()
         return audio_sent(working)
 
