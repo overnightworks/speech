@@ -166,7 +166,7 @@ def test_the_items_are_the_audio_and_the_marks_in_arrival_order_then_finished(
     ]
 
 
-def test_an_sse_stream_cut_in_its_second_sentence_ends_cut(
+def test_an_sse_stream_cut_after_its_second_sentence_ends_cut(
     scenario: Scenario,
 ) -> None:
     with FakeSpeechService() as fake:
