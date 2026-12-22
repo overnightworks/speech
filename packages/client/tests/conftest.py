@@ -38,19 +38,26 @@ def _read_request(connection: socket.socket) -> bytes:
     return head + b"\r\n\r\n" + body
 
 
+def _sending(answer: Answer | bytes) -> Answer:
+    if not isinstance(answer, bytes):
+        return answer
+
+    def send(connection: socket.socket, stopped: threading.Event) -> None:
+        del stopped
+        connection.sendall(answer)
+
+    return send
+
+
 @contextmanager
-def _raw_listener(answer: Answer | bytes) -> Iterator[tuple[str, list[bytes]]]:
-    """Answer one connection with `answer`, or send the bytes as given.
+def _raw_listener(
+    answer: Answer | bytes, *later: Answer | bytes
+) -> Iterator[tuple[str, list[bytes]]]:
+    """Answer one connection per answer, in order: calling it, or sending the bytes.
 
     Yield the base URL and the requests.
     """
-    if isinstance(answer, bytes):
-        raw = answer
-
-        def answer(connection: socket.socket, stopped: threading.Event) -> None:
-            del stopped
-            connection.sendall(raw)
-
+    answers = [_sending(each) for each in (answer, *later)]
     requests: list[bytes] = []
     stopped = threading.Event()
     listener = socket.socket()
@@ -59,10 +66,11 @@ def _raw_listener(answer: Answer | bytes) -> Iterator[tuple[str, list[bytes]]]:
 
     def serve() -> None:
         try:
-            connection, _ = listener.accept()
-            with connection:
-                requests.append(_read_request(connection))
-                answer(connection, stopped)
+            for respond in answers:
+                connection, _ = listener.accept()
+                with connection:
+                    requests.append(_read_request(connection))
+                    respond(connection, stopped)
         except OSError:
             return
 
