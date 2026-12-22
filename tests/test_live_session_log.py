@@ -4,7 +4,7 @@ import asyncio
 from typing import TYPE_CHECKING
 
 import pytest
-from logline.testing import LogLine, LogStream, configured
+from logline.testing import LogLine, LogStream, captured, configured
 
 from speech_client.realtime_wire import TranscriptCompleted
 from speech_client.wire import RefusalCode
@@ -157,9 +157,7 @@ def test_a_failed_decode_ends_the_hearing_as_failed_with_the_error_type_alone(
     assert "exception" not in hearing
 
 
-def test_a_failed_decode_writes_one_error_line_the_hearing_line(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+def test_a_failed_decode_writes_one_error_line_the_hearing_line() -> None:
     async def scenario() -> None:
         engine = FakeHearing()
         engine.fail_transcription = True
@@ -167,12 +165,10 @@ def test_a_failed_decode_writes_one_error_line_the_hearing_line(
         await commit_a_turn(session)
         await socket.until_closed()
 
-    with configured("speech"):
+    with captured("speech", level="error") as errors:
         asyncio.run(scenario())
 
-    written = LogStream(capsys.readouterr().out).all()
-    errors = [line["event"] for line in written if line["level"] == "error"]
-    assert errors == [HEARING]
+    assert [line["event"] for line in errors.all()] == [HEARING]
 
 
 def test_a_send_that_fails_after_the_decode_is_no_failed_hearing_and_ends_no_session(
