@@ -1,8 +1,0 @@
-claim_id = "123af760cb6141f7b47c5aae63fc148a"
-agent = "Claude 92d2eb27-ceb9-4b7f-a3a3-0a07ecccf520"
-role = "builder"
-base = "59685135ffc3ab57b81691813623c7c50366d235"
-branch = "claude/issue-1005-release-0-37-0"
-scope = ["packages/browser/package.json", "packages/client/pyproject.toml", "providers/provider-contract/pyproject.toml", "providers/qwen/uv.lock", "pyproject.toml", "uv.lock"]
-opened_commit = "8fdc1965058a2fa170e278ec0cab52e2df63ad26"
-whole_reason = "One version number, held at one value in every file of the release set."
