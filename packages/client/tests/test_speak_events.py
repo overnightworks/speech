@@ -47,9 +47,10 @@ from speech_client.wire import AudioEventType, StreamFormat, VoiceId, audio_even
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from speech_client.speak import MarkedStreamItem
+    from speech_client.voice_preference import MarkedPreferenceStreamItem
     from support.listener_support import RawListener
 
 SPEECH = Speech("Hallo", VoiceId.THORSTEN)
@@ -140,7 +141,7 @@ class Scenario:
             )
         )
 
-    def stream_with_preference(self, base_url: str) -> list[MarkedStreamItem]:
+    def stream_with_preference(self, base_url: str) -> list[MarkedPreferenceStreamItem]:
         """Every item of the sse stream of a preference for `SPEECH`'s voice."""
         return list(
             speak_stream_with_preference(
@@ -451,7 +452,7 @@ def test_a_stream_that_breaks_the_wire_ends_as_that_failure_and_never_finished(
     ],
 )
 def test_a_time_that_is_no_time_ends_malformed_after_what_was_yielded(
-    stream: Callable[[Scenario, str], list[MarkedStreamItem]],
+    stream: Callable[[Scenario, str], Sequence[MarkedPreferenceStreamItem]],
     earlier_answers: tuple[bytes, ...],
     opening: list[VoiceChosen],
     scenario: Scenario,
