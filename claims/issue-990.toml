@@ -1,8 +1,0 @@
-claim_id = "96ef9b8b0088448a9fb4df2cf826155a"
-agent = "Claude 92d2eb27-ceb9-4b7f-a3a3-0a07ecccf520"
-role = "builder"
-base = "2541fd28beea17ed156d163cbe44093f654bfb7e"
-branch = "claude/issue-990-logline-1-23-0"
-scope = ["packages/client/pyproject.toml", "pyproject.toml", "tests/test_live_session_log.py", "uv.lock"]
-opened_commit = "17bfb02d8df247a5eda122d727785b382573b2b7"
-whole_reason = "One logline pin moves in both projects that name it, together with the lock and the one test module that drops its own filter."
