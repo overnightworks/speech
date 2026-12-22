@@ -34,6 +34,12 @@ from speech_client.testing import (
     AudioAnswer,
     FakeSpeechService,
     Sentence,
+    health_offering,
+)
+from speech_client.voice_preference import (
+    SpeechWithPreference,
+    VoiceChosen,
+    speak_stream_with_preference,
 )
 from speech_client.wav_head import wav_header
 from speech_client.wire import AudioEventType, StreamFormat, VoiceId, audio_event
@@ -41,9 +47,10 @@ from speech_client.wire import AudioEventType, StreamFormat, VoiceId, audio_even
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from speech_client.speak import MarkedStreamItem
+    from speech_client.voice_preference import MarkedPreferenceStreamItem
     from support.listener_support import RawListener
 
 SPEECH = Speech("Hallo", VoiceId.THORSTEN)
@@ -133,6 +140,30 @@ class Scenario:
                 stream_format=StreamFormat.SSE,
             )
         )
+
+    def stream_with_preference(self, base_url: str) -> list[MarkedPreferenceStreamItem]:
+        """Every item of the sse stream of a preference for `SPEECH`'s voice."""
+        return list(
+            speak_stream_with_preference(
+                SpeakingBounds(base_url, self.deadline_seconds, self.cap_bytes),
+                SpeechWithPreference(SPEECH.text, (SPEECH.voice,)),
+                TOKENS,
+                stream_format=StreamFormat.SSE,
+            )
+        )
+
+
+def _health_answer(voice: VoiceId) -> bytes:
+    """A health that offers `voice` ready."""
+    body = health_offering((voice,)).model_dump_json().encode()
+    return (
+        head(
+            "200 OK",
+            "Content-Type: application/json",
+            f"Content-Length: {len(body)}",
+        )
+        + body
+    )
 
 
 @pytest.fixture
@@ -400,12 +431,50 @@ def test_a_stream_that_breaks_the_wire_ends_as_that_failure_and_never_finished(
     scenario: Scenario,
     raw_listener: RawListener,
 ) -> None:
-    """WIRE-158: a stream without `done` failed; what is no event breaks the wire."""
+    """WIRE-158: no `done` is a failure; what is no event breaks the wire."""
     with raw_listener(answer(scenario)) as (base_url, _):
         items = scenario.stream(base_url)
 
     assert items[-1] == failure
     assert not any(isinstance(item, Finished) for item in items)
+
+
+@pytest.mark.parametrize(
+    ("stream", "earlier_answers", "opening"),
+    [
+        pytest.param(Scenario.stream, (), [], id="speak_stream"),
+        pytest.param(
+            Scenario.stream_with_preference,
+            (_health_answer(SPEECH.voice),),
+            [VoiceChosen(SPEECH.voice)],
+            id="speak_stream_with_preference",
+        ),
+    ],
+)
+def test_a_time_that_is_no_time_ends_malformed_after_what_was_yielded(
+    stream: Callable[[Scenario, str], Sequence[MarkedPreferenceStreamItem]],
+    earlier_answers: tuple[bytes, ...],
+    opening: list[VoiceChosen],
+    scenario: Scenario,
+    raw_listener: RawListener,
+) -> None:
+    """WIRE-183: the audio and marks before the bad marks event are kept."""
+    no_time = audio_event(
+        AudioEventType.MARKS,
+        words=[scenario.word.model_dump(mode="json") | {"end": -0.1}],
+        sounds=None,
+    )
+    answer = scenario.answer(
+        scenario.delta(scenario.wav),
+        scenario.marks(scenario.word),
+        no_time,
+        scenario.done,
+    )
+
+    with raw_listener(*earlier_answers, answer) as (base_url, _):
+        items = stream(scenario, base_url)
+
+    assert items == [*opening, scenario.wav, scenario.first_marks, Malformed()]
 
 
 def test_an_event_that_never_ends_stops_over_the_cap(

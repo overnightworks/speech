@@ -624,6 +624,12 @@ as for the audio, so a failure aborts the connection and no `done` follows.
   does. A sound ends inside the word it belongs to. A Piper sound carries no `estimated`; a voice whose times are not its own sets `estimated` to `true`, and a
   reader takes a sound without it as not estimated.
 
+- WIRE-182: The `start` and `end` of a word or a sound are finite and not negative. A marks event with any other
+  time is no event of the wire: `read_audio_event` raises `ValueError`.
+
+- WIRE-183: On a marks event with such a time, `speak_stream` and `speak_stream_with_preference` end
+  `Malformed`, after the audio and marks they already yielded.
+
 ## Refusals
 
 Ruled by the operator.

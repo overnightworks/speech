@@ -292,6 +292,9 @@ class Transcription(BaseModel):
     text: str
 
 
+_Seconds = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+
+
 class Word(BaseModel):
     """A word of the input and when it is spoken.
 
@@ -305,8 +308,8 @@ class Word(BaseModel):
     text: str
     start_char: StrictInt
     end_char: StrictInt
-    start: float
-    end: float
+    start: _Seconds
+    end: _Seconds
 
 
 class Sound(BaseModel):
@@ -320,8 +323,8 @@ class Sound(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     ipa: str
-    start: float
-    end: float
+    start: _Seconds
+    end: _Seconds
     estimated: StrictBool = False
 
     @model_serializer(mode="wrap")
