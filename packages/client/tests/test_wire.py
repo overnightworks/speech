@@ -501,8 +501,11 @@ def test_a_time_that_is_not_finite_or_is_negative_is_refused(
     timed: Word | Sound, field: str, seconds: float
 ) -> None:
     """WIRE-153, WIRE-159: a time of a word or a sound is finite and not negative."""
+    model = type(timed)
+    payload = timed.model_dump() | {field: seconds}
+
     with pytest.raises(ValidationError) as refused:
-        type(timed).model_validate(timed.model_dump() | {field: seconds})
+        model.model_validate(payload)
 
     assert [error["loc"] for error in refused.value.errors()] == [(field,)]
 
@@ -525,6 +528,7 @@ def test_a_marks_event_with_a_time_that_is_no_time_is_no_event(number: str) -> N
     marks = SentenceMarks(sounds=(Sound(ipa="a", start=0.25, end=0.5),))
     frame = marks_event(marks).rstrip()
     assert read_audio_event(frame) == marks
+    broken = frame.replace(b"0.5", number.encode())
 
     with pytest.raises(ValueError, match="validation error"):
-        read_audio_event(frame.replace(b"0.5", number.encode()))
+        read_audio_event(broken)
