@@ -33,3 +33,19 @@ until = 2027-01-31
 date = 2026-11-13
 item = "overnightworks/speech#2"
 reason = "setuptools 80.10.2: vllm 0.32.0 requires setuptools<81.0.0 and the fix starts at 84.1.0; it concerns Windows paths, local TTS server, text over a local socket"
+
+[[advisories.allow]]
+id = "GHSA-p9cj-vqc4-6qf6"
+lock = "providers/qwen/uv.lock"
+until = 2027-01-31
+date = 2026-12-22
+item = "overnightworks/speech#771"
+reason = "transformers 5.19.0 is capped below 5.20 by vllm and vllm-omni 0.32.0; the flaw sits in transformers serve, which nothing here starts; the voice server listens only on a private Unix socket"
+
+[[advisories.allow]]
+id = "GHSA-rr9w-vmjp-9cg9"
+lock = "providers/qwen/uv.lock"
+until = 2027-01-31
+date = 2026-12-22
+item = "overnightworks/quality#1433"
+reason = "pillow: no fixed release exists, and nothing in the lock calls ImageMath"
