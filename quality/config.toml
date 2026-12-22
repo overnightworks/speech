@@ -9,6 +9,12 @@ reason = "vllm-omni 0.32.0 declares Requires-Python <3.14,>=3.11, so no locked w
 path = "providers/provider-contract/pyproject.toml"
 reason = "the Qwen launcher imports it on Python 3.12, where vllm-omni 0.32.0 (Requires-Python <3.14,>=3.11) caps it"
 
+[[dead.library]]
+module = "speech_client"
+item = "overnightworks/quality#1264"
+date = 2026-12-07
+reason = "hopin and presentator import it; this repository's own production code does not use every public name."
+
 # providers/qwen/uv.lock: advisories no relock reaches
 [[advisories.allow]]
 id = "PYSEC-2026-3804"
