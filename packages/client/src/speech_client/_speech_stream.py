@@ -91,7 +91,7 @@ class SpokenChunk:
     @property
     def seconds(self) -> float:
         """How long `pcm` plays."""
-        return len(self.pcm) // PcmFormat.sample_bytes / self.sample_rate
+        return _pcm_seconds(len(self.pcm), self.sample_rate)
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +99,11 @@ class Finished:
     """The body ended whole, and the audio it carried lasted exactly `seconds`."""
 
     seconds: float
+
+
+def _pcm_seconds(pcm_bytes: int, sample_rate: int) -> float:
+    """How long the whole samples of `pcm_bytes` play at `sample_rate`."""
+    return pcm_bytes // PcmFormat.sample_bytes / sample_rate
 
 
 def _judged_head(head: bytearray, response_format: ResponseFormat) -> bytes | Malformed:
@@ -257,7 +262,7 @@ class _Samples:
 
     def finished(self) -> Finished:
         """The end of a body whose samples were all cut."""
-        return Finished(self._pcm_bytes // PcmFormat.sample_bytes / self._sample_rate)
+        return Finished(_pcm_seconds(self._pcm_bytes, self._sample_rate))
 
 
 @dataclass(frozen=True, slots=True)

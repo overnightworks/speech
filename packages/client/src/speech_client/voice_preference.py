@@ -16,7 +16,9 @@ the GPU image to the small one. It streams the WAV as `speak_stream` does
   sentence's `SentenceMarks` follows its audio (`speech_client.speak`).
 - `Finished` with the exact seconds of audio, or a failure: `Refused`, `Busy`,
   `Cut`, `PastDeadline`, `OverCap`, `Malformed` or `Unreachable`, as for `speak`
-  (`speech_client.outcomes`). A failure before any chunk is the only item.
+  (`speech_client.outcomes`). A failure before any chunk is the only item,
+  except that a consumer holding the stream at `VoiceChosen` past the deadline
+  gets `PastDeadline` after it and no chunk.
   `Refused` is `unavailable` for the field `voice` when no voice of the
   preference is offered, or when every offered one answered `unavailable`. A
   health fetch that breaks the wire (a status other than 200, a body that is no

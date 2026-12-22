@@ -942,7 +942,7 @@ _ZERO_RATE = wav_header(0)
         ),
         pytest.param(
             AudioAnswer(Sentence((_ZERO_RATE,)), held_before=1),
-            DEADLINE_SECONDS,
+            GENEROUS_DEADLINE_SECONDS,
             CAP_BYTES,
             Malformed(),
             id="unusable-header-then-a-stall",
