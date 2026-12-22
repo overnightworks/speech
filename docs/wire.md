@@ -597,7 +597,9 @@ as for the audio, so a failure aborts the connection and no `done` follows.
   sentences, whatever the format: the header of a WAV does not count, and an Opus counts decoded time after its
   pre-skip. They are truncated to milliseconds, the starts of one answer increase, and no `end` lies after the audio.
   They are Piper's predicted durations for the word's sounds, not a measured onset; a cut at a played position is
-  accurate to one Piper phoneme.
+  accurate to one Piper phoneme. `start` and `end` are finite and not negative. A marks event with any other time
+  is no event of the wire: `read_audio_event` raises `ValueError`, and `speak_stream` and
+  `speak_stream_with_preference` end `Malformed`, after the audio and marks they already yielded.
 
 - WIRE-154: One word may cover several spoken words (`in the` is one entry): its `text` is the exact `input`
   span, without the whitespace and punctuation after it. A symbol spoken as several names (an emoji) is one entry.
@@ -616,8 +618,8 @@ as for the audio, so a failure aborts the connection and no `done` follows.
   sentence (at most 100 ms) may follow its marks; the times stay on the answer's own clock.
 
 - WIRE-159: A sound is `{"ipa", "start", "end"}`: one spoken sound of a sentence, in order, `ipa` in NFC without a
-  stress mark. `start` and `end` are on the clock of the words (WIRE-153). A sound is a base code point with the
-  combining marks and the length marks `ː` and `ˑ` after it, and the tie bar `͡` joins the next base (`t͡ʃ` is one
+  stress mark. `start` and `end` are on the clock of the words and bounded as theirs (WIRE-153). A sound is a
+  base code point with the combining marks and the length marks `ː` and `ˑ` after it, and the tie bar `͡` joins the next base (`t͡ʃ` is one
   sound); spaces and punctuation are the gaps between sounds. A phoneme id the voice times as one unit is one sound
   whatever its base count, so a diphthong id `aɪ` is one sound with the id's own samples; the grouping applies within
   single-base ids. A sound lasts for the samples of its parts, and a stress mark's samples open the sound after it, so a sound may start before its word
