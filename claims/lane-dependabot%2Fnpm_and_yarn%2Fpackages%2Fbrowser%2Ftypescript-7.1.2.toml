@@ -1,0 +1,8 @@
+claim_id = "46a67889b94947e8b420b51bfd1c68f5"
+agent = "Claude 92d2eb27-ceb9-4b7f-a3a3-0a07ecccf520"
+role = "builder"
+base = "c66d05665badd89db222020d660f5550aaa9f614"
+branch = "dependabot/npm_and_yarn/packages/browser/typescript-7.1.2"
+scope = ["packages/browser/package.json", "packages/browser/pnpm-lock.yaml"]
+opened_commit = "ee7a7fe6b865d1273fec6b3c5564e07968c6ac8a"
+whole_reason = "One dependency bump with its lockfile"
