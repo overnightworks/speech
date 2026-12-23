@@ -1,8 +1,0 @@
-claim_id = "dc53281b4a304866813fd4209900043b"
-agent = "Claude 92d2eb27-ceb9-4b7f-a3a3-0a07ecccf520"
-role = "builder"
-base = "2755bc663210cb477832b23473b2c7101900ccfd"
-branch = "dependabot/uv/fleet-2f128c5853"
-scope = ["packages/client/pyproject.toml", "pyproject.toml", "uv.lock"]
-opened_commit = "8e046033963657f09f080b9054f676b8047fb51b"
-whole_reason = "The two fleet library pins and their lock, moved together."
