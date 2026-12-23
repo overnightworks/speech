@@ -1,0 +1,7 @@
+claim_id = "c8de4c8415eb40f487f3b40bd170f9ae"
+agent = "Claude 92d2eb27-ceb9-4b7f-a3a3-0a07ecccf520"
+role = "builder"
+base = "56dea5155fda20447188c609d9053c2a2f413b88"
+branch = "docs/release-gate-link"
+scope = ["README.md"]
+opened_commit = "7c696d3d93b57b4e91b00e6cea9008947b48d397"
