@@ -47,6 +47,7 @@ from tests.support.browser_player_support import (
     ends,
     fed,
     frames_of,
+    full_throughout,
     heard_start_of,
     largest_step,
     peaks_between,
@@ -377,11 +378,7 @@ def test_stop_ramps_down_without_a_click_then_ends_and_the_next_sound_is_at_full
     assert largest_step(edge) < CLICK_STEP
     assert edge[-1] < SILENT_PEAK
     assert max(silence, default=0) < SILENT_PEAK
-    heard = peaks_wholly_between(
-        seen, next_heard, next_heard + SOUND_SECONDS["short.wav"]
-    )
-    assert heard
-    assert min(heard) >= FULL_PEAK
+    assert full_throughout(seen, next_heard, next_heard + SOUND_SECONDS["short.wav"])
 
 
 def test_a_sound_handed_over_as_the_stopped_one_ends_early_starts_at_full_volume(

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.support.browser_pause_at_support import step_past_the_fade, throw_hold
 from tests.support.browser_player_support import (
     AUDIBLE_RMS,
     CLICK_STEP,
@@ -31,7 +32,6 @@ from tests.support.browser_player_support import (
     events,
     full_throughout,
     largest_step,
-    last_ramp_end,
     loudest_peak,
     peaks_between,
     quantum_seconds,
@@ -195,7 +195,7 @@ def test_holds_positions_and_ends_are_the_same_unheard_as_heard(tmp_path: Path) 
 
 @pytest.mark.parametrize(
     ("hold", "then_stopped"),
-    [("pause", False), ("pause_at", False), ("pause", True)],
+    [("pause", False), ("pauseAt", False), ("pause", True)],
     ids=[
         "resume_after_a_pause",
         "resume_after_a_pause_at_hold",
@@ -208,16 +208,9 @@ def test_an_edge_to_unheard_that_a_hold_cuts_off_is_complete_when_the_player_sou
     async def scenario() -> dict[str, object]:
         async with stepped(tmp_path) as stage:
             await stage.play_decoded(LONG)
-            if hold == "pause":
-                await stage.act("pause")
-            else:
-                await stage.pause_at(0, HOLD_AT)
-            faded = last_ramp_end(await stage.snapshot(), 0)
-            quantum = stage.stepping.quantum_frames / stage.stepping.sample_rate
-            await stage.step_until(
-                f"s.contextNow >= {faded - BEFORE_THE_END_QUANTA * quantum}",
-                within_seconds=HOLD_AT,
-            )
+            await throw_hold(stage, hold, HOLD_AT)
+            quantum = quantum_seconds(await stage.snapshot())
+            await step_past_the_fade(stage, -BEFORE_THE_END_QUANTA * quantum)
             await stage.set_heard(heard=False)
             await stage.step_until(SUSPENDED, within_seconds=STRETCH_SECONDS)
             if then_stopped:
