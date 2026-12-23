@@ -133,7 +133,7 @@ gh workflow run release-distributions.yml -f version=X.Y.Z
 sets the tag `vYYYY.MM.DD.N`; `release-distributions.yml` releases the three
 distributions and the browser package at `X.Y.Z`. Both run quality's release
 gate, described in
-[quality's `docs/release.md`](https://github.com/overnightworks/quality/blob/2d2b68bf3916b34f6f2c72a540c1e3d8a947b750/docs/release.md).
+[quality's `docs/release.md`](https://github.com/overnightworks/quality/blob/main/docs/release.md).
 
 If the small image fails after the gpu image was pushed, re-run the failed jobs
 (`gh run rerun <run-id> --failed`): it builds the small image and the tag.
