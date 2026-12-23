@@ -1,8 +1,0 @@
-claim_id = "b1ecd7f773584937ba9ee5d61d6c6b66"
-agent = "Claude 92d2eb27-ceb9-4b7f-a3a3-0a07ecccf520"
-role = "builder"
-base = "b9f886e4b1af55162df704ae88cd6c5ade5a95f0"
-branch = "dependabot/uv/providers/qwen/uv-qwen-7560f85708"
-scope = ["providers/qwen/pyproject.toml", "providers/qwen/uv.lock"]
-opened_commit = "7c2b066faf3f175a8b60d316a553c58cfc6eeb02"
-whole_reason = "One dependency bump with its lockfile"
