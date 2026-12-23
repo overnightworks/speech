@@ -202,16 +202,18 @@ def test_holds_positions_and_ends_are_the_same_unheard_as_heard(tmp_path: Path) 
         "stop_a_new_sound_and_resume",
     ],
 )
-def test_an_edge_to_unheard_that_a_hold_cuts_off_is_complete_when_the_player_sounds(
-    tmp_path: Path, hold: str, *, then_stopped: bool
+@pytest.mark.parametrize("heard", [True, False], ids=["to_heard", "to_unheard"])
+def test_an_edge_that_a_hold_cuts_off_is_complete_when_the_player_sounds(
+    tmp_path: Path, hold: str, *, then_stopped: bool, heard: bool
 ) -> None:
     async def scenario() -> dict[str, object]:
         async with stepped(tmp_path) as stage:
+            await stage.set_heard(heard=not heard)
             await stage.play_decoded(LONG)
             await throw_hold(stage, hold, HOLD_AT)
             quantum = quantum_seconds(await stage.snapshot())
             await step_past_the_fade(stage, -BEFORE_THE_END_QUANTA * quantum)
-            await stage.set_heard(heard=False)
+            await stage.set_heard(heard=heard)
             await stage.step_until(SUSPENDED, within_seconds=STRETCH_SECONDS)
             if then_stopped:
                 await stage.act("stop")
@@ -222,12 +224,18 @@ def test_an_edge_to_unheard_that_a_hold_cuts_off_is_complete_when_the_player_sou
 
     seen = asyncio.run(scenario())
 
-    [thrown] = action_times(seen, "unheard")
+    [*_, thrown] = action_times(seen, "heard" if heard else "unheard")
     [resumed] = action_times(seen, "resume")
-    # The context stood still before the switch's own edge was half over.
+    # The context stood still before the switch's own edge was over.
     assert resumed - thrown <= 2 * BEFORE_THE_END_QUANTA * quantum_seconds(seen)
-    assert loudest_peak(seen, 0) >= FULL_PEAK
-    assert silent_throughout(seen, resumed, math.inf)
+    if heard:
+        assert silent_throughout(seen, 0, thrown)
+        fade_in = peaks_between(seen, resumed, resumed + STRETCH_SECONDS)
+        assert largest_step(fade_in) < CLICK_STEP
+        assert max(fade_in) >= FULL_PEAK
+    else:
+        assert loudest_peak(seen, 0) >= FULL_PEAK
+        assert silent_throughout(seen, resumed, math.inf)
     assert ends(seen) == (["stopped", "played"] if then_stopped else ["played"])
 
 

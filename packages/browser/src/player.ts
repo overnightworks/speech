@@ -80,10 +80,12 @@ export interface Player {
    * The app's switch for whether the player is heard; a new player is. `false` makes the output silent and `true`
    * audible again, while each sound's start, `playedSeconds` (what the output played, heard or not), holds and end stay
    * the same and `tap` still reads the energy. While a sound is on the output the change takes the same click-free edge.
-   * While nothing can be heard (no sound is on the output, the player is paused or the context does not run) it is whole
-   * at once: a sound that starts later is not heard at all, or heard from its first sample at full volume. An edge that
-   * a pause or a `pauseAt` hold cuts off is complete before the player sounds again. Limit: right after a `resume()` the
-   * page can still read the context as not running while it already renders; a change in that moment is a step.
+   * A sound counts as on the output from the moment its start is reported: an app that wants none of it heard calls
+   * `setHeard(false)` before that. While nothing can be heard (no sound is on the output, the player is paused or the
+   * context does not run) it is whole at once: a sound that starts later is not heard at all, or heard from its first
+   * sample at full volume. An edge that a pause or a `pauseAt` hold cuts off is complete before the player sounds again.
+   * Limit: right after a `resume()` the page can still read the context as not running while it already renders; a change
+   * in that moment is a step.
    *
    * The switch belongs to the player, not to one sound: a call while the previous sentence still plays cuts that
    * sentence's tail. Separate from mute, and mute wins; the value stays through mute, unmute, pause and stop.
@@ -594,7 +596,7 @@ class PlayerRun {
     }
   }
 
-  /** Whether nobody can hear a change of the volume now: the output is held or renders nothing, or no sound is on it. */
+  /** Whether nobody can hear a volume change now: the output is held or renders nothing, or no source is scheduled. */
   #nothingAudible(): boolean {
     return this.#flow === "paused" || this.#context.state !== "running" || (this.#playing?.sources.size ?? 0) === 0;
   }
