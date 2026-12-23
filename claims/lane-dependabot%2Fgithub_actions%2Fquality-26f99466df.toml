@@ -1,8 +1,0 @@
-claim_id = "3be8813e25d249ec9295cfd3557331f2"
-agent = "Claude 92d2eb27-ceb9-4b7f-a3a3-0a07ecccf520"
-role = "builder"
-base = "4dbe75108e92bd8403b39cd2aac25f27e67bc10d"
-branch = "dependabot/github_actions/quality-26f99466df"
-scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release-distributions.yml", ".github/workflows/release.yml"]
-opened_commit = "9e3c3bfec3405095de68f59d3605a808324d41a0"
-whole_reason = "One pin of quality's workflows, held at one version in every workflow file."
