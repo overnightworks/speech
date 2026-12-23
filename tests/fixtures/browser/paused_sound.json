@@ -341,6 +341,5 @@
  "renderQuantumFrames": 128,
  "gainValue": 0,
  "tapRms": null,
- "tapIsOutputGain": true,
  "hasBeenActive": true
 }

@@ -253,6 +253,10 @@ class Stage:
         """Flip the app's mute switch and wait until its task is over."""
         await self.act("mute", muted)
 
+    async def set_heard(self, *, heard: bool) -> None:
+        """Flip the player's `setHeard` switch and wait until its task is over."""
+        await self.act("setHeard", heard)
+
     async def until(self, condition: str) -> None:
         """Wait until `condition` holds on `s`, what the page saw."""
         await self.page.wait_for_function(_on_snapshot(condition), timeout=WAIT_MS)
@@ -439,6 +443,20 @@ class SteppedStage(Stage):
             quanta=FINISH_QUANTA,
         )
 
+    async def play_decoded(self, route: str) -> None:
+        """Hand over the sound of `route` as decoded bytes and step into it.
+
+        The steps go by the sound's reported start, because the ear hears nothing of
+        an unheard sound.
+        """
+        sound = await self.hand_over_decoded(route)
+        await self.until(f"s.sounds[{sound}].start !== null")
+        await self.step_until(
+            f"s.contextNow >= s.sounds[{sound}].start.contextTime"
+            f" + {HEARD_FOR_SECONDS}",
+            within_seconds=EDGE_SECONDS,
+        )
+
     async def paused(self) -> None:
         """Throw the app's pause and step until the context is suspended."""
         await self.act("pause")
@@ -590,6 +608,19 @@ def audible_throughout(seen: dict[str, object], since: float, until: float) -> b
     """Whether every render quantum wholly inside [`since`, `until`] was audible."""
     peaks = peaks_wholly_between(seen, since, until)
     return bool(peaks) and all(peak > SILENT_PEAK for peak in peaks)
+
+
+def full_throughout(seen: dict[str, object], since: float, until: float) -> bool:
+    """Whether every quantum wholly inside [`since`, `until`] was at full volume."""
+    peaks = peaks_wholly_between(seen, since, until)
+    return bool(peaks) and min(peaks) >= FULL_PEAK
+
+
+def silent_throughout(seen: dict[str, object], since: float, until: float) -> bool:
+    """Whether the ear reported quanta in [`since`, `until`) and none was audible."""
+    return bool(peaks_between(seen, since, until)) and (
+        audible_seconds(seen, since, until) == 0
+    )
 
 
 def ramp_end(seen: dict[str, object], target: float) -> float:
