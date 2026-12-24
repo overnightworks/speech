@@ -4,7 +4,88 @@
     {
       "run": "82c172c30f7b46c18ac7239113933ffe",
       "start_tip": null,
-      "follows": true
+      "follows": true,
+      "end_tip": "d261bdca214038d6f8286bbc63b672740c5631e4",
+      "ran": [
+        "build",
+        "review",
+        "fix",
+        "gate"
+      ],
+      "record": {
+        "version": 1,
+        "stages": {
+          "build": "sonnet/high",
+          "fix": "sonnet/high",
+          "review": "opus/medium",
+          "test": "none",
+          "gate": "opus/high",
+          "land": "haiku/low"
+        },
+        "fix_rounds": {
+          "review": 1,
+          "gate": 2,
+          "ci": 0,
+          "test": 0
+        },
+        "blocking": {
+          "review": 3,
+          "gate": 2,
+          "ci": 0,
+          "test": 0
+        },
+        "misses": {
+          "review": 0,
+          "gate": 0,
+          "ci": 0,
+          "test": 0
+        },
+        "verdicts": [
+          {
+            "stage": "review",
+            "verdict": "revise",
+            "sha": "58221a285ec3844731e2512e4334cbd6d5ac29b0"
+          },
+          {
+            "stage": "gate",
+            "verdict": "approve",
+            "sha": "58221a285ec3844731e2512e4334cbd6d5ac29b0"
+          },
+          {
+            "stage": "review",
+            "verdict": "revise",
+            "sha": "de9fdfcdeb32130f1ab4ece982d87082923bcea5"
+          },
+          {
+            "stage": "gate",
+            "verdict": "revise",
+            "sha": "de9fdfcdeb32130f1ab4ece982d87082923bcea5"
+          },
+          {
+            "stage": "review",
+            "verdict": "revise",
+            "sha": "43e34a2c0d02b39f1096e838b0c0dd8bf8d5e73e"
+          },
+          {
+            "stage": "gate",
+            "verdict": "revise",
+            "sha": "43e34a2c0d02b39f1096e838b0c0dd8bf8d5e73e"
+          },
+          {
+            "stage": "review",
+            "verdict": "approve",
+            "sha": "d261bdca214038d6f8286bbc63b672740c5631e4"
+          },
+          {
+            "stage": "gate",
+            "verdict": "approve",
+            "sha": "d261bdca214038d6f8286bbc63b672740c5631e4"
+          }
+        ],
+        "risk": "material",
+        "sample": "none",
+        "recut": false
+      }
     }
   ]
 }
