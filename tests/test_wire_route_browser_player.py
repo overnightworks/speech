@@ -491,11 +491,12 @@ def test_an_ear_report_that_is_stale_or_missing_is_marked_and_the_stepped_cell_f
     assert [fault["kind"] for fault in markers(seen)["quantumReports"]] == marked
 
 
-def test_every_source_connects_only_to_the_one_gain_that_is_the_outputs_only_input(
+def test_sources_connect_only_to_the_tap_and_the_tap_only_to_the_outputs_one_input(
     tmp_path: Path,
 ) -> None:
     async def scenario() -> dict[str, object]:
         async with stepped(tmp_path) as stage:
+            await stage.act("readTap")
             await stage.hand_over(url(SHORT), url(OTHER), url(SHORT))
             return await stage.finish()
 
@@ -506,9 +507,18 @@ def test_every_source_connects_only_to_the_one_gain_that_is_the_outputs_only_inp
         edge for edge in edges if edge["fromKind"] == "AudioBufferSourceNode"
     ]
 
-    assert into_output["fromKind"] == "GainNode"
+    [into_reader] = [edge for edge in edges if edge["toKind"] == "AnalyserNode"]
+    tap = into_reader["from"]
+    switch = into_output["from"]
+
+    assert into_output["fromKind"] == into_reader["fromKind"] == "GainNode"
     assert len(from_sources) == seen["sourcesStarted"] >= len(seen["sounds"])
-    assert {edge["to"] for edge in from_sources} == {into_output["from"]}
+    assert {edge["to"] for edge in from_sources} == {tap}
+    assert [edge["to"] for edge in edges if edge["from"] == tap] == [
+        switch,
+        into_reader["to"],
+    ]
+    assert [edge["from"] for edge in edges if edge["to"] == switch] == [tap]
 
 
 def test_an_analyser_on_the_tap_reads_energy_while_a_sentence_plays_and_none_after(
@@ -524,7 +534,6 @@ def test_an_analyser_on_the_tap_reads_energy_while_a_sentence_plays_and_none_aft
 
     while_playing, after = asyncio.run(scenario())
 
-    assert while_playing["tapIsOutputGain"]
     assert while_playing["sounds"][0]["peakTapRms"] > AUDIBLE_RMS
     assert after["tapRms"] < SILENT_RMS
 

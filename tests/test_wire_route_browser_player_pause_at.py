@@ -20,6 +20,8 @@ from tests.support.browser_pause_at_support import (
     SWITCHES,
     held_at,
     silent_from,
+    step_past_the_fade,
+    throw_hold,
 )
 from tests.support.browser_player_support import (
     ABSENT,
@@ -313,21 +315,6 @@ def test_stop_after_a_hold_drops_the_waiting_sounds_and_the_pause_stays(
     assert stopped["contextStates"][0] == "suspended"
     assert starts(waiting)[2] is None
     assert ends(waiting)[2] is None
-
-
-async def throw_hold(stage: SteppedStage, hold: str, position: float) -> None:
-    """Throw the app's hold: `pauseAt` at `position`, or `pause`."""
-    if hold == "pauseAt":
-        await stage.pause_at(0, position)
-    else:
-        await stage.act("pause")
-
-
-async def step_past_the_fade(stage: SteppedStage, seconds: float) -> dict[str, object]:
-    """Render in one step to `seconds` past the last fade to silence; the page after."""
-    thrown = await stage.snapshot()
-    await stage.step_for(last_ramp_end(thrown, 0) + seconds - thrown["contextNow"])
-    return await stage.snapshot()
 
 
 def hold_point(seen: dict[str, object], hold: str, position: float) -> float:

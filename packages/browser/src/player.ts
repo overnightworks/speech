@@ -12,10 +12,11 @@ export type Sound = ArrayBuffer | string | URL;
 
 export interface Player {
   /**
-   * The player's one GainNode, the only input of the output and alive from `createPlayer()` to `close()`. An app reads
-   * a sentence's energy by connecting an analyser of this node's own context to it. Mute silences it. While paused or
-   * after close the context stops, so an analyser holds its last reading: key on the player's state there, not on the
-   * reading. Calling `disconnect()` on it without arguments cuts the player's output.
+   * The GainNode every sound plays through, alive from `createPlayer()` to `close()`. An app reads a sentence's energy
+   * by connecting an analyser of this node's own context to it. Mute silences it, `setHeard(false)` does not: that
+   * switch comes after it. While paused or after close the context stops, so an analyser holds its last reading: key on
+   * the player's state there, not on the reading. Calling `disconnect()` on it without arguments cuts the player's
+   * output.
    */
   readonly tap: AudioNode;
   /** Queues the sound behind every earlier one and starts fetching and decoding it at once. Never throws. */
@@ -75,15 +76,32 @@ export interface Player {
   stop(): void;
   /** The app's mute switch. Muting ends the playing and every waiting sound as "muted" at once and aborts their fetches, and clears a pause; while muted, a sound handed over ends "muted" at once, unfetched. Idempotent; never throws. */
   setMuted(muted: boolean): void;
+  /**
+   * The app's switch for whether the player is heard; a new player is. `false` makes the output silent and `true`
+   * audible again, while each sound's start, `playedSeconds` (what the output played, heard or not), holds and end stay
+   * the same and `tap` still reads the energy. While a sound is on the output the change takes the same click-free edge.
+   * A sound counts as on the output from the moment its start is reported: an app that wants none of it heard calls
+   * `setHeard(false)` before that. While nothing can be heard (no sound is on the output, the player is paused or the
+   * context does not run) the change is whole at once: a sound that starts later is not heard at all, or heard from its
+   * first sample at full volume. An edge that a pause or a `pauseAt` hold cuts off is complete before the player sounds
+   * again.
+   * Limit: right after a `resume()` the page can still read the context as not running while it already renders; a change
+   * in that moment is a step.
+   *
+   * The switch belongs to the player, not to one sound: a call while the previous sentence still plays cuts that
+   * sentence's tail. Separate from mute, and mute wins; the value stays through mute, unmute, pause and stop.
+   * Idempotent; ignored after close; never throws.
+   */
+  setHeard(heard: boolean): void;
   /** Ends every sound as "stopped" at once and closes the player's context; every later sound ends "stopped" at once. Idempotent; never throws. */
   close(): void;
 }
 
 /**
- * Creates the player: its context and its one GainNode, the only input of the output.
+ * Creates the player: its context, `tap` and behind it the switch of `setHeard`, the only input of the output.
  *
- * Every sound plays through that node, in the order of the `play()` calls. The player holds no token, sends no
- * header, stores nothing and builds no node for a reader: `tap` is the one GainNode. It throws only if the browser
+ * Every sound plays through `tap`, in the order of the `play()` calls. The player holds no token, sends no header,
+ * stores nothing and builds no node for a reader: `tap` is the GainNode it plays through. It throws only if the browser
  * cannot create an AudioContext.
  */
 export function createPlayer(): Player {
@@ -96,6 +114,7 @@ export function createPlayer(): Player {
     resume: () => run.resume(),
     stop: () => run.stop(),
     setMuted: (muted) => run.setMuted(muted),
+    setHeard: (heard) => run.setHeard(heard),
     close: () => run.close(),
   };
 }
@@ -112,7 +131,10 @@ const RENDER_QUANTUM_FRAMES = 128;
 
 class PlayerRun {
   readonly #context = new AudioContext();
-  readonly #gain = new GainFader(this.#context);
+  // The volume is two independent factors: the switch holds only whether the player is heard, and `tap`'s gain takes
+  // every fade, hold, stop and mute, so none of them depends on the switch.
+  readonly #heardSwitch = new GainFader(this.#context, this.#context.destination);
+  readonly #gain = new GainFader(this.#context, this.#heardSwitch.node);
   #queue: Queued[] = [];
   #playing: Scheduled | undefined;
   // Stop, close and mute bump the generation; a pump run goes on only in its own.
@@ -125,6 +147,16 @@ class PlayerRun {
   #resuming: Promise<boolean> = Promise.resolve(true);
   // The one pauseAt waiting for its hold: a newer call replaces it.
   #call: HoldCall | undefined;
+
+  constructor() {
+    // Chromium stops rendering a node that no source feeds, and once it renders again it skips a ramp of its gain that
+    // ran out meanwhile: the volume stays where the last source left it. This silent source never stops, so both gains
+    // keep rendering and every ramp ends on the context's clock, whatever ends the sounds.
+    const silentFeed = this.#context.createConstantSource();
+    silentFeed.offset.value = 0;
+    silentFeed.connect(this.#gain.node);
+    silentFeed.start();
+  }
 
   get tap(): AudioNode {
     return this.#gain.node;
@@ -199,6 +231,15 @@ class PlayerRun {
     }
   }
 
+  setHeard(heard: boolean): void {
+    const volume = heard ? 1 : 0;
+    if (this.#nothingAudible()) {
+      this.#heardSwitch.setVolume(volume);
+    } else {
+      this.#heardSwitch.rampTo(volume);
+    }
+  }
+
   close(): void {
     if (!this.#closed) {
       this.#closed = true;
@@ -233,6 +274,9 @@ class PlayerRun {
     await this.#resuming;
     if (await this.#untilContextTime(endsAt, fade)) {
       this.#flow = "paused";
+      // `tap` is silent or nothing renders, so nobody hears an edge of the switch end here; left to the suspend it
+      // would play its rest when the player sounds again.
+      this.#heardSwitch.completeRamp();
       await this.#context.suspend();
       if (this.#flow === "paused") {
         this.#landed();
@@ -479,7 +523,7 @@ class PlayerRun {
     return this.#context.currentTime + Math.max(this.#context.baseLatency, quantum);
   }
 
-  /** Schedules the buffer on the one gain at `when` of the context's clock, or at the earliest known start if that is later; returns the start. */
+  /** Schedules the buffer on `tap` at `when` of the context's clock, or at the earliest known start if that is later; returns the start. */
   #schedule(scheduled: Scheduled, buffer: AudioBuffer, when: number): number {
     const source = this.#context.createBufferSource();
     source.buffer = buffer;
@@ -498,18 +542,18 @@ class PlayerRun {
   }
 
   /**
-   * Reports the sound's start once its first sample can be heard: while the player runs, or while it pauses and the
+   * Reports the sound's start once its first sample can play: while the player runs, or while it pauses and the
    * sample starts before the pause ramp ends. Not once it is paused, where a streamed body's first samples queue until
    * `resume()` and the sound may still end before it has played.
    */
   #announceStart(scheduled: Scheduled): void {
     const first = scheduled.chunks[0];
-    if (first !== undefined && this.#context.state === "running" && this.#heardFrom(first.start)) {
+    if (first !== undefined && this.#context.state === "running" && this.#playsFrom(first.start)) {
       scheduled.item.begin(first.start, this.#context);
     }
   }
 
-  #heardFrom(start: number): boolean {
+  #playsFrom(start: number): boolean {
     if (this.#flow === "pausing") {
       return this.#gain.rampsPast(start);
     }
@@ -563,9 +607,14 @@ class PlayerRun {
     }
   }
 
+  /** Whether nobody can hear a volume change now: the output is held or renders nothing, or no sound's source is scheduled. */
+  #nothingAudible(): boolean {
+    return this.#flow === "paused" || this.#context.state !== "running" || (this.#playing?.sources.size ?? 0) === 0;
+  }
+
   /**
    * Ends the waiting sounds at once. The playing sound ends at once as well when `instant`, or when no one can hear
-   * it: the output is held, or nothing of it is scheduled. Otherwise it ends where the volume ramp reaches 0.
+   * it. Otherwise it ends where the volume ramp reaches 0.
    */
   #endAll(kind: Interruption, { instant }: { readonly instant: boolean }): void {
     if (this.#call !== undefined) {
@@ -577,7 +626,7 @@ class PlayerRun {
     this.#queue = [];
     if (playing !== undefined) {
       playing.item.abort.abort();
-      if (instant || this.#flow === "paused" || this.#context.state !== "running" || playing.sources.size === 0) {
+      if (instant || this.#nothingAudible()) {
         this.#playing = undefined;
         silence(playing);
         playing.item.end({ kind, playedSeconds: playing.read(this.#context.currentTime) });

@@ -40,10 +40,27 @@ async def mute(stage: SteppedStage) -> None:
     await stage.set_muted(muted=True)
 
 
-async def mute_during_the_fade(stage: SteppedStage) -> None:
+async def throw_hold(stage: SteppedStage, hold: str, position: float) -> None:
+    """Throw the app's hold: `pauseAt` at `position`, or `pause`."""
+    if hold == "pauseAt":
+        await stage.pause_at(0, position)
+    else:
+        await stage.act("pause")
+
+
+async def step_past_the_fade(stage: SteppedStage, seconds: float) -> dict[str, object]:
+    """Render in one step to `seconds` past the last fade to silence; the page after.
+
+    A negative `seconds` stops that long before the fade's end.
+    """
     thrown = await stage.snapshot()
-    two_quanta = 2 * quantum_seconds(thrown)
-    await stage.step_for(last_ramp_end(thrown, 0) - two_quanta - thrown["contextNow"])
+    await stage.step_for(last_ramp_end(thrown, 0) + seconds - thrown["contextNow"])
+    return await stage.snapshot()
+
+
+async def mute_during_the_fade(stage: SteppedStage) -> None:
+    two_quanta = 2 * quantum_seconds(await stage.snapshot())
+    await step_past_the_fade(stage, -two_quanta)
     await mute(stage)
 
 

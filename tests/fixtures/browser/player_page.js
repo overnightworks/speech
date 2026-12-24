@@ -75,7 +75,8 @@ let switchRunning = false;
 let rejectNextResume = false;
 // Where the next source's start stalls the page: "before" the call reaches the render thread, or "after" it.
 let stallNextStart = null;
-let outputGain = null;
+// Whether the ear already listens at a node that reaches the output.
+let earListens = false;
 let tapMeter = null;
 let player = null;
 
@@ -216,9 +217,9 @@ BaseAudioContext.prototype.createAnalyser = function () {
   seen.analysersCreated += 1;
   return Page.createAnalyser.call(this);
 };
-// The volume's ramps as the player sets them: where each ends up and when, on the context's clock.
+// The ramps of the tap's volume as the player sets them: where each ends up and when, on the context's clock.
 AudioParam.prototype.linearRampToValueAtTime = function (target, endsAt) {
-  if (this === outputGain?.gain) seen.ramps.push({ target, endsAt });
+  if (this === player?.tap.gain) seen.ramps.push({ target, endsAt });
   return Page.rampTo.call(this, target, endsAt);
 };
 Page.AudioBufferSourceNode.prototype.start = function (...parameters) {
@@ -234,8 +235,8 @@ Page.AudioBufferSourceNode.prototype.start = function (...parameters) {
 AudioNode.prototype.connect = function (target, ...parameters) {
   const toOutput = target instanceof Page.AudioDestinationNode;
   seen.edges.push({ from: idOf(this), fromKind: kindOf(this), to: target instanceof AudioNode ? idOf(target) : null, toKind: kindOf(target) });
-  if (toOutput && outputGain === null) {
-    outputGain = this;
+  if (toOutput && !earListens) {
+    earListens = true;
     listenTo(this);
   }
   return Page.connect.call(this, target, ...parameters);
@@ -401,6 +402,14 @@ window.playerPage = {
   // The switch `name` and the rest of the fed body `key`, in one task.
   feedWhile: (key, name) => act(`${name}+feed`, () => { player[name](); feeders.get(key)(); }),
   mute: (muted) => act("mute", () => player.setMuted(muted)),
+  // The switch of the player's own output, recorded under the name of what it chose.
+  setHeard: (heard) => act(heard ? "heard" : "unheard", () => player.setHeard(heard)),
+  // That switch and the next sound, in one task.
+  setHeardThenPlay: (heard, spec) =>
+    act("switch+play", () => {
+      player.setHeard(heard);
+      handOver(spec);
+    }),
   // `pauseAt` of the sound `target` (its id, or "foreign" for a playback of another player, made here), recorded with its result.
   pauseAt: (target, seconds) => act("pauseAt", () => throwPauseAt(target, seconds)),
   // A resume, then `pauseAt` of the sound `target` at `seconds`, in one task: the call comes while the resume is in flight.
@@ -471,9 +480,8 @@ window.playerPage = {
         contextNow: contexts[0].currentTime,
         playedNow: playbacks.map((playback) => playback.playedSeconds()),
         renderQuantumFrames: contexts[0].renderQuantumSize,
-        gainValue: outputGain?.gain.value ?? null,
+        gainValue: player.tap.gain.value,
         tapRms: tapRms(),
-        tapIsOutputGain: player.tap === outputGain,
         hasBeenActive: navigator.userActivation.hasBeenActive,
       };
     } finally {

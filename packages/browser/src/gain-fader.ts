@@ -1,6 +1,6 @@
 /**
- * The edge of every volume change but mute and close: a step of the volume is a click, a linear ramp of this length is
- * not heard as one, and it is short enough to read as "at once".
+ * The edge of every volume change but mute, close and one nobody can hear: a step of the volume is a click, a linear
+ * ramp of this length is not heard as one, and it is short enough to read as "at once".
  */
 export const FADE_SECONDS = 0.03;
 
@@ -17,7 +17,7 @@ function levelAt(ramp: Ramp, time: number): number {
   return ramp.from + ((ramp.target - ramp.from) * (time - ramp.startsAt)) / (ramp.endsAt - ramp.startsAt);
 }
 
-/** The player's one GainNode and every change of its volume: the ramp it is on, the fade that numbers the changes and the point it is back to 1 from. */
+/** One GainNode of the player and every change of its volume: the ramp it is on, the fade that numbers the changes and the point it is back to 1 from. */
 export class GainFader {
   readonly node: GainNode;
   readonly #context: AudioContext;
@@ -27,10 +27,10 @@ export class GainFader {
   // Every call that sets the volume bumps the fade; a wait that began in an older one is overtaken.
   #fade = 0;
 
-  constructor(context: AudioContext) {
+  constructor(context: AudioContext, output: AudioNode) {
     this.#context = context;
     this.node = context.createGain();
-    this.node.connect(context.destination);
+    this.node.connect(output);
   }
 
   /** The number of the latest volume change. */
@@ -53,12 +53,19 @@ export class GainFader {
     return ++this.#fade;
   }
 
-  /** The volume at once, for mute: no ramp, and no older ramp left to override it. */
+  /** The volume at once, for mute and for a change nobody can hear: no ramp, and no older ramp left to override it. */
   setVolume(volume: number): void {
     this.#fade += 1;
     this.#ramp = undefined;
     this.node.gain.cancelScheduledValues(this.#context.currentTime);
     this.node.gain.value = volume;
+  }
+
+  /** A ramp still on its way ends at its target now: for where nobody can hear it end. */
+  completeRamp(): void {
+    if (this.#ramp !== undefined) {
+      this.setVolume(this.#ramp.target);
+    }
   }
 
   /**
