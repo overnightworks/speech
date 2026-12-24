@@ -21,7 +21,7 @@ permissions: {}
 jobs:
   gate:
     name: Gate
-    uses: overnightworks/quality/.github/workflows/release-gate.yml@fc875315b4594c02fa3809a17b51ca15b1f371d1 # v0.38.0
+    uses: overnightworks/quality/.github/workflows/release-gate.yml@829d5a29d1d9fe8f18e86a23fd86f166cc5661fb # v0.40.0
     permissions:
       actions: read
       checks: read
@@ -154,7 +154,7 @@ jobs:
     needs:
       - gate
       - build
-    uses: overnightworks/quality/.github/workflows/release-tag.yml@fc875315b4594c02fa3809a17b51ca15b1f371d1 # v0.38.0
+    uses: overnightworks/quality/.github/workflows/release-tag.yml@829d5a29d1d9fe8f18e86a23fd86f166cc5661fb # v0.40.0
     permissions:
       contents: write
     with:
