@@ -607,7 +607,7 @@ class PlayerRun {
     }
   }
 
-  /** Whether nobody can hear a volume change now: the output is held or renders nothing, or no source is scheduled. */
+  /** Whether nobody can hear a volume change now: the output is held or renders nothing, or no sound's source is scheduled. */
   #nothingAudible(): boolean {
     return this.#flow === "paused" || this.#context.state !== "running" || (this.#playing?.sources.size ?? 0) === 0;
   }
