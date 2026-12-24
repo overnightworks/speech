@@ -511,9 +511,16 @@ def frames_of(seen: dict[str, object], seconds: float) -> int:
     return round(seconds * seen["sampleRate"])
 
 
+def _heard_between(
+    seen: dict[str, object], series: str, since: float, until: float
+) -> list[float]:
+    """The `series` of the quanta that start in [`since`, `until`) of the clock."""
+    return [value for at, value in seen[series] if since <= at < until]
+
+
 def peaks_between(seen: dict[str, object], since: float, until: float) -> list[float]:
     """The peaks of the quanta that start in [`since`, `until`) of the context clock."""
-    return [peak for at, peak in seen["heardPeaks"] if since <= at < until]
+    return _heard_between(seen, "heardPeaks", since, until)
 
 
 def loudest_peak(seen: dict[str, object], since: float) -> float:
@@ -580,7 +587,7 @@ def peaks_inside(seen: dict[str, object], sound: int, seconds: float) -> list[fl
 
 def spikes_between(seen: dict[str, object], since: float, until: float) -> list[float]:
     """The spikes of the quanta that start in [`since`, `until`) of the clock."""
-    return [spike for at, spike in seen["heardSpikes"] if since <= at < until]
+    return _heard_between(seen, "heardSpikes", since, until)
 
 
 def audible_seconds(seen: dict[str, object], since: float, until: float) -> float:
