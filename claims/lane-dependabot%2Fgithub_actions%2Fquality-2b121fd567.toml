@@ -1,8 +1,0 @@
-claim_id = "7865742144324a8a8d3cd0097d90a7ae"
-agent = "Claude 92d2eb27-ceb9-4b7f-a3a3-0a07ecccf520"
-role = "builder"
-base = "a12e73debaf0e942c0b4de983b2e8a4d2a3dedaa"
-branch = "dependabot/github_actions/quality-2b121fd567"
-scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release-distributions.yml", ".github/workflows/release.yml"]
-opened_commit = "9c81f11c2d279b30e27d8c31f81d12405473cd63"
-whole_reason = "One release of the shared gate, held at one pin in every workflow that calls it."
