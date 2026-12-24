@@ -1,8 +1,0 @@
-claim_id = "2dd92963769e46ce855b763281a5087a"
-agent = "Claude 92d2eb27-ceb9-4b7f-a3a3-0a07ecccf520"
-role = "builder"
-base = "56f33811f7060e1a89616988ab94d6739c580f2d"
-branch = "claude/issue-1013-player-set-heard"
-scope = ["packages/browser/src/gain-fader.ts", "packages/browser/src/player.ts", "tests/fixtures/browser/paused_sound.json", "tests/fixtures/browser/player_page.js", "tests/support/browser_player_support.py", "tests/test_wire_route_browser_player.py", "tests/test_wire_route_browser_player_heard.py"]
-opened_commit = "38840e085b65ce70e48719d14a9805e8c8181f06"
-whole_reason = "One switch, its wiring and the browser cells that prove it cannot land apart."
