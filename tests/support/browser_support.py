@@ -12,7 +12,6 @@ from __future__ import annotations
 import asyncio
 import math
 import os
-import struct
 from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass, field
 from http import HTTPStatus
@@ -57,6 +56,7 @@ from speech_client.wire import Language, ResponseFormat, VoiceId
 from speech_service.pcm import BYTES_PER_SAMPLE
 from tests.support.fakes_support import SPEAK_SAMPLE_RATE
 from tests.support.identity_support import valid_tokens
+from tests.support.live_support import level_pcm
 from tests.support.page_coverage_support import PageCoverage
 from tests.support.tone_support import TONE_AMPLITUDE, sine_pcm
 
@@ -451,7 +451,7 @@ def write_level_sound(path: Path, seconds: float) -> None:
 
     Behind a gain it reads as the gain itself, sample by sample.
     """
-    pcm = struct.pack("<h", TONE_AMPLITUDE) * int(seconds * SPEAK_SAMPLE_RATE)
+    pcm = level_pcm(int(seconds * SPEAK_SAMPLE_RATE), TONE_AMPLITUDE)
     path.write_bytes(wav_header(SPEAK_SAMPLE_RATE, len(pcm)) + pcm)
 
 
