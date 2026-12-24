@@ -6,7 +6,7 @@ updates:
       interval: cron
       cronjob: "0 5 * * *"
     cooldown:
-      default-days: 3
+      default-days: 7
       exclude: ["overnightworks/quality*"]
     groups:
       quality:
@@ -19,6 +19,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     ignore:
       - dependency-name: "python"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
@@ -28,7 +30,7 @@ updates:
       interval: cron
       cronjob: "0 5 * * *"
     cooldown:
-      default-days: 3
+      default-days: 7
       exclude: ["overnightworks-*"]
     groups:
       fleet:
@@ -46,6 +48,9 @@ updates:
     directory: /providers/qwen
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+      exclude: ["overnightworks-*"]
     ignore:
       # Our libraries come from Git or this repository; a PyPI package of the same name is not ours
       - dependency-name: "overnightworks-*"
@@ -66,6 +71,8 @@ updates:
     directory: /packages/browser
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     # @vitest/coverage-v8 requires exactly the installed vitest as its peer, so both move in one update.
     groups:
       vitest:
