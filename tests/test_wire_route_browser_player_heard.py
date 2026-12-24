@@ -203,6 +203,16 @@ def test_holds_positions_and_ends_are_the_same_unheard_as_heard(tmp_path: Path) 
     assert silent_throughout(unheard, 0, math.inf)
 
 
+def after_resume(seen: dict[str, object]) -> list[float]:
+    """The peaks of the first stretch after the resume.
+
+    Every run renders this much, while how far it runs on depends on the step its
+    sound's `ended` fell into.
+    """
+    [resumed] = action_times(seen, "resume")
+    return peaks_between(seen, resumed, resumed + STRETCH_SECONDS)
+
+
 @pytest.mark.parametrize(
     ("hold", "then_stopped"),
     [("pause", False), ("pauseAt", False), ("pause", True)],
@@ -231,10 +241,6 @@ def test_an_edge_that_a_hold_cuts_off_is_complete_when_the_player_sounds(
             await stage.stand_still_for(STRETCH_SECONDS)
             await stage.act("resume")
             return await stage.finish()
-
-    def after_resume(seen: dict[str, object]) -> list[float]:
-        [resumed] = action_times(seen, "resume")
-        return peaks_between(seen, resumed, resumed + STRETCH_SECONDS)
 
     seen = asyncio.run(scenario(before=not heard))
 
@@ -269,10 +275,6 @@ def test_the_switch_while_paused_is_whole_when_the_player_resumes(
             await stage.act("resume")
             return await stage.finish()
 
-    def after_resume(seen: dict[str, object]) -> list[float]:
-        [resumed] = action_times(seen, "resume")
-        return peaks_between(seen, resumed, math.inf)
-
     switched = asyncio.run(scenario(before=not heard))
     never_switched = asyncio.run(scenario(before=heard))
 
@@ -280,8 +282,11 @@ def test_the_switch_while_paused_is_whole_when_the_player_resumes(
     assert after_resume(switched) == pytest.approx(
         after_resume(never_switched), abs=SILENT_PEAK
     )
-    assert (max(after_resume(switched)) >= FULL_PEAK) is heard
-    assert (max(after_resume(switched)) <= SILENT_PEAK) is not heard
+    if heard:
+        assert max(after_resume(switched)) >= FULL_PEAK
+    else:
+        [resumed] = action_times(switched, "resume")
+        assert silent_throughout(switched, resumed, math.inf)
 
 
 @pytest.mark.parametrize(
