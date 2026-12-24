@@ -216,9 +216,9 @@ def test_holds_positions_and_ends_are_the_same_unheard_as_heard(tmp_path: Path) 
 def test_an_edge_that_a_hold_cuts_off_is_complete_when_the_player_sounds(
     tmp_path: Path, hold: str, *, then_stopped: bool, heard: bool
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario(*, before: bool) -> dict[str, object]:
         async with stepped(tmp_path) as stage:
-            await stage.set_heard(heard=not heard)
+            await stage.set_heard(heard=before)
             await stage.play_decoded(LONG)
             await throw_hold(stage, hold, HOLD_AT)
             quantum = quantum_seconds(await stage.snapshot())
@@ -232,7 +232,11 @@ def test_an_edge_that_a_hold_cuts_off_is_complete_when_the_player_sounds(
             await stage.act("resume")
             return await stage.finish()
 
-    seen = asyncio.run(scenario())
+    def after_resume(seen: dict[str, object]) -> list[float]:
+        [resumed] = action_times(seen, "resume")
+        return peaks_between(seen, resumed, resumed + STRETCH_SECONDS)
+
+    seen = asyncio.run(scenario(before=not heard))
 
     [*_, thrown] = action_times(seen, "heard" if heard else "unheard")
     [resumed] = action_times(seen, "resume")
@@ -240,7 +244,10 @@ def test_an_edge_that_a_hold_cuts_off_is_complete_when_the_player_sounds(
     assert resumed - thrown <= 2 * BEFORE_THE_END_QUANTA * quantum_seconds(seen)
     if heard:
         assert silent_throughout(seen, 0, thrown)
-        fade_in = peaks_between(seen, resumed, resumed + STRETCH_SECONDS)
+        # Complete: the pause's own fade in, as when the player was heard throughout.
+        throughout = asyncio.run(scenario(before=True))
+        fade_in = after_resume(seen)
+        assert fade_in == pytest.approx(after_resume(throughout), abs=SILENT_PEAK)
         assert largest_step(fade_in) < CLICK_STEP
         assert max(fade_in) >= FULL_PEAK
     else:

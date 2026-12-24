@@ -82,8 +82,9 @@ export interface Player {
    * the same and `tap` still reads the energy. While a sound is on the output the change takes the same click-free edge.
    * A sound counts as on the output from the moment its start is reported: an app that wants none of it heard calls
    * `setHeard(false)` before that. While nothing can be heard (no sound is on the output, the player is paused or the
-   * context does not run) it is whole at once: a sound that starts later is not heard at all, or heard from its first
-   * sample at full volume. An edge that a pause or a `pauseAt` hold cuts off is complete before the player sounds again.
+   * context does not run) the change is whole at once: a sound that starts later is not heard at all, or heard from its
+   * first sample at full volume. An edge that a pause or a `pauseAt` hold cuts off is complete before the player sounds
+   * again.
    * Limit: right after a `resume()` the page can still read the context as not running while it already renders; a change
    * in that moment is a step.
    *
