@@ -1,7 +1,0 @@
-claim_id = "2d03eac65793407c845253d56669c826"
-agent = "Claude 92d2eb27-ceb9-4b7f-a3a3-0a07ecccf520"
-role = "builder"
-base = "32950024faceca9be643eba6425ad956043365cb"
-branch = "claude/issue-1018-reversed-edge-sample"
-scope = ["packages/browser/src/gain-fader.ts", "tests/test_wire_route_browser_player.py"]
-opened_commit = "029a167386cd4e7694a0a04b160abb38be742bb9"
