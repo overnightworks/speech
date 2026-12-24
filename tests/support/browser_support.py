@@ -56,8 +56,9 @@ from speech_client.wire import Language, ResponseFormat, VoiceId
 from speech_service.pcm import BYTES_PER_SAMPLE
 from tests.support.fakes_support import SPEAK_SAMPLE_RATE
 from tests.support.identity_support import valid_tokens
+from tests.support.live_support import level_pcm
 from tests.support.page_coverage_support import PageCoverage
-from tests.support.tone_support import sine_pcm
+from tests.support.tone_support import TONE_AMPLITUDE, sine_pcm
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Mapping
@@ -442,6 +443,15 @@ def stand_in_app(service_url: str, side: AppSide, recordings: Path) -> FastAPI:
 def write_sound(path: Path, seconds: float) -> None:
     """Write a WAV of a tone `seconds` long, in the voice's format."""
     pcm = sine_pcm(seconds, SPEAK_SAMPLE_RATE)
+    path.write_bytes(wav_header(SPEAK_SAMPLE_RATE, len(pcm)) + pcm)
+
+
+def write_level_sound(path: Path, seconds: float) -> None:
+    """Write a WAV of a constant level `seconds` long, the tone's peak throughout.
+
+    Behind a gain it reads as the gain itself, sample by sample.
+    """
+    pcm = level_pcm(int(seconds * SPEAK_SAMPLE_RATE), TONE_AMPLITUDE)
     path.write_bytes(wav_header(SPEAK_SAMPLE_RATE, len(pcm)) + pcm)
 
 
