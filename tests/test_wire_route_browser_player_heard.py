@@ -148,6 +148,43 @@ def test_the_switch_in_the_middle_of_a_sound_takes_a_click_free_edge(
     )
 
 
+@pytest.mark.parametrize("over_by", ["stop", "mute_unmute", "natural_end"])
+@pytest.mark.parametrize("heard", [True, False], ids=["to_heard", "to_unheard"])
+def test_a_switch_whose_edge_outlives_its_sound_holds_for_the_next_sound(
+    tmp_path: Path, *, heard: bool, over_by: str
+) -> None:
+    async def scenario() -> dict[str, object]:
+        async with stepped(tmp_path) as stage:
+            await stage.set_heard(heard=not heard)
+            await stage.play_decoded(SHORT if over_by == "natural_end" else LONG)
+            if over_by == "natural_end":
+                seen = await stage.snapshot()
+                left = start_of(seen) + SOUND_SECONDS["short.wav"] - seen["contextNow"]
+                await stage.step(stage.quanta_for(left) - INTO_THE_EDGE_QUANTA)
+                await stage.set_heard(heard=heard)
+            elif over_by == "stop":
+                await stage.act("stop")
+                await stage.step(INTO_THE_EDGE_QUANTA)
+                await stage.set_heard(heard=heard)
+            else:
+                await stage.set_heard(heard=heard)
+                await stage.step(INTO_THE_EDGE_QUANTA)
+                await stage.set_muted(muted=True)
+                await stage.set_muted(muted=False)
+            await stage.step_for(STRETCH_SECONDS)
+            await stage.until("s.sounds[0].endedValue !== null")
+            await stage.hand_over_decoded(SHORT)
+            return await stage.finish()
+
+    seen = asyncio.run(scenario())
+
+    start = start_of(seen, 1)
+    if heard:
+        assert full_throughout(seen, start, start + SOUND_SECONDS["short.wav"] / 2)
+    else:
+        assert silent_throughout(seen, start, math.inf)
+
+
 async def held_stopped_and_followed(stage: SteppedStage) -> None:
     """A `pauseAt`, a resume, a pause, a resume, a stop and a next sound to its end.
 

@@ -148,6 +148,16 @@ class PlayerRun {
   // The one pauseAt waiting for its hold: a newer call replaces it.
   #call: HoldCall | undefined;
 
+  constructor() {
+    // Chromium stops rendering a node that no source feeds, and once it renders again it skips a ramp of its gain that
+    // ran out meanwhile: the volume stays where the last source left it. This silent source never stops, so both gains
+    // keep rendering and every ramp ends on the context's clock, whatever ends the sounds.
+    const silentFeed = this.#context.createConstantSource();
+    silentFeed.offset.value = 0;
+    silentFeed.connect(this.#gain.node);
+    silentFeed.start();
+  }
+
   get tap(): AudioNode {
     return this.#gain.node;
   }
