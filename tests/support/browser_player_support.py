@@ -43,6 +43,7 @@ from tests.support.browser_support import (
     AppSide,
     chromium_page,
     stand_in_app,
+    write_level_sound,
     write_marker_sound,
     write_sound,
 )
@@ -83,6 +84,9 @@ EDGE_SECONDS = 0.2
 # The seconds a streamed sound's first chunk holds before the rest arrives.
 LEAD_SECONDS = 1.0
 CLICK_STEP = TONE_PEAK / 2
+# The furthest a sample of a constant level may lie outside the two beside it: where an
+# edge turns round, the sample at the turn moves by less.
+SPIKE_PEAK = TONE_PEAK / 100
 # Fewest quanta between full volume and silence that a ramp, not a cut, shows.
 EDGE_QUANTA = 2
 # Fewest quanta of a whole run that must pass the volume check for it to mean anything.
@@ -120,6 +124,8 @@ CUT = f"{CUT_PATH}/short.wav"
 STREAMED = f"{STREAMED_PATH}/long.wav"
 CUT_LATE = f"{CUT_LATE_PATH}/long.wav"
 MARKER = f"{SOUNDS_PATH}/{MARKER_NAME}"
+LEVEL_NAME = "level.wav"
+LEVEL = f"{SOUNDS_PATH}/{LEVEL_NAME}"
 MARKER_STREAMED = f"{STREAMED_PATH}/{MARKER_NAME}"
 ABSENT = "/absent.wav"
 VOICE_BYTES = "voice"
@@ -378,6 +384,20 @@ class SteppedStage(Stage):
         """Render the quanta that cover `seconds` of the context's clock."""
         return await self.step(self.quanta_for(seconds))
 
+    async def step_short_of_rounding_up(self, quanta: int) -> None:
+        """Step to `quanta` quanta short of a frame whose time rounds past it.
+
+        There the clock's time, times the rate, lies above the frame, so what the
+        page schedules at that time starts one frame later.
+        """
+        rate, size = self.stepping.sample_rate, self.stepping.quantum_frames
+        now = await self.page.evaluate("window.playerPage.snapshot().contextNow")
+        here = round(now * rate)
+        frame = here + (quanta + 1) * size
+        while (frame / rate) * rate <= frame:
+            frame += size
+        await self.step((frame - here) // size - quanta)
+
     async def stand_still_for(self, seconds: float) -> None:
         """Step `seconds` and fail if the context's clock moved: it is held.
 
@@ -556,6 +576,11 @@ def peaks_inside(seen: dict[str, object], sound: int, seconds: float) -> list[fl
     start = start_of(seen, sound)
     margin = 3 * quantum_seconds(seen)
     return peaks_between(seen, start + margin, start + seconds - margin)
+
+
+def spikes_between(seen: dict[str, object], since: float, until: float) -> list[float]:
+    """The spikes of the quanta that start in [`since`, `until`) of the clock."""
+    return [spike for at, spike in seen["heardSpikes"] if since <= at < until]
 
 
 def audible_seconds(seen: dict[str, object], since: float, until: float) -> float:
@@ -748,6 +773,7 @@ async def _staged[StageT: Stage](
     for name, seconds in SOUND_SECONDS.items():
         write_sound(tmp_path / name, seconds)
     write_marker_sound(tmp_path / MARKER_NAME, *MARKER_SECONDS)
+    write_level_sound(tmp_path / LEVEL_NAME, SOUND_SECONDS["long.wav"])
     runtime = fake_runtime()
     runtime.load()
     async with serving_over_tcp(runtime) as service:

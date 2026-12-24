@@ -94,8 +94,7 @@ export class GainFader {
     const param = this.node.gain;
     const from = param.value;
     const endsAt = now + FADE_SECONDS;
-    param.cancelScheduledValues(now);
-    param.setValueAtTime(from, now);
+    this.#rejoinAt(now, from);
     param.linearRampToValueAtTime(target, endsAt);
     this.#ramp = { from, target, startsAt: now, endsAt };
     return endsAt;
@@ -113,10 +112,19 @@ export class GainFader {
     if (rising === undefined) {
       param.setValueAtTime(from, startsAt);
     } else {
-      param.cancelScheduledValues(startsAt);
-      param.linearRampToValueAtTime(from, startsAt);
+      this.#rejoinAt(startsAt, from);
     }
     param.linearRampToValueAtTime(0, endsAt);
     this.#ramp = { from, target: 0, startsAt, endsAt };
+  }
+
+  /**
+   * Replaces what is scheduled from `time` on by a ramp that reaches `level` there. A ramp and not a set value:
+   * `time` times the sample rate can round to above its frame, and a set value then leaves that one sample at the
+   * level of the set before it, where a ramp runs through it.
+   */
+  #rejoinAt(time: number, level: number): void {
+    this.node.gain.cancelScheduledValues(time);
+    this.node.gain.linearRampToValueAtTime(level, time);
   }
 }

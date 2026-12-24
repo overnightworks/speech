@@ -52,6 +52,7 @@ const seen = {
   playedSeries: [],
   heardOnsets: [],
   heardPeaks: [],
+  heardSpikes: [],
   contextAtAction: null,
   actions: [],
   ramps: [],
@@ -117,7 +118,7 @@ function garbled(report) {
 }
 
 // The page's own ear: a worklet in the graph (`ear_processor.js`) that notes the context time of the first sample
-// of each stretch of sound that reaches the output and the peak of each render quantum.
+// of each stretch of sound that reaches the output and the peak and spike of each render quantum.
 function listenTo(output) {
   const context = output.context;
   earsReady.push(
@@ -128,6 +129,7 @@ function listenTo(output) {
         if (data.fence !== undefined) fenceEchoes[data.fence]();
         else if (data.onset !== undefined) seen.heardOnsets.push(data.onset);
         else {
+          seen.heardSpikes.push([data.quantum, data.spike]);
           const report = garbled([data.quantum, data.peak]);
           if (report !== null) seen.heardPeaks.push(report);
         }

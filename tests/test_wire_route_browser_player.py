@@ -21,9 +21,11 @@ from tests.support.browser_player_support import (
     CUT_LATE,
     FINISH_QUANTA,
     FINISH_WITHIN_SECONDS,
+    FULL_PEAK,
     HELD,
     INTO_THE_EDGE_QUANTA,
     JUNK,
+    LEVEL,
     LONG,
     NATURAL,
     OTHER,
@@ -32,6 +34,7 @@ from tests.support.browser_player_support import (
     SILENT_PEAK,
     SILENT_RMS,
     SOUND_SECONDS,
+    SPIKE_PEAK,
     STARTED,
     STREAMED,
     STRETCH_SECONDS,
@@ -48,8 +51,11 @@ from tests.support.browser_player_support import (
     last_ramp_end,
     loudest_peak,
     markers,
+    peaks_wholly_between,
+    quantum_seconds,
     ramp_end,
     ramp_ends,
+    spikes_between,
     start_of,
     starts,
     stepped,
@@ -690,3 +696,35 @@ def test_a_switch_while_the_head_is_held_leaves_it_ended_and_the_new_sound_plays
     assert seen["sounds"][0]["start"] is None
     assert seen["sourcesStarted"] == 1
     assert [sound["endedCount"] for sound in seen["sounds"]] == [1, 1]
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (("pause",), ("resume",)),
+        (("setHeard", False), ("setHeard", True)),
+        (("setHeard", True), ("setHeard", False)),
+    ],
+    ids=["pause_resume", "unheard_heard", "heard_unheard"],
+)
+def test_a_reversal_inside_an_edge_puts_no_sample_outside_its_neighbours(
+    tmp_path: Path, first: tuple[object, ...], second: tuple[object, ...]
+) -> None:
+    async def scenario() -> dict[str, object]:
+        async with stepped(tmp_path) as stage:
+            await stage.set_heard(heard=first != ("setHeard", True))
+            await stage.play_decoded(LEVEL)
+            await stage.step_short_of_rounding_up(INTO_THE_EDGE_QUANTA)
+            await stage.act(*first)
+            await stage.step(INTO_THE_EDGE_QUANTA)
+            await stage.act(*second)
+            await stage.step_for(STRETCH_SECONDS)
+            return await stage.snapshot()
+
+    seen = asyncio.run(scenario())
+
+    [*_, began, turned] = [action["at"] for action in seen["actions"]]
+    [reached] = peaks_wholly_between(seen, turned - quantum_seconds(seen), turned)
+    assert SILENT_PEAK < reached < FULL_PEAK
+    spikes = spikes_between(seen, began, turned + STRETCH_SECONDS)
+    assert max(spikes) < SPIKE_PEAK
