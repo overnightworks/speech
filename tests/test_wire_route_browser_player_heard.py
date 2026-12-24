@@ -14,6 +14,7 @@ import pytest
 
 from tests.support.browser_pause_at_support import step_past_the_fade, throw_hold
 from tests.support.browser_player_support import (
+    ALL_ENDED,
     AUDIBLE_RMS,
     CLICK_STEP,
     FULL_PEAK,
@@ -148,7 +149,12 @@ def test_the_switch_in_the_middle_of_a_sound_takes_a_click_free_edge(
 
 
 async def held_stopped_and_followed(stage: SteppedStage) -> None:
-    """A `pauseAt`, a resume, a pause, a resume, a stop and a next sound to its end."""
+    """A `pauseAt`, a resume, a pause, a resume, a stop and a next sound to its end.
+
+    A step does not wait for a source's `ended`, from which the player ends a sound and
+    starts the next. So the stage steps fixed stretches and waits for each end without
+    page time, and no start or clock read depends on the step the event fell into.
+    """
     await stage.play_decoded(LONG)
     await stage.pause_at(0, HOLD_AT)
     await stage.until_resolved()
@@ -158,7 +164,11 @@ async def held_stopped_and_followed(stage: SteppedStage) -> None:
     await stage.act("resume")
     await stage.step_for(STRETCH_SECONDS)
     await stage.act("stop")
+    await stage.step_for(STRETCH_SECONDS)
+    await stage.until("s.sounds[0].endedValue !== null")
     await stage.hand_over_decoded(SHORT)
+    await stage.step_for(SOUND_SECONDS["short.wav"] + STRETCH_SECONDS)
+    await stage.until(ALL_ENDED)
 
 
 def behaviour(seen: dict[str, object]) -> dict[str, object]:
@@ -182,7 +192,7 @@ def test_holds_positions_and_ends_are_the_same_unheard_as_heard(tmp_path: Path) 
         async with stepped(tmp_path) as stage:
             await stage.set_heard(heard=heard)
             await held_stopped_and_followed(stage)
-            return await stage.finish()
+            return await stage.snapshot()
 
     heard = asyncio.run(scenario(heard=True))
     unheard = asyncio.run(scenario(heard=False))
