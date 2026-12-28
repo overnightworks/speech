@@ -116,9 +116,9 @@ def test_sustained_speech_reaches_its_callback_between_the_items_start_and_stop(
     )
 
     assert recorder.got == [
-        SpeechStart(100),
+        SpeechStart("a", 100),
         SustainedVoice("a", 2600),
-        SpeechStop(4000),
+        SpeechStop("a", 4000),
         utterance_of("ha", details=UtteranceDetails(start=100, end=4000)),
     ]
 
