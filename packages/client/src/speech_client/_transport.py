@@ -39,8 +39,8 @@ _NO_BYTES_READ: Final = b""
 # Judged on the raw text: the parser drops line breaks, tabs, leading blanks and user
 # info, while a WebSocket handshake sends that user info as a credential. The ranges
 # are the control characters that `\s` leaves out.
-_PLAIN_ORIGIN: Final = re.compile(
-    r"http://[^\s\x00-\x08\x0e-\x1b\x7f-\x84\x86-\x9f/?#@\\]+"
+_PLAIN_AUTHORITY: Final = re.compile(
+    r"[^\s\x00-\x08\x0e-\x1b\x7f-\x84\x86-\x9f/?#@\\]+"
 )
 
 
@@ -54,7 +54,8 @@ class Origin:
 
 def _parsed_origin(url: str) -> Origin | None:
     """The origin `url` names, or `None` for any other text."""
-    if not _PLAIN_ORIGIN.fullmatch(url):
+    scheme, _, authority = url.partition("://")
+    if scheme != "http" or not _PLAIN_AUTHORITY.fullmatch(authority):
         return None
     try:
         address = urlsplit(url)
