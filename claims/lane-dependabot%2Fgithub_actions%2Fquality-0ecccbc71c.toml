@@ -1,0 +1,8 @@
+claim_id = "8b03024bd4fa4545a23520bb02e164e9"
+agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
+role = "builder"
+base = "c5330149335b0ecd0cc364945f15225b35ba93b0"
+branch = "dependabot/github_actions/quality-0ecccbc71c"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release-distributions.yml", ".github/workflows/release.yml"]
+opened_commit = "c1565781b9c16320ea48c947f8a11a9569330322"
+whole_reason = "One release pin of quality's reusable workflows, which every calling workflow must name alike"
