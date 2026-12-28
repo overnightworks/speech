@@ -1,0 +1,8 @@
+claim_id = "fe770a4c9e964c46823bab8180abb326"
+agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
+role = "builder"
+base = "5ef5ba40a245a170407f1a28e8f95c5fb5aedbd6"
+branch = "claude/issue-1031-an-app-checks-its-address-at-start"
+scope = ["docs/wire.md", "packages/client/src/speech_client/_transport.py", "packages/client/src/speech_client/hearing.py", "packages/client/src/speech_client/origin.py", "packages/client/src/speech_client/realtime_wire.py", "packages/client/tests", "pyproject.toml"]
+opened_commit = "fbf93f661ef717c5822d5af890dd6a291f2ec47c"
+whole_reason = "One rule moves to a public place: its module, the calls that judge through it and the tests that pin it."
