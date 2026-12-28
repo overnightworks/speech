@@ -111,7 +111,8 @@ code reaches a registry or hub.
 - Both images carry the sound model, `frame_mn10` as ONNX, in `/opt/sound-model`.
   A build-only stage converts it: wheel-only packages from the lock of
   `scripts/build_sound_model.py` (hashed, `--locked`), PretrainedSED's source and
-  checkpoint each fetched at a pinned sha256, and the ONNX held to the PyTorch
+  checkpoint each fetched at a pinned sha256 and asked for again after a failure
+  that may pass, and the ONNX held to the PyTorch
   model on seeded noise and a CC0 clip before anything is written. The images
   take only the ONNX, its labels and the upstream `LICENSE` from that stage:
   its torch stays there, whatever torch the GPU image's Qwen environment brings.

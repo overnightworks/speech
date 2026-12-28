@@ -44,13 +44,17 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import http.client
 import importlib.util
 import json
 import os
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.request
 import wave
+from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
@@ -121,6 +125,9 @@ NOISE_WINDOWS: Final = 4
 NOISE_SCALE: Final = 0.1
 REFERENCE_CLIP: Final = Path(__file__).parent / "sound_reference" / "laughter.wav"
 MODEL_NAME: Final = "frame_mn10.onnx"
+ANSWER_TIMEOUT_SECONDS: Final = 120.0
+# One pause before each further attempt at one file.
+RETRY_PAUSE_SECONDS: Final = (4.0, 8.0, 16.0, 32.0)
 
 
 def web_opener() -> urllib.request.OpenerDirector:
@@ -138,10 +145,40 @@ def web_opener() -> urllib.request.OpenerDirector:
     return opener
 
 
-def download_pinned(url: str, sha256: str) -> bytes:
-    """The bytes at the http(s) `url`, refused unless they hash to `sha256`."""
-    with web_opener().open(url, timeout=120) as response:
-        content = response.read()
+def may_pass(error: OSError | http.client.IncompleteRead) -> bool:
+    """Whether asking again can get past `error`."""
+    if isinstance(error, urllib.error.HTTPError):
+        return (
+            error.code == HTTPStatus.TOO_MANY_REQUESTS
+            or error.code >= HTTPStatus.INTERNAL_SERVER_ERROR
+        )
+    if isinstance(error, urllib.error.URLError):
+        # A URL the opener cannot ask at all carries a text, not an OSError.
+        return isinstance(error.reason, OSError)
+    return True
+
+
+def download_pinned(
+    url: str, sha256: str, pauses: tuple[float, ...] = RETRY_PAUSE_SECONDS
+) -> bytes:
+    """The bytes at the http(s) `url`, refused unless they hash to `sha256`.
+
+    A failure that may pass is followed by each of the `pauses` in turn and
+    another attempt; the error raised in the end carries the `url` as a note.
+    """
+    remaining = iter(pauses)
+    while True:
+        try:
+            with web_opener().open(url, timeout=ANSWER_TIMEOUT_SECONDS) as response:
+                content = response.read()
+            break
+        except (OSError, http.client.IncompleteRead) as error:
+            pause = next(remaining, None)
+            if pause is None or not may_pass(error):
+                error.add_note(url)
+                raise
+            sys.stderr.write(f"{url}: {error}; asking again in {pause:g} s\n")
+            time.sleep(pause)
     if hashlib.sha256(content).hexdigest() != sha256:
         message = f"{url} is not the pinned {sha256}"
         raise RuntimeError(message)
