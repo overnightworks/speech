@@ -818,8 +818,10 @@ def test_a_refused_origin_or_bound_raises_before_the_token_source_is_called(
         async with session_to(origin, SessionScenario(token_source=tokens, **bounds)):
             pass
 
+    attempt = scenario()
+
     with pytest.raises(ValueError, match=rf"{named} must be") as raised:
-        asyncio.run(scenario())
+        asyncio.run(attempt)
 
     assert asked == []
     assert (raised.value.__cause__, raised.value.__context__) == (None, None)
