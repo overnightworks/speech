@@ -38,6 +38,7 @@ from packages.client.tests.support.utterances_support import (
     sound_detected,
     started,
     stopped,
+    sustained,
     text_message,
     utterance_of,
 )
@@ -88,6 +89,10 @@ from speech_client.utterances import (
     HeardSound,
     Partial,
     ServiceFailed,
+    SpeechStart,
+    SpeechStop,
+    SustainedVoice,
+    TurnEnd,
     Utterance,
 )
 from speech_client.wire import (
@@ -347,12 +352,17 @@ def test_an_utterance_carries_the_positions_of_its_own_item(
                 delta("a", "ten"),
                 transcript_completed("guten", item_id="a"),
             ],
-            [Partial("gu"), Partial("guten"), utterance_of("guten")],
+            [Partial("a", "gu"), Partial("a", "guten"), utterance_of("guten")],
             id="the-text-so-far",
         ),
         pytest.param(
             [delta("a", "gu"), delta("b", "he"), delta("a", "t"), delta("b", "y")],
-            [Partial("gu"), Partial("he"), Partial("gut"), Partial("hey")],
+            [
+                Partial("a", "gu"),
+                Partial("b", "he"),
+                Partial("a", "gut"),
+                Partial("b", "hey"),
+            ],
             id="two-items-interleaved",
         ),
         pytest.param(
@@ -361,7 +371,7 @@ def test_an_utterance_carries_the_positions_of_its_own_item(
                 transcript_completed("one", item_id="a"),
                 delta("b", "two"),
             ],
-            [Partial("one"), utterance_of("one"), Partial("two")],
+            [Partial("a", "one"), utterance_of("one"), Partial("b", "two")],
             id="the-next-item-starts-anew",
         ),
         pytest.param(
@@ -370,7 +380,7 @@ def test_an_utterance_carries_the_positions_of_its_own_item(
                 transcript_completed("", item_id="a"),
                 delta("a", "two"),
             ],
-            [Partial("one"), Partial("two")],
+            [Partial("a", "one"), Partial("a", "two")],
             id="the-same-id-starts-anew-after-an-empty-one",
         ),
     ],
@@ -383,6 +393,46 @@ def test_with_on_partial_each_delta_arrives_as_its_items_text_so_far(
     asyncio.run(hear(hearing(*events), None, recorder))
 
     assert recorder.got == expected
+
+
+def test_every_event_of_two_overlapping_items_carries_its_own_items_id() -> None:
+    recorder = Recorder()
+
+    asyncio.run(
+        hear(
+            hearing(
+                started("a", 100),
+                sustained("a", 600),
+                delta("a", "one"),
+                stopped("a", 900),
+                started("b", 1000),
+                sustained("b", 1500),
+                delta("b", "two"),
+                transcript_completed("one", item_id="a"),
+                stopped("b", 1800),
+                transcript_completed("", item_id="b"),
+            ),
+            None,
+            recorder,
+            scenario=UtteranceScenario(speech_marks=True, sustained=True),
+        )
+    )
+
+    assert recorder.got == [
+        SpeechStart("a", 100),
+        SustainedVoice("a", 600),
+        Partial("a", "one"),
+        SpeechStop("a", 900),
+        SpeechStart("b", 1000),
+        SustainedVoice("b", 1500),
+        Partial("b", "two"),
+        utterance_of("one", details=UtteranceDetails(start=100, end=900)),
+        SpeechStop("b", 1800),
+    ]
+    assert recorder.turn_ends == [
+        TurnEnd("a", heard_words=True),
+        TurnEnd("b", heard_words=False),
+    ]
 
 
 def test_without_on_partial_nothing_of_a_delta_reaches_the_app() -> None:
@@ -610,7 +660,7 @@ def test_every_other_end_is_the_relays_outcome_and_closes_the_browser_with_its_c
         pytest.param(
             [delta("a", "first"), delta("b", "late")],
             Recorder(ends_after_first=True),
-            [Partial("first")],
+            [Partial("a", "first")],
             id="a-partial-after-the-end-set-by-the-first",
         ),
     ],
@@ -704,7 +754,11 @@ def test_a_reconnect_reaches_on_reconnected_and_forgets_the_old_items() -> None:
 
     assert outcome == Closed()
     assert recorder.reconnected == [Reconnected(ReconnectCause.DRAIN, 0, 0)]
-    assert recorder.got == [Partial("hel"), Partial("lo"), utterance_of("lo")]
+    assert recorder.got == [
+        Partial("a", "hel"),
+        Partial("a", "lo"),
+        utterance_of("lo"),
+    ]
 
 
 @pytest.mark.usefixtures("quick_reconnect")
@@ -722,7 +776,11 @@ def test_a_reconnect_without_on_reconnected_forgets_the_old_items() -> None:
     )
 
     assert outcome == Closed()
-    assert recorder.got == [Partial("hel"), Partial("lo"), utterance_of("lo")]
+    assert recorder.got == [
+        Partial("a", "hel"),
+        Partial("a", "lo"),
+        utterance_of("lo"),
+    ]
 
 
 @pytest.mark.usefixtures("quick_reconnect")
