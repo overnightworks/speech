@@ -34,7 +34,8 @@ from speech_client import speak as speak_module
 from speech_client import utterances as utterances_module
 from speech_client import voice_preference as voice_preference_module
 from speech_client._speech_stream import request_headers, speech_chunks
-from speech_client._transport import base_origin, body_pieces, exchange_stream
+from speech_client._transport import body_pieces, exchange_stream
+from speech_client.origin import origin_of
 from speech_client.speak import (
     Busy,
     Cut,
@@ -187,6 +188,7 @@ def test_a_defect_of_the_caller_raises(options: dict[str, float]) -> None:
         "http://made-up-user:made-up-password@127.0.0.1:1",
         "http://127.0.0.1\r\n:1",
         "http://127.0.0.1:made-up-port",
+        "http://127.0.0.1\u200b:1",
     ],
 )
 def test_an_origin_that_is_not_plain_http_without_a_path_raises(
@@ -1023,7 +1025,7 @@ def test_a_deadline_that_passes_while_the_stream_is_held_ends_it_past_the_deadli
 
     with raw_listener(raw) as (base_url, _):
         stream = exchange_stream(
-            base_origin(base_url),
+            origin_of(base_url),
             GENEROUS_DEADLINE_SECONDS,
             pieces,
             clock=lambda: now,

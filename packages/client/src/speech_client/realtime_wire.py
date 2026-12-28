@@ -28,9 +28,6 @@ from pydantic import (
 
 from speech_client.wire import (
     MODEL,
-    REALTIME_INTENT,
-    REALTIME_INTENT_PARAM,
-    REALTIME_PATH,
     Language,
     RefusalCode,
     absent,
@@ -563,14 +560,6 @@ def error_event(
     """The `error` event for `code`, naming the field and the client event at fault."""
     failure = item_failure(code, param)
     return ErrorEvent(error=RealtimeError(**failure.model_dump(), event_id=event_id))
-
-
-def realtime_url(base_url: str) -> str:
-    """The Realtime transcription WebSocket of the service at `base_url`."""
-    return (
-        f"ws{base_url.removeprefix('http')}{REALTIME_PATH}"
-        f"?{REALTIME_INTENT_PARAM}={REALTIME_INTENT}"
-    )
 
 
 def session_update(

@@ -14,7 +14,7 @@ import os
 import socket
 from typing import TYPE_CHECKING
 
-from speech_client._transport import base_origin
+from speech_client.origin import origin_of
 
 if TYPE_CHECKING:
     import pytest
@@ -25,7 +25,7 @@ _UPGRADED = b"HTTP/1.1 101"
 
 def address_of(origin: str) -> Address:
     """The host and port an origin names."""
-    named = base_origin(origin)
+    named = origin_of(origin)
     return named.host, named.port
 
 

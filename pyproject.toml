@@ -167,6 +167,7 @@ source_modules = [
     "speech_client.wire",
     "speech_client.realtime_wire",
     "speech_client.outcomes",
+    "speech_client.origin",
     "speech_client.moments",
     "speech_client.wav_head",
     "speech_client.wav_framing",
