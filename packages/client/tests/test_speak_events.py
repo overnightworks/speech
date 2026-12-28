@@ -6,7 +6,6 @@ Every other case is a raw listener's: an answer the real service never sends.
 
 from __future__ import annotations
 
-import base64
 import json
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
@@ -47,6 +46,7 @@ from speech_client.wire import (
     AudioEventType,
     StreamFormat,
     VoiceId,
+    audio_delta_event,
     audio_event,
     marks_event,
 )
@@ -132,7 +132,7 @@ class Scenario:
 
     def delta(self, audio: bytes) -> bytes:
         """An audio event of `audio`."""
-        return audio_event(AudioEventType.DELTA, audio=base64.b64encode(audio).decode())
+        return audio_delta_event(audio)
 
     def marks(self, *words: Word) -> bytes:
         """A marks event of `words` and no sounds."""
