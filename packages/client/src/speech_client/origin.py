@@ -67,7 +67,7 @@ def check_origin(origin: str) -> None:
     pydantic `AfterValidator` needs a function of the app's own that calls it and
     returns the text: given this one, the validator would set the setting to
     `None`. Pydantic's error quotes the refused text, a credential in it included,
-    unless the model sets `hide_input_in_errors=True`, as the client's own wire
-    models do.
+    unless the model sets `hide_input_in_errors=True`, as the client's own
+    `SpeechRequest` does.
     """
     origin_of(origin)
