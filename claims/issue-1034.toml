@@ -1,0 +1,7 @@
+claim_id = "63d630aee06c4d0ca2bd4a4fcaaefe4e"
+agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
+role = "builder"
+base = "5ef5ba40a245a170407f1a28e8f95c5fb5aedbd6"
+branch = "claude/issue-1034-image-build-asks-again"
+scope = ["scripts/build_sound_model.py", "tests/scripts/test_build_sound_model.py"]
+opened_commit = "ba4f0622c15936e31b7fc9e60e5e6ff373a094fb"
