@@ -66,6 +66,8 @@ def check_origin(origin: str) -> None:
     Nothing is connected and no name is looked up. It returns nothing, so a
     pydantic `AfterValidator` needs a function of the app's own that calls it and
     returns the text: given this one, the validator would set the setting to
-    `None`.
+    `None`. Pydantic's error quotes the refused text, a credential in it included,
+    unless the model sets `hide_input_in_errors=True`, as the client's own wire
+    models do.
     """
     origin_of(origin)
