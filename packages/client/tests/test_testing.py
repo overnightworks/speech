@@ -37,7 +37,6 @@ from speech_client.realtime_wire import (
     AudioAppend,
     ErrorEvent,
     parse_server_event,
-    realtime_url,
     session_update,
 )
 from speech_client.speak import Cut, SpeakingBounds, speak_stream
@@ -233,6 +232,7 @@ def test_a_head_the_fake_cannot_read_is_answered_400_and_fails_the_exit(
 
 
 _REALTIME_GET = f"GET {REALTIME_PATH} HTTP/1.1\r\nHost: x\r\n".encode()
+_REALTIME_TARGET = f"{REALTIME_PATH}?intent=transcription"
 
 
 @pytest.mark.parametrize(
@@ -263,7 +263,8 @@ def test_a_realtime_request_that_is_no_upgrade_fails_the_exit(sent: bytes) -> No
 
 
 def _client_to(fake: FakeSpeechService) -> ClientConnection:
-    return connect(realtime_url(fake.origin), open_timeout=5)
+    address = f"ws://{urlsplit(fake.origin).netloc}{_REALTIME_TARGET}"
+    return connect(address, open_timeout=5)
 
 
 def _close_code_after_sending(
@@ -397,8 +398,7 @@ def test_a_held_answer_still_held_at_the_exit_is_cancelled_without_a_defect() ->
 
 def test_an_upgrade_is_recorded_when_its_answer_arrives_and_a_session_with_it() -> None:
     with FakeSpeechService() as fake, _client_to(fake):
-        url = urlsplit(realtime_url(fake.origin))
-        assert [asked.target for asked in fake.upgrades] == [f"{url.path}?{url.query}"]
+        assert [asked.target for asked in fake.upgrades] == [_REALTIME_TARGET]
         assert [session.asked for session in fake.sessions] == list(fake.upgrades)
 
 

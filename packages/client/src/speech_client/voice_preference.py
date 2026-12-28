@@ -270,7 +270,7 @@ def _choose(
             _AUDIO_FORMAT,
             stream_format,
         )
-        opened = open_wav(chunks)
+        opened = open_wav(chunks, voice_speech.text)
         if isinstance(opened, OpenedWav):
             return _Speaking(
                 VoiceChosen(voice),

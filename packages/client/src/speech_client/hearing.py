@@ -182,10 +182,12 @@ from speech_client.realtime_wire import (
     audio_append,
     input_milliseconds,
     parse_server_event,
-    realtime_url,
     session_update,
 )
 from speech_client.wire import (
+    REALTIME_INTENT,
+    REALTIME_INTENT_PARAM,
+    REALTIME_PATH,
     CallerTokens,
     Language,
     token_headers,
@@ -364,6 +366,14 @@ def _refusal_outcome(refused: InvalidStatus) -> HearingOutcome:
     return refusal_outcome(answer.status_code, answer.headers, answer.body)
 
 
+def _realtime_url(origin: str) -> str:
+    """The Realtime transcription WebSocket at an origin already judged."""
+    return (
+        f"ws{origin.removeprefix('http')}{REALTIME_PATH}"
+        f"?{REALTIME_INTENT_PARAM}={REALTIME_INTENT}"
+    )
+
+
 class HearingSession:
     """A live hearing session; see the module for its calls and outcomes."""
 
@@ -382,7 +392,7 @@ class HearingSession:
             service.deadline_seconds,
             opening_seconds=service.opening_seconds,
         )
-        self._url = realtime_url(service.origin)
+        self._url = _realtime_url(service.origin)
         self._traceparent_headers = given_traceparent_headers(traceparent)
         self._token_source = opening.token_source
         self._update = session_update(

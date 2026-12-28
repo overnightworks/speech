@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "overnightworks-speech-service"
-version = "0.38.0"
+version = "0.39.0"
 description = "Local speech synthesis, one process on the card."
 requires-python = ">=3.14"
 dependencies = [
@@ -167,6 +167,7 @@ source_modules = [
     "speech_client.wire",
     "speech_client.realtime_wire",
     "speech_client.outcomes",
+    "speech_client.origin",
     "speech_client.moments",
     "speech_client.wav_head",
     "speech_client.wav_framing",

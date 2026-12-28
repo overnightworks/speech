@@ -12,11 +12,9 @@ included, is `Unreachable`; once connected the caller's own deadline is
 from __future__ import annotations
 
 import math
-import re
 import socket
 import threading
 import time
-from dataclasses import dataclass
 from http.client import (
     HTTPConnection,
     HTTPException,
@@ -25,61 +23,19 @@ from http.client import (
     LineTooLong,
 )
 from typing import TYPE_CHECKING, Final
-from urllib.parse import urlsplit
 
+from speech_client.origin import origin_of
 from speech_client.outcomes import Cut, Malformed, PastDeadline, Unreachable
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator
 
+    from speech_client.origin import Origin
+
 _READ_BYTES: Final = 64 * 1024
 _TRAILER_LINE_BYTES: Final = 64 * 1024
 # `IncompleteRead` takes the bytes read, not a message.
 _NO_BYTES_READ: Final = b""
-# Judged on the raw text: the parser drops line breaks, tabs, leading blanks and user
-# info, while a WebSocket handshake sends that user info as a credential. The ranges
-# are the control characters that `\s` leaves out.
-_PLAIN_AUTHORITY: Final = re.compile(
-    r"[^\s\x00-\x08\x0e-\x1b\x7f-\x84\x86-\x9f/?#@\\]+"
-)
-
-
-@dataclass(frozen=True, slots=True)
-class Origin:
-    """Where the service listens."""
-
-    host: str
-    port: int
-
-
-def _parsed_origin(url: str) -> Origin | None:
-    """The origin `url` names, or `None` for any other text."""
-    scheme, _, authority = url.partition("://")
-    if scheme != "http" or not _PLAIN_AUTHORITY.fullmatch(authority):
-        return None
-    # The parser reads a colon with no port as no port at all.
-    if authority.endswith(":"):
-        return None
-    try:
-        address = urlsplit(url)
-        host, port = address.hostname, address.port
-        if host is None or port == 0:
-            return None
-        # The encoding the name lookup applies, whose error quotes the host.
-        host.encode("idna")
-    except ValueError:
-        return None
-    return Origin(host, 80 if port is None else port)
-
-
-def base_origin(url: str) -> Origin:
-    """The origin of `url`; a defect of the caller raises `ValueError`."""
-    origin = _parsed_origin(url)
-    if origin is None:
-        # Raised outside any `except`: a chained parser error would quote the text.
-        message = "origin must be http://host[:port] with nothing before or after it"
-        raise ValueError(message)
-    return origin
 
 
 def checked_origin(
@@ -94,7 +50,7 @@ def checked_origin(
     A call also bounds its body with `cap_bytes`, a hearing each of its openings
     with `opening_seconds`.
     """
-    origin = base_origin(url)
+    origin = origin_of(url)
     seconds = {
         "deadline_seconds": deadline_seconds,
         "opening_seconds": opening_seconds,

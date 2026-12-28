@@ -168,6 +168,7 @@ BARE_DONE = "does not end with a bare done"
 NO_SOUND_IN_TIME = "sound times do not increase within the audio"
 NOT_PLAIN_IPA = "not NFC text without a stress mark"
 WORD_TIMES = "word times do not increase within the audio"
+WORD_SPANS = "word spans do not follow each other in the input"
 BAD_ANSWERS: dict[str, tuple[Callable[[list], list], str]] = {
     "no done": (lambda events: events[:-1], ONE_DONE),
     "done twice": (lambda events: [*events, DONE], ONE_DONE),
@@ -249,9 +250,25 @@ BAD_ANSWERS: dict[str, tuple[Callable[[list], list], str]] = {
         with_word(3, 1, ("danke", 14, 19, 0.8, 1.5)),
         WORD_TIMES,
     ),
-    "an end before its start": (with_word(1, 0, ("Ja", 0, 2, 0.2, 0.05)), WORD_TIMES),
-    "a word of the text left out": (
+    "an end at its start": (with_word(1, 0, ("Ja", 0, 2, 0.05, 0.05)), WORD_TIMES),
+    "an end that does not increase": (
+        with_word(3, 1, ("danke", 14, 19, 0.6, 0.75)),
+        WORD_TIMES,
+    ),
+    "an end just after the audio of a wav": (
+        with_word(3, 1, ("danke", 14, 19, 0.8, 1.01)),
+        WORD_TIMES,
+    ),
+    "a span that starts before the input": (
+        with_word(1, 0, ("Ja", -len(TEXT), 2, 0.05, 0.2)),
+        WORD_SPANS,
+    ),
+    "a span before the end of the word before": (
         with_word(1, 1, ("Ja", 0, 2, 0.25, 0.45)),
+        WORD_SPANS,
+    ),
+    "a word of the text left out": (
+        with_word(1, 1, ("ern", 4, 7, 0.25, 0.45)),
         "leave a word of the text out",
     ),
 }
@@ -263,6 +280,7 @@ BAD_ANSWERS: dict[str, tuple[Callable[[list], list], str]] = {
 def test_an_answer_that_breaks_a_ruled_sentence_fails_the_proof(
     change: Callable[[list], list], failure: str
 ) -> None:
+    """WIRE-185: among the breaks, a word of no length and two words with one end."""
     events = change(wav_events())
 
     with pytest.raises(SystemExit, match=failure):

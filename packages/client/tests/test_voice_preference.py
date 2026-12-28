@@ -319,6 +319,22 @@ def test_an_empty_preference_raises_at_the_call_not_at_its_first_item() -> None:
         speak_stream_with_preference(bounds, speech, TOKENS)
 
 
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "http://made-up-user:made-up-password@127.0.0.1:1",
+        "http://127.0.0.1\u200b:1",
+    ],
+    ids=["user-and-password", "a-character-the-name-encoding-drops"],
+)
+def test_a_refused_origin_raises_at_the_call_before_the_network(origin: str) -> None:
+    bounds = SpeakingBounds(origin, DEADLINE_SECONDS, CAP_BYTES)
+    speech = _speech([VoiceId.THORSTEN])
+
+    with pytest.raises(ValueError, match=r"origin must be"):
+        speak_stream_with_preference(bounds, speech, TOKENS)
+
+
 def test_a_defect_of_the_request_raises_before_the_network() -> None:
     with pytest.raises(ValidationError):
         _stream(

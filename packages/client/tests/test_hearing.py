@@ -212,6 +212,15 @@ def test_a_refused_upgrade_with_the_contract_body_gives_its_code() -> None:
     assert ended == Refused(refusal(RefusalCode.UNAVAILABLE))
 
 
+def test_a_hearing_asks_for_the_transcription_socket_of_its_origin() -> None:
+    async def scenario() -> list[str]:
+        with serving(ENDS_IN_ORDER) as fake:
+            await outcome_of(fake.origin)
+            return [asked.target for asked in fake.upgrades]
+
+    assert asyncio.run(scenario()) == ["/v1/realtime?intent=transcription"]
+
+
 def test_a_redirect_is_not_followed() -> None:
     async def scenario() -> tuple[HearingOutcome | None, list[bytes]]:
         arrivals: list[bytes] = []
@@ -772,17 +781,15 @@ def test_the_token_source_type_resolves_at_runtime() -> None:
     ("origin", "bounds", "named"),
     [
         pytest.param("http://host/path", {}, "origin", id="path"),
-        pytest.param("http://127.0.0.1:1#fragment", {}, "origin", id="fragment"),
-        pytest.param("http://127.0.0.1:1?query=1", {}, "origin", id="query"),
-        pytest.param("http://127.0.0.1:1?", {}, "origin", id="empty-query"),
-        pytest.param("http://127.0.0.1:1#", {}, "origin", id="empty-fragment"),
         pytest.param(
             "http://made-up-user:made-up-password@127.0.0.1:1", {}, "origin", id="user"
         ),
-        pytest.param("http://127.0.0.1\r\n:1", {}, "origin", id="line-break"),
-        pytest.param("http://127.0.\t0.1:1", {}, "origin", id="tab"),
-        pytest.param("http://127.0.0.1\x00.made-up:1", {}, "origin", id="nul"),
-        pytest.param("http://127.0.0.1:made-up-port", {}, "origin", id="port"),
+        pytest.param(
+            "http://127.0.0.1\u200b:1",
+            {},
+            "origin",
+            id="a-character-the-name-encoding-drops",
+        ),
         pytest.param(
             "http://127.0.0.1:1",
             {"deadline_seconds": 0},

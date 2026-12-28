@@ -6,7 +6,6 @@ Every other case is a raw listener's: an answer the real service never sends.
 
 from __future__ import annotations
 
-import base64
 import json
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
@@ -43,7 +42,14 @@ from speech_client.voice_preference import (
     speak_stream_with_preference,
 )
 from speech_client.wav_head import wav_header
-from speech_client.wire import AudioEventType, StreamFormat, VoiceId, audio_event
+from speech_client.wire import (
+    AudioEventType,
+    StreamFormat,
+    VoiceId,
+    audio_delta_event,
+    audio_event,
+    marks_event,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -60,14 +66,15 @@ TOKENS = CallerTokens("workload-token", "person-token")
 
 @dataclass(frozen=True)
 class Scenario:
-    """One marked answer's audio and word, with the events and streams built on them."""
+    """One marked answer's text, audio and word, with their events and streams."""
 
     deadline_seconds: float = 30.0
     cap_bytes: int = 1024 * 1024
-    pcm: bytes = b"\x01\x00" * 8
+    text: str = SPEECH.text
+    pcm: bytes = b"\x01\x00" * 64
     word: Word = field(
         default_factory=lambda: Word(
-            text="Hallo", start_char=0, end_char=5, start=0.0, end=0.1
+            text="Hallo", start_char=0, end_char=5, start=0.0, end=0.002
         )
     )
 
@@ -125,15 +132,11 @@ class Scenario:
 
     def delta(self, audio: bytes) -> bytes:
         """An audio event of `audio`."""
-        return audio_event(AudioEventType.DELTA, audio=base64.b64encode(audio).decode())
+        return audio_delta_event(audio)
 
     def marks(self, *words: Word) -> bytes:
         """A marks event of `words` and no sounds."""
-        return audio_event(
-            AudioEventType.MARKS,
-            words=[word.model_dump(mode="json") for word in words],
-            sounds=None,
-        )
+        return marks_event(SentenceMarks(words=words))
 
     def stream(
         self, base_url: str, *, cap_bytes: int | None = None
@@ -146,7 +149,7 @@ class Scenario:
                     self.deadline_seconds,
                     self.cap_bytes if cap_bytes is None else cap_bytes,
                 ),
-                SPEECH,
+                replace(SPEECH, text=self.text),
                 TOKENS,
                 stream_format=StreamFormat.SSE,
             )
@@ -157,7 +160,7 @@ class Scenario:
         return list(
             speak_stream_with_preference(
                 SpeakingBounds(base_url, self.deadline_seconds, self.cap_bytes),
-                SpeechWithPreference(SPEECH.text, (SPEECH.voice,)),
+                SpeechWithPreference(self.text, (SPEECH.voice,)),
                 TOKENS,
                 stream_format=StreamFormat.SSE,
             )
@@ -177,12 +180,13 @@ def _health_answer(voice: VoiceId) -> bytes:
     )
 
 
-# A stream and the answers it takes before the speak.
+# A stream, the answers it takes before the speak and its items before the audio.
 _BOTH_STREAMS = [
-    pytest.param(Scenario.stream, (), id="speak_stream"),
+    pytest.param(Scenario.stream, (), (), id="speak_stream"),
     pytest.param(
         Scenario.stream_with_preference,
         (_health_answer(SPEECH.voice),),
+        (VoiceChosen(SPEECH.voice),),
         id="speak_stream_with_preference",
     ),
 ]
@@ -460,16 +464,15 @@ def test_a_stream_that_breaks_the_wire_ends_as_that_failure_and_never_finished(
     assert not any(isinstance(item, Finished) for item in items)
 
 
-@pytest.mark.parametrize(("stream", "earlier_answers"), _BOTH_STREAMS)
+@pytest.mark.parametrize(("stream", "earlier_answers", "opening"), _BOTH_STREAMS)
 def test_a_time_that_is_no_time_ends_malformed_after_what_was_yielded(
     stream: Callable[[Scenario, str], Sequence[MarkedPreferenceStreamItem]],
     earlier_answers: tuple[bytes, ...],
+    opening: tuple[VoiceChosen, ...],
     scenario: Scenario,
     raw_listener: RawListener,
 ) -> None:
     """WIRE-183: the audio and marks before the bad marks event are kept."""
-    # Only the preference call takes a health answer, and it names its voice.
-    opening = [VoiceChosen(SPEECH.voice)] if earlier_answers else []
     no_time = audio_event(
         AudioEventType.MARKS,
         words=[scenario.word.model_dump(mode="json") | {"end": -0.1}],
@@ -488,10 +491,11 @@ def test_a_time_that_is_no_time_ends_malformed_after_what_was_yielded(
     assert items == [*opening, scenario.wav_chunk, scenario.first_marks, Malformed()]
 
 
-@pytest.mark.parametrize(("stream", "earlier_answers"), _BOTH_STREAMS)
+@pytest.mark.parametrize(("stream", "earlier_answers", "_opening"), _BOTH_STREAMS)
 def test_marks_before_the_header_is_whole_end_the_stream_malformed_alone(
     stream: Callable[[Scenario, str], Sequence[MarkedPreferenceStreamItem]],
     earlier_answers: tuple[bytes, ...],
+    _opening: tuple[VoiceChosen, ...],
     scenario: Scenario,
     raw_listener: RawListener,
 ) -> None:
@@ -547,6 +551,209 @@ def test_audio_past_the_cap_ends_over_the_cap(
         items = scenario.stream(base_url, cap_bytes=len(wav) + 1)
 
     assert items[-1] == OverCap()
+
+
+def _word(text: str, start_char: int, end_char: int, start: float, end: float) -> Word:
+    return Word(
+        text=text, start_char=start_char, end_char=end_char, start=start, end=end
+    )
+
+
+_SOUNDS = (Sound(ipa="a", start=0.0, end=0.001),)
+
+
+def _worded(*words: Word) -> SentenceMarks:
+    return SentenceMarks(words=words, sounds=_SOUNDS)
+
+
+_UNWORDED = SentenceMarks(words=None, sounds=_SOUNDS)
+
+# Each sentence of an answer brings 64 samples, 2.9 ms of audio.
+_TEXT = "Ja gern, nein."
+_JA = _word("Ja", 0, 2, 0.0, 0.002)
+_GERN = _word("gern", 3, 7, 0.003, 0.004)
+_NEIN = _word("nein", 9, 13, 0.006, 0.008)
+
+
+@dataclass(frozen=True)
+class _Answered:
+    """The sentences of an answer to `text` and how many of them keep their marks."""
+
+    sentences: tuple[SentenceMarks, ...]
+    kept: int
+    text: str
+
+
+def _judged(
+    case: str, *sentences: SentenceMarks, kept: int, text: str = _TEXT
+) -> object:
+    return pytest.param(_Answered(sentences, kept, text), id=case)
+
+
+@pytest.mark.parametrize(("stream", "earlier_answers", "opening"), _BOTH_STREAMS)
+@pytest.mark.parametrize(
+    "answered",
+    [
+        _judged(
+            "words-that-fit",
+            _worded(_JA),
+            _worded(_GERN),
+            _worded(_NEIN),
+            kept=3,
+        ),
+        _judged(
+            "positions-count-code-points-beyond-the-bmp",
+            _worded(
+                _word("\U0001f600", 0, 1, 0.0, 0.001),
+                _word("Hallo", 2, 7, 0.001, 0.002),
+            ),
+            kept=1,
+            text="\U0001f600 Hallo",
+        ),
+        _judged(
+            "one-word-covers-several-spoken-words",
+            _worded(
+                _word("in the", 0, 6, 0.0, 0.001), _word("house", 7, 12, 0.001, 0.002)
+            ),
+            kept=1,
+            text="in the house",
+        ),
+        _judged(
+            "a-word-that-starts-where-the-word-before-ends",
+            _worded(_word("5", 0, 1, 0.0, 0.001), _word("km", 1, 3, 0.001, 0.002)),
+            kept=1,
+            text="5km",
+        ),
+        _judged(
+            "an-end-with-the-last-sample-received",
+            _worded(_word("Ja", 0, 2, 0.0, 64 / SAMPLE_RATE)),
+            kept=1,
+        ),
+        _judged(
+            "a-span-that-starts-before-the-text",
+            _worded(_word("Ja", -len(_TEXT), 2, 0.0, 0.002)),
+            kept=0,
+        ),
+        _judged("an-empty-span", _worded(_word("", 2, 2, 0.0, 0.002)), kept=0),
+        _judged(
+            "a-span-that-ends-past-the-text",
+            _worded(_word("nein.", 9, len(_TEXT) + 1, 0.0, 0.002)),
+            kept=0,
+        ),
+        _judged(
+            "a-text-that-is-not-its-span",
+            _worded(_word("Nein", 0, 2, 0.0, 0.002)),
+            kept=0,
+        ),
+        _judged(
+            "a-span-that-starts-inside-the-word-before",
+            _worded(_JA, _word("a gern", 1, 7, 0.002, 0.0025)),
+            kept=0,
+        ),
+        _judged(
+            "a-word-that-ends-as-it-starts",
+            _worded(_word("Ja", 0, 2, 0.001, 0.001)),
+            kept=0,
+        ),
+        _judged(
+            "a-start-that-does-not-rise",
+            _worded(
+                _word("Ja", 0, 2, 0.001, 0.0015), _word("gern", 3, 7, 0.001, 0.002)
+            ),
+            kept=0,
+        ),
+        _judged(
+            "an-end-that-does-not-rise",
+            _worded(_JA, _word("gern", 3, 7, 0.001, 0.002)),
+            kept=0,
+        ),
+        _judged(
+            "a-start-that-does-not-rise-across-sentences",
+            _worded(_JA),
+            _worded(_word("gern", 3, 7, 0.0, 0.004)),
+            kept=1,
+        ),
+        _judged(
+            "an-end-that-does-not-rise-across-sentences",
+            _worded(_JA),
+            _worded(_word("gern", 3, 7, 0.001, 0.002)),
+            kept=1,
+        ),
+        _judged(
+            "an-end-after-the-audio-received",
+            _worded(_word("Ja", 0, 2, 0.0, 0.004)),
+            _worded(),
+            kept=0,
+        ),
+        _judged(
+            "a-span-named-again-by-a-later-sentence",
+            _worded(_JA),
+            _worded(_word("Ja", 0, 2, 0.003, 0.004)),
+            kept=1,
+        ),
+        _judged(
+            "a-break-keeps-the-sentences-before-and-none-after",
+            _worded(_JA),
+            _worded(_word("Nein", 3, 7, 0.003, 0.004)),
+            _worded(_NEIN),
+            _UNWORDED,
+            kept=1,
+        ),
+        _judged(
+            "sounds-without-words-are-kept",
+            _worded(_JA),
+            _UNWORDED,
+            _UNWORDED,
+            kept=3,
+        ),
+        _judged("an-empty-list-is-words", _worded(), _worded(_GERN), kept=2),
+        _judged(
+            "words-after-a-sentence-without-them",
+            _worded(_JA),
+            _UNWORDED,
+            _worded(_NEIN),
+            _UNWORDED,
+            kept=2,
+        ),
+        _judged(
+            "an-empty-list-after-a-sentence-without-words",
+            _UNWORDED,
+            _worded(),
+            _UNWORDED,
+            kept=1,
+        ),
+    ],
+)
+def test_marks_are_handed_out_until_the_first_sentence_whose_words_do_not_fit(
+    stream: Callable[[Scenario, str], Sequence[MarkedPreferenceStreamItem]],
+    earlier_answers: tuple[bytes, ...],
+    opening: tuple[VoiceChosen, ...],
+    answered: _Answered,
+    raw_listener: RawListener,
+) -> None:
+    """WIRE-184, WIRE-186, WIRE-187, WIRE-188, WIRE-189, WIRE-190: the marks end."""
+    scenario = Scenario(text=answered.text)
+    sentences, kept = answered.sentences, answered.kept
+    audio = [scenario.wav] + [scenario.pcm] * (len(sentences) - 1)
+    chunks = [scenario.wav_chunk] + [scenario.pcm_chunk] * (len(sentences) - 1)
+    answer = scenario.answer(
+        *(
+            event
+            for piece, sentence in zip(audio, sentences, strict=True)
+            for event in (scenario.delta(piece), marks_event(sentence))
+        ),
+        scenario.done,
+    )
+
+    with raw_listener(*earlier_answers, answer) as (base_url, _):
+        items = stream(scenario, base_url)
+
+    handed_out = sentences[:kept] + (SentenceMarks(),) * (len(sentences) - kept)
+    assert items == [
+        *opening,
+        *(item for pair in zip(chunks, handed_out, strict=True) for item in pair),
+        Finished(len(sentences) * len(scenario.pcm) / 2 / SAMPLE_RATE),
+    ]
 
 
 def test_every_marks_record_is_exported_from_the_speak_module() -> None:

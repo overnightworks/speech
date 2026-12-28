@@ -22,6 +22,8 @@ distribution) owns the paths, the request types, the transcription answer and th
 refusal list, and `speech_client.realtime_wire` the Realtime session and events;
 build the body and read the refusals through them.
 All the client's calls connect directly to the service and read no proxy variable.
+`speech_client.origin.check_origin` judges an origin as these calls do and connects nothing,
+so an app can refuse a wrong setting at its start.
 `speech_client.speak` makes the speaking call itself, which takes the service with its
 total deadline and byte cap as `SpeakingBounds`, what is spoken as a `Speech` and the
 caller's two tokens as `CallerTokens`, and answers with a typed outcome; its module
@@ -603,6 +605,8 @@ as for the audio, so a failure aborts the connection and no `done` follows.
   They are Piper's predicted durations for the word's sounds, not a measured onset; a cut at a played position is
   accurate to one Piper phoneme.
 
+- WIRE-185: A word ends after it starts, and the ends of one answer increase too.
+
 - WIRE-154: One word may cover several spoken words (`in the` is one entry): its `text` is the exact `input`
   span, without the whitespace and punctuation after it. A symbol spoken as several names (an emoji) is one entry.
 
@@ -633,6 +637,27 @@ as for the audio, so a failure aborts the connection and no `done` follows.
 
 - WIRE-183: On a marks event with such a time, `speak_stream` and `speak_stream_with_preference` end
   `Malformed`, after the audio and marks they already yielded.
+
+- WIRE-184: `speak_stream` and `speak_stream_with_preference` judge the words of an answer against the text
+  they sent as `input`, over all its sentences: `0 <= start_char < end_char <= len(input)` and `text` is
+  `input[start_char:end_char]`.
+
+- WIRE-186: A word they judge also starts at or after the `end_char` of the word before, `start < end`, both
+  increase strictly from word to word, and `end` is not after the audio received so far.
+
+- WIRE-187: After a sentence with `words` `null`, the `words` of every later sentence must be `null` too; an
+  empty list breaks this as well (WIRE-155).
+
+- WIRE-188: From the first sentence that breaks WIRE-184, WIRE-186 or WIRE-187 on, both calls hand out `words`
+  and `sounds` `null`; the sentences before it keep theirs, and the audio and the stream's end stay unchanged.
+
+- WIRE-189: Before that first sentence, one with `words` `null` keeps its `sounds` (WIRE-152).
+
+- WIRE-190: Such a break ends no stream `Malformed`: words that do not fit are unproven, and the audio is sent
+  anyway (WIRE-152), while a time that is no time makes its event unreadable (WIRE-182, WIRE-183).
+
+Both calls ask for `wav`, where all audio of a sentence comes before its marks, so the late Ogg page of
+WIRE-157 does not arise.
 
 ## Refusals
 

@@ -169,7 +169,8 @@ def speak_stream(
             request_headers(tokens, traceparent),
             ResponseFormat.WAV,
             stream_format,
-        )
+        ),
+        speech.text,
     )
 
 
@@ -192,7 +193,11 @@ def speak(
         service, speech, request_headers(tokens, traceparent), response_format
     )
     # Only a WAV carries a header to read; Ogg is judged by its signature.
-    items = with_length(chunks) if response_format is ResponseFormat.WAV else chunks
+    items = (
+        with_length(chunks, speech.text)
+        if response_format is ResponseFormat.WAV
+        else chunks
+    )
     audio = bytearray()
     failure: StreamFailure | None = None
     with closing(items):
