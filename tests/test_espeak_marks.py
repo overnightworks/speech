@@ -80,7 +80,7 @@ def ja_pass(start: int, next_start: int | None) -> SentencePass:
 def test_the_words_of_each_sentence_are_input_spans_on_one_clock_across_sentences() -> (
     None
 ):
-    """WIRE-152, WIRE-153: spans are absolute and times continue across sentences."""
+    """WIRE-152, WIRE-153, WIRE-185: spans are absolute and times rise across them."""
     nein = spoken(["n", "\u02c8", "a", "i", "n", "."])
     passes = [
         SentencePass((word(1), sound("j"), sound("\u02c8a"), sound("")), 5),
