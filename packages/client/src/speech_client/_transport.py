@@ -37,8 +37,11 @@ _TRAILER_LINE_BYTES: Final = 64 * 1024
 # `IncompleteRead` takes the bytes read, not a message.
 _NO_BYTES_READ: Final = b""
 # Judged on the raw text: the parser drops line breaks, tabs, leading blanks and user
-# info, while a WebSocket handshake sends that user info as a credential.
-_PLAIN_ORIGIN: Final = re.compile(r"http://[^\s\x00-\x1f\x7f-\x9f/?#@\\]+")
+# info, while a WebSocket handshake sends that user info as a credential. The ranges
+# are the control characters that `\s` leaves out.
+_PLAIN_ORIGIN: Final = re.compile(
+    r"http://[^\s\x00-\x08\x0e-\x1b\x7f-\x84\x86-\x9f/?#@\\]+"
+)
 
 
 @dataclass(frozen=True, slots=True)
