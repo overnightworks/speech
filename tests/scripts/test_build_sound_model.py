@@ -175,11 +175,16 @@ def _download(script: types.ModuleType, url: str) -> bytes:
 
 
 @pytest.fixture
-def impatient_script(
-    script: types.ModuleType, monkeypatch: pytest.MonkeyPatch
+def stall_impatient_script(
+    script: types.ModuleType, monkeypatch: pytest.MonkeyPatch, fault: Fault
 ) -> types.ModuleType:
-    """The script waiting half a second for an answer."""
-    monkeypatch.setattr(script, "ANSWER_TIMEOUT_SECONDS", 0.5)
+    """The script waiting half a second for an answer where the fault is a stall.
+
+    A short timeout for the other faults would fail a slow answer on a loaded
+    machine.
+    """
+    if fault is stall:
+        monkeypatch.setattr(script, "ANSWER_TIMEOUT_SECONDS", 0.5)
     return script
 
 
@@ -207,14 +212,14 @@ def impatient_script(
     ],
 )
 def test_download_asks_again_after_a_passing_failure(
-    impatient_script: types.ModuleType,
+    stall_impatient_script: types.ModuleType,
     pinned_file: Path,
     capsys: pytest.CaptureFixture[str],
     fault: Fault,
     reason: str,
 ) -> None:
     with served_over_http(pinned_file, [fault]) as (base, requests):
-        assert _download(impatient_script, f"{base}/file") == _PINNED
+        assert _download(stall_impatient_script, f"{base}/file") == _PINNED
     assert requests == ["/file", "/file"]
     (line,) = capsys.readouterr().err.splitlines()
     assert f"{base}/file" in line
