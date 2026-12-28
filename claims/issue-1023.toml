@@ -1,8 +1,0 @@
-claim_id = "260b67e3010347488734a1b21e1bc283"
-agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
-role = "builder"
-base = "bca7154110172b51d25805c5bf70d0206d40ea0a"
-branch = "claude/issue-1023-the-client-refuses-an-origin-that-is-mor"
-scope = ["packages/client/src/speech_client/_transport.py", "packages/client/src/speech_client/health.py", "packages/client/src/speech_client/hearing.py", "packages/client/src/speech_client/speak.py", "packages/client/tests"]
-opened_commit = "2ccfddc72c21f779d016244161688aa249656099"
-whole_reason = "One rule for every call that takes an origin or a bound, with the tests of each call."
