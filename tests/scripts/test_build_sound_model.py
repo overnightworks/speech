@@ -3,21 +3,34 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import importlib.abc
 import importlib.machinery
+import itertools
 import json
 import os
+import socket
 import sys
 import types
 import urllib.error
 import wave
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
 
 from speech_service import pcm, sound_events
-from tests.support.http_tree_support import served_over_http
+from tests.support.http_tree_support import (
+    Fault,
+    answer,
+    break_off,
+    hang_up,
+    reset,
+    send_raw,
+    served_over_http,
+    stall,
+)
 from tests.support.script_support import script_module
 
 pytestmark = pytest.mark.integration
@@ -126,8 +139,204 @@ def test_download_refuses_a_scheme_that_is_not_http_or_https(
     local.write_bytes(b"bytes")
     url = local.as_uri()
     pin = hashlib.sha256(b"bytes").hexdigest()
+    waits: list[float] = []
     with pytest.raises(urllib.error.URLError, match="unknown url type"):
-        script.download_pinned(url, pin)
+        script.download_pinned(url, pin, sleep=waits.append)
+    assert waits == []
+
+
+def test_download_refuses_an_unreadable_port_without_asking_again(
+    script: types.ModuleType,
+) -> None:
+    url = "http://127.0.0.1:port/file"
+    waits: list[float] = []
+    with pytest.raises(http.client.InvalidURL) as raised:
+        script.download_pinned(url, "unused", sleep=waits.append)
+    assert url in raised.value.__notes__
+    assert waits == []
+
+
+_PINNED = b"pinned bytes"
+
+
+@pytest.fixture
+def pinned_file(tmp_path: Path) -> Path:
+    """A directory holding the one file `file`, whose bytes are `_PINNED`."""
+    root = tmp_path / "files"
+    root.mkdir()
+    (root / "file").write_bytes(_PINNED)
+    return root
+
+
+def _download(script: types.ModuleType, url: str) -> bytes:
+    """`download_pinned` of `url` with its shipped number of pauses, all zero."""
+    pauses = (0,) * len(script.RETRY_PAUSE_SECONDS)
+    return script.download_pinned(url, hashlib.sha256(_PINNED).hexdigest(), pauses)
+
+
+@pytest.fixture
+def stall_impatient_script(
+    script: types.ModuleType, monkeypatch: pytest.MonkeyPatch, fault: Fault
+) -> types.ModuleType:
+    """The script waiting half a second for an answer where the fault is a stall.
+
+    A short timeout for the other faults would fail a slow answer on a loaded
+    machine.
+    """
+    if fault is stall:
+        monkeypatch.setattr(script, "ANSWER_TIMEOUT_SECONDS", 0.5)
+    return script
+
+
+@pytest.mark.parametrize(
+    ("fault", "reason"),
+    [
+        (answer(429), "HTTP Error 429"),
+        (answer(500), "HTTP Error 500"),
+        (answer(503), "HTTP Error 503"),
+        (hang_up, "closed connection without response"),
+        (reset, "reset by peer"),
+        (send_raw(b"HTTP/1.1 2"), "HTTP/1.1 2"),
+        (send_raw(b"HTTP/1.1 2\r"), "HTTP/1.1 2"),
+        (break_off, "IncompleteRead"),
+        (stall, "timed out"),
+    ],
+    ids=[
+        "after_too_many_requests",
+        "after_a_server_error",
+        "after_an_overload",
+        "after_a_connection_closed_unanswered",
+        "after_a_reset",
+        "after_a_status_line_that_breaks_off",
+        "after_a_status_line_that_breaks_off_before_its_newline",
+        "after_a_body_that_breaks_off",
+        "after_a_timeout_while_reading",
+    ],
+)
+def test_download_asks_again_after_a_passing_failure(
+    stall_impatient_script: types.ModuleType,
+    pinned_file: Path,
+    capsys: pytest.CaptureFixture[str],
+    fault: Fault,
+    reason: str,
+) -> None:
+    with served_over_http(pinned_file, [fault]) as (base, requests):
+        assert _download(stall_impatient_script, f"{base}/file") == _PINNED
+    assert requests == ["/file", "/file"]
+    (line,) = capsys.readouterr().err.splitlines()
+    assert f"{base}/file" in line
+    assert reason in line
+    assert "in 0 s" in line
+
+
+def test_download_gives_up_on_a_lasting_overload_and_names_the_address(
+    script: types.ModuleType,
+    pinned_file: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    attempts = len(script.RETRY_PAUSE_SECONDS) + 1
+    with served_over_http(pinned_file, [answer(503)] * attempts) as (base, requests):
+        with pytest.raises(urllib.error.HTTPError) as raised:
+            _download(script, f"{base}/file")
+        raised.value.close()
+    assert raised.value.code == HTTPStatus.SERVICE_UNAVAILABLE
+    assert f"{base}/file" in raised.value.__notes__
+    assert requests == ["/file"] * attempts
+    assert len(capsys.readouterr().err.splitlines()) == attempts - 1
+
+
+def test_download_gives_up_on_a_refused_connection_and_names_the_address(
+    script: types.ModuleType, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A bound socket that never listens refuses every connection to its port.
+    with socket.socket() as silent:
+        silent.bind(("127.0.0.1", 0))
+        url = f"http://127.0.0.1:{silent.getsockname()[1]}/file"
+        with pytest.raises(urllib.error.URLError) as raised:
+            _download(script, url)
+    assert url in raised.value.__notes__
+    assert len(capsys.readouterr().err.splitlines()) == len(script.RETRY_PAUSE_SECONDS)
+
+
+def test_download_makes_at_most_five_attempts_with_growing_pauses_within_a_minute(
+    script: types.ModuleType,
+) -> None:
+    most_attempts, longest_wait_seconds = 5, 60
+    pauses = script.RETRY_PAUSE_SECONDS
+    assert len(pauses) + 1 <= most_attempts
+    assert all(earlier < later for earlier, later in itertools.pairwise(pauses))
+    assert sum(pauses) <= longest_wait_seconds
+
+
+def test_download_waits_the_shipped_pauses_in_turn(
+    script: types.ModuleType, pinned_file: Path
+) -> None:
+    pin = hashlib.sha256(_PINNED).hexdigest()
+    waits: list[float] = []
+    with served_over_http(pinned_file, [answer(503)] * 2) as (base, _):
+        content = script.download_pinned(f"{base}/file", pin, sleep=waits.append)
+    assert content == _PINNED
+    assert waits == list(script.RETRY_PAUSE_SECONDS[:2])
+
+
+@pytest.mark.parametrize(
+    ("path", "content", "error"),
+    [
+        ("absent", _PINNED, urllib.error.HTTPError),
+        ("file", b"tampered", RuntimeError),
+    ],
+    ids=["a_missing_file", "bytes_that_miss_the_pin"],
+)
+def test_download_asks_once_when_asking_again_cannot_help(
+    script: types.ModuleType,
+    pinned_file: Path,
+    path: str,
+    content: bytes,
+    error: type[Exception],
+) -> None:
+    (pinned_file / "file").write_bytes(content)
+    with served_over_http(pinned_file) as (base, requests):
+        with pytest.raises(error) as raised:
+            _download(script, f"{base}/{path}")
+        if isinstance(raised.value, urllib.error.HTTPError):
+            raised.value.close()
+    assert requests == [f"/{path}"]
+
+
+@pytest.mark.parametrize(
+    ("reply", "error"),
+    [
+        (b"HTTP/2.0 200 OK\r\n\r\n", http.client.UnknownProtocol),
+        (b"HTTP/1.1 abc OK\r\n\r\n", http.client.BadStatusLine),
+        (
+            b"HTTP/1.1 200 OK\r\n" + b"X: y\r\n" * 101 + b"\r\n",
+            http.client.HTTPException,
+        ),
+        (
+            b"HTTP/1.1 200 OK\r\nX: " + b"y" * 65536 + b"\r\n\r\n",
+            http.client.LineTooLong,
+        ),
+    ],
+    ids=[
+        "an_unknown_protocol",
+        "a_garbled_status_line",
+        "too_many_headers",
+        "a_too_long_header_line",
+    ],
+)
+def test_download_asks_once_after_a_whole_answer_it_cannot_read(
+    script: types.ModuleType,
+    pinned_file: Path,
+    reply: bytes,
+    error: type[Exception],
+) -> None:
+    with (
+        served_over_http(pinned_file, [send_raw(reply)]) as (base, requests),
+        pytest.raises(error) as raised,
+    ):
+        _download(script, f"{base}/file")
+    assert f"{base}/file" in raised.value.__notes__
+    assert requests == ["/file"]
 
 
 @pytest.fixture
