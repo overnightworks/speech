@@ -11,7 +11,10 @@ included, is `Unreachable`; once connected the caller's own deadline is
 
 from __future__ import annotations
 
+import math
+import re
 import socket
+import threading
 import time
 from dataclasses import dataclass
 from http.client import (
@@ -33,6 +36,9 @@ _READ_BYTES: Final = 64 * 1024
 _TRAILER_LINE_BYTES: Final = 64 * 1024
 # `IncompleteRead` takes the bytes read, not a message.
 _NO_BYTES_READ: Final = b""
+# Judged on the raw text: the parser drops line breaks, tabs, leading blanks and user
+# info, while a WebSocket handshake sends that user info as a credential.
+_PLAIN_ORIGIN: Final = re.compile(r"http://[^\s\x00-\x1f\x7f-\x9f/?#@\\]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,27 +49,56 @@ class Origin:
     port: int
 
 
+def _parsed_origin(url: str) -> Origin | None:
+    """The origin `url` names, or `None` for any other text."""
+    if not _PLAIN_ORIGIN.fullmatch(url):
+        return None
+    try:
+        address = urlsplit(url)
+        host, port = address.hostname, address.port
+        if host is None or port == 0:
+            return None
+        # The encoding the name lookup applies, whose error quotes the host.
+        host.encode("idna")
+    except ValueError:
+        return None
+    return Origin(host, 80 if port is None else port)
+
+
 def base_origin(url: str) -> Origin:
     """The origin of `url`; a defect of the caller raises `ValueError`."""
-    address = urlsplit(url)
-    # An empty query or fragment parses to nothing, so the marks are looked for.
-    if (
-        address.scheme != "http"
-        or not address.hostname
-        or address.path
-        or "?" in url
-        or "#" in url
-    ):
-        message = "origin must be http://host[:port] with no path, query or fragment"
+    origin = _parsed_origin(url)
+    if origin is None:
+        # Raised outside any `except`: a chained parser error would quote the text.
+        message = "origin must be http://host[:port] with nothing before or after it"
         raise ValueError(message)
-    return Origin(address.hostname, address.port or 80)
+    return origin
 
 
-def checked_origin(url: str, deadline_seconds: float, cap_bytes: int) -> Origin:
-    """The origin of `url`; a defect of the caller raises `ValueError`."""
+def checked_origin(
+    url: str,
+    deadline_seconds: float,
+    cap_bytes: int | None = None,
+    *,
+    opening_seconds: float | None = None,
+) -> Origin:
+    """The origin of `url`, once the bounds hold; a defect raises `ValueError`.
+
+    A call also bounds its body with `cap_bytes`, a hearing each of its openings
+    with `opening_seconds`.
+    """
     origin = base_origin(url)
-    if deadline_seconds <= 0 or cap_bytes <= 0:
-        message = "deadline_seconds and cap_bytes must be above 0"
+    seconds = {
+        "deadline_seconds": deadline_seconds,
+        "opening_seconds": opening_seconds,
+    }
+    for name, value in seconds.items():
+        # NaN fails every comparison; past `TIMEOUT_MAX` a socket timeout overflows.
+        if value is not None and not 0 < value <= threading.TIMEOUT_MAX:
+            message = f"{name} must be above 0 and at most threading.TIMEOUT_MAX"
+            raise ValueError(message)
+    if cap_bytes is not None and not 0 < cap_bytes < math.inf:
+        message = "cap_bytes must be above 0 and finite"
         raise ValueError(message)
     return origin
 

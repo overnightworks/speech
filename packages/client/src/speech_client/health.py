@@ -15,9 +15,9 @@ The caller's own deadline is `PastDeadline` before anything else; a timeout the
 network reports is `Unreachable` before the connection is up and `Cut` after; then a
 closed or reset connection is `Cut`; only then a parse failure is `Malformed`.
 
-A defect of the caller raises and is no outcome: a deadline or cap of 0 or
-below, and a base URL that is not `http`, has no host or carries a path, query or
-fragment (`ValueError`).
+A defect of the caller raises `ValueError` and is no outcome: a base URL that is
+not `http://host[:port]`, a `deadline_seconds` that is not above 0 and at most
+`threading.TIMEOUT_MAX`, and a `cap_bytes` that is not above 0 and finite.
 
 The call sends no token, blocks and holds no process-global state, so it runs
 in a worker thread (`asyncio.to_thread`); the thread ends by the deadline. It

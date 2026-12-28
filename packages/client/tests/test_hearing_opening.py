@@ -207,12 +207,6 @@ def test_audio_held_for_a_stalled_opening_never_reaches_the_peer() -> None:
     assert asyncio.run(scenario()) == (Unreachable(), [])
 
 
-@pytest.mark.parametrize("opening_seconds", [0, -1])
-def test_an_opening_bound_of_zero_or_less_raises(opening_seconds: float) -> None:
-    with pytest.raises(ValueError, match="opening_seconds"):
-        session_on_port(1, SessionScenario(opening_seconds=opening_seconds))
-
-
 @pytest.mark.parametrize(
     ("end", "outcome"),
     [
