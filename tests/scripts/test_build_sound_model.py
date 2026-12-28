@@ -25,9 +25,9 @@ from tests.support.http_tree_support import (
     Fault,
     answer,
     break_off,
-    break_off_status,
     hang_up,
     reset,
+    send_raw,
     served_over_http,
     stall,
 )
@@ -196,7 +196,8 @@ def stall_impatient_script(
         (answer(503), "HTTP Error 503"),
         (hang_up, "closed connection without response"),
         (reset, "reset by peer"),
-        (break_off_status, "HTTP/1.1 2"),
+        (send_raw(b"HTTP/1.1 2"), "HTTP/1.1 2"),
+        (send_raw(b"HTTP/1.1 2\r"), "HTTP/1.1 2"),
         (break_off, "IncompleteRead"),
         (stall, "timed out"),
     ],
@@ -207,6 +208,7 @@ def stall_impatient_script(
         "after_a_connection_closed_unanswered",
         "after_a_reset",
         "after_a_status_line_that_breaks_off",
+        "after_a_status_line_that_breaks_off_before_its_newline",
         "after_a_body_that_breaks_off",
         "after_a_timeout_while_reading",
     ],
@@ -299,6 +301,42 @@ def test_download_asks_once_when_asking_again_cannot_help(
         if isinstance(raised.value, urllib.error.HTTPError):
             raised.value.close()
     assert requests == [f"/{path}"]
+
+
+@pytest.mark.parametrize(
+    ("reply", "error"),
+    [
+        (b"HTTP/2.0 200 OK\r\n\r\n", http.client.UnknownProtocol),
+        (b"HTTP/1.1 abc OK\r\n\r\n", http.client.BadStatusLine),
+        (
+            b"HTTP/1.1 200 OK\r\n" + b"X: y\r\n" * 101 + b"\r\n",
+            http.client.HTTPException,
+        ),
+        (
+            b"HTTP/1.1 200 OK\r\nX: " + b"y" * 65536 + b"\r\n\r\n",
+            http.client.LineTooLong,
+        ),
+    ],
+    ids=[
+        "an_unknown_protocol",
+        "a_garbled_status_line",
+        "too_many_headers",
+        "a_too_long_header_line",
+    ],
+)
+def test_download_asks_once_after_a_whole_answer_it_cannot_read(
+    script: types.ModuleType,
+    pinned_file: Path,
+    reply: bytes,
+    error: type[Exception],
+) -> None:
+    with (
+        served_over_http(pinned_file, [send_raw(reply)]) as (base, requests),
+        pytest.raises(error) as raised,
+    ):
+        _download(script, f"{base}/file")
+    assert f"{base}/file" in raised.value.__notes__
+    assert requests == ["/file"]
 
 
 @pytest.fixture

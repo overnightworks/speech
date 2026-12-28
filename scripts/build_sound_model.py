@@ -157,7 +157,10 @@ def may_pass(error: OSError | http.client.HTTPException) -> bool:
     if isinstance(error, urllib.error.URLError):
         # A URL the opener cannot ask at all carries a text, not an OSError.
         return isinstance(error.reason, OSError)
-    return not isinstance(error, http.client.InvalidURL)
+    if isinstance(error, http.client.BadStatusLine):
+        # Without its newline the status line broke off; with it, it is an answer.
+        return not error.line.endswith("\n")
+    return isinstance(error, (OSError, http.client.IncompleteRead))
 
 
 def download_pinned(
@@ -182,7 +185,8 @@ def download_pinned(
             if pause is None or not may_pass(error):
                 error.add_note(url)
                 raise
-            sys.stderr.write(f"{url}: {error}; asking again in {pause:g} s\n")
+            reason = " ".join(str(error).split())
+            sys.stderr.write(f"{url}: {reason}; asking again in {pause:g} s\n")
             sleep(pause)
     if hashlib.sha256(content).hexdigest() != sha256:
         message = f"{url} is not the pinned {sha256}"
