@@ -19,7 +19,9 @@ _RULE = "origin must be http://host[:port] with nothing before or after it"
         pytest.param("127.0.0.1:1", id="no-scheme"),
         pytest.param("http://:1", id="no-host"),
         pytest.param("http://127.0.0.1:1/health", id="path"),
+        pytest.param("http://127.0.0.1:1?query=1", id="query"),
         pytest.param("http://127.0.0.1:1?", id="empty-query"),
+        pytest.param("http://127.0.0.1:1#fragment", id="fragment"),
         pytest.param("http://127.0.0.1:1#", id="empty-fragment"),
         pytest.param("http://127.0.0.1:1\\health", id="backslash"),
         pytest.param(

@@ -1,9 +1,6 @@
 """The origin of the client's calls: plain `http`, a host and a port, nothing else.
 
-`check_origin` lets an app judge its setting before its first call. The whole
-text is judged before it is parsed, since the parser drops line breaks, tabs,
-leading blanks and user info; the parsed host must then encode as a name and hold
-no character that encoding drops.
+`check_origin` lets an app judge its setting before its first call.
 """
 
 from __future__ import annotations
