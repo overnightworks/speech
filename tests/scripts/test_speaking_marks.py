@@ -250,9 +250,9 @@ BAD_ANSWERS: dict[str, tuple[Callable[[list], list], str]] = {
         with_word(3, 1, ("danke", 14, 19, 0.8, 1.5)),
         WORD_TIMES,
     ),
-    "an end before its start": (with_word(1, 0, ("Ja", 0, 2, 0.2, 0.05)), WORD_TIMES),
-    "an end that falls": (
-        with_word(3, 1, ("danke", 14, 19, 0.6, 0.7)),
+    "an end at its start": (with_word(1, 0, ("Ja", 0, 2, 0.05, 0.05)), WORD_TIMES),
+    "an end that does not increase": (
+        with_word(3, 1, ("danke", 14, 19, 0.6, 0.75)),
         WORD_TIMES,
     ),
     "an end just after the audio of a wav": (
@@ -280,7 +280,7 @@ BAD_ANSWERS: dict[str, tuple[Callable[[list], list], str]] = {
 def test_an_answer_that_breaks_a_ruled_sentence_fails_the_proof(
     change: Callable[[list], list], failure: str
 ) -> None:
-    """WIRE-185: among the breaks, a word ending before its start or a falling end."""
+    """WIRE-185: among the breaks, a word of no length and two words with one end."""
     events = change(wav_events())
 
     with pytest.raises(SystemExit, match=failure):
