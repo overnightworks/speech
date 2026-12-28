@@ -305,7 +305,7 @@ class Word(BaseModel):
     The words `speak_stream` and `speak_stream_with_preference` hand out keep
     this against the text sent: in order and without overlap, each ends after it
     starts, starts and ends increase over the whole answer, and no end lies after
-    the audio received (WIRE-184). `read_audio_event` judges the times alone
+    the audio received (WIRE-184, WIRE-186). `read_audio_event` judges the times alone
     (WIRE-182).
     """
 
@@ -349,7 +349,7 @@ class SentenceMarks(BaseModel):
     A kind whose `GivesMarks` flag is false is always `None`; otherwise `None`
     means the sentence's marks could not be proven. The speaking streams also
     hand out `None` for both kinds from the first sentence on whose words do not
-    fit (WIRE-184); they do not judge the order of the sounds.
+    fit (WIRE-188); they do not judge the order of the sounds.
     """
 
     model_config = ConfigDict(frozen=True)

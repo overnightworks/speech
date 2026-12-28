@@ -725,7 +725,7 @@ def test_marks_are_handed_out_until_the_first_sentence_whose_words_do_not_fit(
     answered: _Answered,
     raw_listener: RawListener,
 ) -> None:
-    """WIRE-184: the words and sounds end there; the audio and the end stay."""
+    """WIRE-184, WIRE-186, WIRE-187, WIRE-188, WIRE-189, WIRE-190: the marks end."""
     scenario = Scenario(text=answered.text)
     sentences, kept = answered.sentences, answered.kept
     audio = [scenario.wav] + [scenario.pcm] * (len(sentences) - 1)
