@@ -301,6 +301,12 @@ class Word(BaseModel):
     `start_char` and `end_char` count Unicode code points of the input as received,
     `end_char` exclusive, so `text` is `input[start_char:end_char]`. `start` and
     `end` are seconds from the answer's first sample.
+
+    The words `speak_stream` and `speak_stream_with_preference` hand out keep
+    this against the text sent: in order and without overlap, each ends after it
+    starts, starts and ends increase over the whole answer, and no end lies after
+    the audio received (WIRE-184, WIRE-186). `read_audio_event` judges the times alone
+    (WIRE-182).
     """
 
     model_config = ConfigDict(frozen=True)
@@ -341,7 +347,9 @@ class SentenceMarks(BaseModel):
     """The marks of one voice sentence; `None` where they are not proven.
 
     A kind whose `GivesMarks` flag is false is always `None`; otherwise `None`
-    means the sentence's marks could not be proven.
+    means the sentence's marks could not be proven. The speaking streams also
+    hand out `None` for both kinds from the first sentence on whose words do not
+    fit (WIRE-188); they do not judge the order of the sounds.
     """
 
     model_config = ConfigDict(frozen=True)

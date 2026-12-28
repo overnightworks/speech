@@ -157,6 +157,7 @@ def judge_sse_answer(
     words, sounds = _require_marks(
         [event for event in events if event["type"] == AudioEventType.MARKS],
         text,
+        response_format,
         seconds,
     )
     return MarksFigures(
@@ -200,10 +201,17 @@ def _audio_seconds(audio: bytes, response_format: ResponseFormat) -> float:
 
 
 def _require_marks(
-    marks: list[dict[str, object]], text: str, audio_seconds: float
+    marks: list[dict[str, object]],
+    text: str,
+    response_format: ResponseFormat,
+    audio_seconds: float,
 ) -> tuple[int, int]:
     covered: set[int] = set()
-    previous_word_start = -1.0
+    # A WAV holds exactly the spoken samples; only a container's frames add audio.
+    last_word_end = audio_seconds
+    if response_format is not ResponseFormat.WAV:
+        last_word_end += CONTAINER_SLACK_SECONDS
+    previous_word: Word | None = None
     previous_sound_start = -1.0
     words = 0
     sounds = 0
@@ -218,8 +226,8 @@ def _require_marks(
             message = "sse marks hold words for a sentence and no sound in it"
             raise SystemExit(message)
         for word in parsed.words:
-            _require_word(word, text, audio_seconds, previous_word_start)
-            previous_word_start = word.start
+            _require_word(word, text, last_word_end, previous_word)
+            previous_word = word
             covered.update(range(word.start_char, word.end_char))
             words += 1
         for sound in parsed.sounds:
@@ -248,11 +256,19 @@ def _marks_of(event: dict[str, object]) -> SentenceMarks:
     return marks
 
 
-def _require_word(word: Word, text: str, audio_seconds: float, before: float) -> None:
+def _require_word(
+    word: Word, text: str, latest_end: float, before: Word | None
+) -> None:
     if text[word.start_char : word.end_char] != word.text or not word.text:
         message = "sse word is not the span of the input it names"
         raise SystemExit(message)
-    if not before < word.start < word.end <= audio_seconds + CONTAINER_SLACK_SECONDS:
+    if word.start_char < (0 if before is None else before.end_char):
+        message = "sse word spans do not follow each other in the input"
+        raise SystemExit(message)
+    if not (
+        word.start < word.end <= latest_end
+        and (before is None or (before.start < word.start and before.end < word.end))
+    ):
         message = "sse word times do not increase within the audio"
         raise SystemExit(message)
 
