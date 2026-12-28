@@ -661,6 +661,18 @@ def _judged(
             kept=0,
         ),
         _judged(
+            "a-start-that-does-not-rise-across-sentences",
+            _worded(_JA),
+            _worded(_word("gern", 3, 7, 0.0, 0.004)),
+            kept=1,
+        ),
+        _judged(
+            "an-end-that-does-not-rise-across-sentences",
+            _worded(_JA),
+            _worded(_word("gern", 3, 7, 0.001, 0.002)),
+            kept=1,
+        ),
+        _judged(
             "an-end-after-the-audio-received",
             _worded(_word("Ja", 0, 2, 0.0, 0.004)),
             _worded(),
