@@ -21,6 +21,7 @@ service.
 distribution) owns the paths, the request types, the transcription answer and the
 refusal list, and `speech_client.realtime_wire` the Realtime session and events;
 build the body and read the refusals through them.
+All the client's calls connect directly to the service and read no proxy variable.
 `speech_client.speak` makes the speaking call itself, which takes the service with its
 total deadline and byte cap as `SpeakingBounds`, what is spoken as a `Speech` and the
 caller's two tokens as `CallerTokens`, and answers with a typed outcome; its module

@@ -28,6 +28,8 @@ from packages.client.tests.support.elapsed_support import (
 )
 from packages.client.tests.support.hearing_support import (
     CREATED_EVENT,
+    DRAINS,
+    ENDS_IN_ORDER,
     HEARD_DELTA,
     HEARD_TEXT,
     LOOPBACK,
@@ -232,6 +234,38 @@ def test_a_redirect_is_not_followed() -> None:
 
     assert ended == Malformed()
     assert arrivals == []
+
+
+@pytest.mark.parametrize(
+    "named",
+    [
+        pytest.param("http://{listener}", id="a-proxy-that-listens"),
+        pytest.param("made-up-scheme://{listener}", id="an-unusable-value"),
+    ],
+)
+def test_a_hearing_and_its_reconnect_go_straight_to_the_origin_past_a_named_proxy(
+    monkeypatch: pytest.MonkeyPatch, named: str
+) -> None:
+    async def scenario() -> tuple[HearingOutcome | None, int, int]:
+        arrivals: list[None] = []
+
+        async def proxy(_: object, writer: asyncio.StreamWriter) -> None:
+            arrivals.append(None)
+            writer.close()
+
+        async with await asyncio.start_server(proxy, LOOPBACK, 0) as listener:
+            address = f"{LOOPBACK}:{listener.sockets[0].getsockname()[1]}"
+            for kind in ("ws", "socks", "https", "http", "all"):
+                for name in (f"{kind}_proxy", f"{kind.upper()}_PROXY"):
+                    monkeypatch.setenv(name, named.format(listener=address))
+            # A host these list is reached directly by any client.
+            monkeypatch.delenv("no_proxy", raising=False)
+            monkeypatch.delenv("NO_PROXY", raising=False)
+            with serving(DRAINS, ENDS_IN_ORDER) as fake:
+                ended = await outcome_of(fake.origin)
+                return ended, len(fake.sessions), len(arrivals)
+
+    assert asyncio.run(scenario()) == (Closed(), 2, 0)
 
 
 def test_a_finished_session_ends_every_further_events_call_at_once() -> None:
