@@ -43,7 +43,13 @@ from speech_client.voice_preference import (
     speak_stream_with_preference,
 )
 from speech_client.wav_head import wav_header
-from speech_client.wire import AudioEventType, StreamFormat, VoiceId, audio_event
+from speech_client.wire import (
+    AudioEventType,
+    StreamFormat,
+    VoiceId,
+    audio_event,
+    marks_event,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -128,13 +134,9 @@ class Scenario:
         """An audio event of `audio`."""
         return audio_event(AudioEventType.DELTA, audio=base64.b64encode(audio).decode())
 
-    def marked(self, sentence: SentenceMarks) -> bytes:
-        """The marks event of `sentence`."""
-        return audio_event(AudioEventType.MARKS, **sentence.model_dump(mode="json"))
-
     def marks(self, *words: Word) -> bytes:
         """A marks event of `words` and no sounds."""
-        return self.marked(SentenceMarks(words=words))
+        return marks_event(SentenceMarks(words=words))
 
     def stream(
         self, base_url: str, *, cap_bytes: int | None = None
@@ -718,7 +720,7 @@ def test_marks_are_handed_out_until_the_first_sentence_whose_words_do_not_fit(
         *(
             event
             for piece, sentence in zip(audio, sentences, strict=True)
-            for event in (scenario.delta(piece), scenario.marked(sentence))
+            for event in (scenario.delta(piece), marks_event(sentence))
         ),
         scenario.done,
     )
