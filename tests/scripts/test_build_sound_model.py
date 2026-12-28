@@ -137,8 +137,10 @@ def test_download_refuses_a_scheme_that_is_not_http_or_https(
     local.write_bytes(b"bytes")
     url = local.as_uri()
     pin = hashlib.sha256(b"bytes").hexdigest()
+    waits: list[float] = []
     with pytest.raises(urllib.error.URLError, match="unknown url type"):
-        script.download_pinned(url, pin)
+        script.download_pinned(url, pin, sleep=waits.append)
+    assert waits == []
 
 
 _PINNED = b"pinned bytes"
@@ -242,6 +244,17 @@ def test_download_makes_at_most_five_attempts_with_growing_pauses_within_a_minut
     assert len(pauses) + 1 <= most_attempts
     assert all(earlier < later for earlier, later in itertools.pairwise(pauses))
     assert sum(pauses) <= longest_wait_seconds
+
+
+def test_download_waits_the_shipped_pauses_in_turn(
+    script: types.ModuleType, pinned_file: Path
+) -> None:
+    pin = hashlib.sha256(_PINNED).hexdigest()
+    waits: list[float] = []
+    with served_over_http(pinned_file, [answer(503)] * 2) as (base, _):
+        content = script.download_pinned(f"{base}/file", pin, sleep=waits.append)
+    assert content == _PINNED
+    assert waits == list(script.RETRY_PAUSE_SECONDS[:2])
 
 
 @pytest.mark.parametrize(

@@ -66,6 +66,8 @@ os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
 import onnxruntime
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     import numpy.typing as npt
     import torch
 
@@ -159,7 +161,10 @@ def may_pass(error: OSError | http.client.IncompleteRead) -> bool:
 
 
 def download_pinned(
-    url: str, sha256: str, pauses: tuple[float, ...] = RETRY_PAUSE_SECONDS
+    url: str,
+    sha256: str,
+    pauses: tuple[float, ...] = RETRY_PAUSE_SECONDS,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> bytes:
     """The bytes at the http(s) `url`, refused unless they hash to `sha256`.
 
@@ -178,7 +183,7 @@ def download_pinned(
                 error.add_note(url)
                 raise
             sys.stderr.write(f"{url}: {error}; asking again in {pause:g} s\n")
-            time.sleep(pause)
+            sleep(pause)
     if hashlib.sha256(content).hexdigest() != sha256:
         message = f"{url} is not the pinned {sha256}"
         raise RuntimeError(message)
