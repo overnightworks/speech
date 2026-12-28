@@ -198,6 +198,7 @@ def test_a_body_above_the_cap_is_over_the_cap(raw_listener: RawListener) -> None
         "http://127.0.0.1:made-up-port",
         "http://127.0.0.1:65536",
         "http://127.0.0.1:0",
+        "http://127.0.0.1:",
         "http://[made-up]:1",
         "http://made..up:1",
         f"http://{'a' * 64}:1",

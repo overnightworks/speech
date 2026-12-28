@@ -57,6 +57,9 @@ def _parsed_origin(url: str) -> Origin | None:
     scheme, _, authority = url.partition("://")
     if scheme != "http" or not _PLAIN_AUTHORITY.fullmatch(authority):
         return None
+    # The parser reads a colon with no port as no port at all.
+    if authority.endswith(":"):
+        return None
     try:
         address = urlsplit(url)
         host, port = address.hostname, address.port
