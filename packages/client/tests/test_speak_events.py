@@ -619,6 +619,12 @@ def _judged(
             text="in the house",
         ),
         _judged(
+            "a-word-that-starts-where-the-word-before-ends",
+            _worded(_word("5", 0, 1, 0.0, 0.001), _word("km", 1, 3, 0.001, 0.002)),
+            kept=1,
+            text="5km",
+        ),
+        _judged(
             "an-end-with-the-last-sample-received",
             _worded(_word("Ja", 0, 2, 0.0, 64 / SAMPLE_RATE)),
             kept=1,
