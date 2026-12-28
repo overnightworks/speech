@@ -29,6 +29,8 @@ from tests.support.script_support import script_module
 if TYPE_CHECKING:
     from pathlib import Path
 
+pytestmark = pytest.mark.integration
+
 PROBE = script_module("probe_sustained_speech")
 NATIVE_RATE = 16_000
 WIRE_WINDOW_SAMPLES = WIRE_WINDOW_BYTES // BYTES_PER_SAMPLE
