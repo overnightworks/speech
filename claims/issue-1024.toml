@@ -1,8 +1,0 @@
-claim_id = "c5ca4a2affff460eab53465264dd33ff"
-agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
-role = "builder"
-base = "bca7154110172b51d25805c5bf70d0206d40ea0a"
-branch = "claude/issue-1024-turn-events-carry-item-id"
-scope = ["packages/client/src/speech_client/utterances.py", "packages/client/tests", "tests/test_wire_route_client_utterances.py"]
-opened_commit = "675dd2909a7b96d986463b5264e6b4b646db82b9"
-whole_reason = "Four records of one module and the tests that build them."
