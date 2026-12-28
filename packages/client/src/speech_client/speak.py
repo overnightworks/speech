@@ -44,11 +44,11 @@ The deadline starts with the first item asked for. Close the stream
 - `Cut`, `PastDeadline`, `OverCap` and `Unreachable`, shared with the health
   fetch (`speech_client.outcomes`); here `OverCap` is the audio.
 
-A defect of the caller raises and is no outcome: an input the request refuses
-(`pydantic.ValidationError`), a deadline or cap of 0 or below, and an origin
-that is not `http`, has no host or carries a path, query or fragment
-(`ValueError`). The service
-is plain HTTP on internal networks.
+A defect of the caller raises at the call and is no outcome: an input the request
+refuses (`pydantic.ValidationError`), and with `ValueError` an origin that is not
+`http://host[:port]`, a `deadline_seconds` that is not above 0 and at most
+`threading.TIMEOUT_MAX`, and a `cap_bytes` that is not above 0 and finite. The
+service is plain HTTP on internal networks.
 
 The calls block and hold no process-global state, so they run in a worker
 thread (`asyncio.to_thread`); the thread ends by the deadline. They log nothing,

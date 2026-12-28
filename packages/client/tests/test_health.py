@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import logging
+import math
+import threading
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -11,6 +13,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from packages.client.tests.support.elapsed_support import well_before
+from speech_client._transport import Origin, base_origin
 from speech_client.health import UnexpectedStatus, fetch_health
 from speech_client.outcomes import (
     Cut,
@@ -32,7 +35,6 @@ pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
     import socket
-    import threading
 
     from speech_client.health import HealthOutcome
     from support.listener_support import RawListener
@@ -136,8 +138,15 @@ def test_any_other_status_is_unexpected(status: int, raw_listener: RawListener) 
     assert outcome == UnexpectedStatus(status)
 
 
-def test_a_port_nothing_listens_on_is_unreachable(refused_url: str) -> None:
-    assert _fetch(refused_url) == Unreachable()
+@pytest.mark.parametrize(
+    "deadline_seconds",
+    [GENEROUS_DEADLINE_SECONDS, threading.TIMEOUT_MAX],
+    ids=["generous", "the-longest"],
+)
+def test_a_port_nothing_listens_on_is_unreachable(
+    deadline_seconds: float, refused_url: str
+) -> None:
+    assert _fetch(refused_url, deadline_seconds=deadline_seconds) == Unreachable()
 
 
 def test_a_body_that_ends_before_its_length_is_cut(raw_listener: RawListener) -> None:
@@ -167,13 +176,56 @@ def test_a_body_above_the_cap_is_over_the_cap(raw_listener: RawListener) -> None
 
 @pytest.mark.parametrize(
     "base_url",
-    ["https://127.0.0.1:1", "http://:1", "http://127.0.0.1:1/health", "127.0.0.1:1"],
+    [
+        "https://127.0.0.1:1",
+        "HTTP://127.0.0.1:1",
+        "127.0.0.1:1",
+        "http://:1",
+        "http://127.0.0.1:1/health",
+        "http://127.0.0.1:1?",
+        "http://127.0.0.1:1#",
+        "http://127.0.0.1:1\\health",
+        "http://made-up-user:made-up-password@127.0.0.1:1",
+        "http://made-up-user\uff20127.0.0.1:1",
+        " http://127.0.0.1:1",
+        "http://127.0.0.1:1\n",
+        "http://127.0.0.1\r\n:1",
+        "http://127.0.\t0.1:1",
+        "http://127.0.0.1\x00.made-up:1",
+        "http://made up:1",
+        "http://made\xa0up:1",
+        "http://made\x9fup:1",
+        "http://127.0.0.1:made-up-port",
+        "http://127.0.0.1:65536",
+        "http://127.0.0.1:0",
+        "http://127.0.0.1:",
+        "http://[made-up]:1",
+        "http://made..up:1",
+        f"http://{'a' * 64}:1",
+    ],
 )
 def test_an_origin_that_is_not_plain_http_without_a_path_raises_before_connecting(
     base_url: str,
 ) -> None:
-    with pytest.raises(ValueError, match=r"origin must be"):
+    with pytest.raises(ValueError, match=r"origin must be") as raised:
         _fetch(base_url)
+
+    # The parser's and the resolver's errors quote the text.
+    assert (raised.value.__cause__, raised.value.__context__) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("base_url", "origin"),
+    [
+        ("http://speech", Origin("speech", 80)),
+        ("http://speech.internal:8000", Origin("speech.internal", 8000)),
+        ("http://[::1]:8000", Origin("::1", 8000)),
+        ("http://b\xfccher.example:8000", Origin("b\xfccher.example", 8000)),
+    ],
+    ids=["host", "host-and-port", "ipv6", "international-name"],
+)
+def test_a_plain_origin_names_its_host_and_port(base_url: str, origin: Origin) -> None:
+    assert base_origin(base_url) == origin
 
 
 @pytest.mark.parametrize(
@@ -181,12 +233,22 @@ def test_an_origin_that_is_not_plain_http_without_a_path_raises_before_connectin
     [
         {"deadline_seconds": 0},
         {"deadline_seconds": -1},
+        {"deadline_seconds": math.nan},
+        {"deadline_seconds": math.inf},
+        {"deadline_seconds": 1e12},
         {"cap_bytes": 0},
         {"cap_bytes": -1},
+        {"cap_bytes": math.nan},
+        {"cap_bytes": math.inf},
     ],
+    ids=str,
 )
-def test_a_deadline_or_cap_of_zero_or_below_raises(options: dict[str, float]) -> None:
-    with pytest.raises(ValueError, match=r"above 0"):
+def test_a_deadline_or_cap_outside_its_bounds_raises_naming_it(
+    options: dict[str, float],
+) -> None:
+    (name,) = options
+
+    with pytest.raises(ValueError, match=rf"{name} must be above 0"):
         _fetch("http://127.0.0.1:1", **options)
 
 

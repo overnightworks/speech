@@ -6,7 +6,10 @@ socket's logger above debug; no outcome and no repr carries a token or heard tex
 It takes the service with its bounds as `HearingBounds` (`origin`,
 `deadline_seconds`, `held_limit_bytes`, `opening_seconds`) and what one hearing
 opens with as `HearingOpening` (`token_source`, `languages`); a `CallerTokens` is the
-tokens a source returns.
+tokens a source returns. A defect of the caller raises `ValueError` as the session is
+made, before anything is opened or a token asked for: an `origin` that is not
+`http://host[:port]`, and a `deadline_seconds` or `opening_seconds` that is not above
+0 and at most `threading.TIMEOUT_MAX`.
 
 - The tokens come from a `TokenSource`, an async callable with no arguments that
   returns `CallerTokens` or `None`. The session awaits it before every opening,
@@ -149,7 +152,7 @@ from speech_client._reconnect import (
     answers,
 )
 from speech_client._traceparent import given_traceparent_headers
-from speech_client._transport import base_origin
+from speech_client._transport import checked_origin
 from speech_client.moments import MomentLedger
 from speech_client.outcomes import (
     Busy,
@@ -374,10 +377,11 @@ class HearingSession:
         sustained_speech: SustainedSpeech | None = None,
     ) -> None:
         """Take every input; nothing is opened before `__aenter__`."""
-        base_origin(service.origin)
-        if service.opening_seconds <= 0:
-            message = "opening_seconds must be above 0"
-            raise ValueError(message)
+        checked_origin(
+            service.origin,
+            service.deadline_seconds,
+            opening_seconds=service.opening_seconds,
+        )
         self._url = realtime_url(service.origin)
         self._traceparent_headers = given_traceparent_headers(traceparent)
         self._token_source = opening.token_source

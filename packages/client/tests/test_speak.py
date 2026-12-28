@@ -7,6 +7,7 @@ case is a raw listener's: an answer the real service never sends.
 
 from __future__ import annotations
 
+import math
 import socket
 import struct
 import time
@@ -157,20 +158,36 @@ def test_a_port_nothing_listens_on_is_unreachable(refused_url: str) -> None:
     [
         {"deadline_seconds": 0},
         {"deadline_seconds": -1},
+        {"deadline_seconds": math.nan},
+        {"deadline_seconds": math.inf},
+        {"deadline_seconds": 1e12},
         {"cap_bytes": 0},
         {"cap_bytes": -1},
+        {"cap_bytes": math.nan},
     ],
+    ids=str,
 )
 def test_a_defect_of_the_caller_raises(options: dict[str, float]) -> None:
     bounds = _bounds("http://127.0.0.1:1", **options)
+    (name,) = options
 
-    with pytest.raises(ValueError, match=r"."):
+    with pytest.raises(ValueError, match=rf"{name} must be above 0"):
         _speak(bounds)
+    with pytest.raises(ValueError, match=rf"{name} must be above 0"):
+        speak_stream(bounds, SPEECH, TOKENS)
 
 
 @pytest.mark.parametrize(
     "origin",
-    ["https://127.0.0.1:1", "http://127.0.0.1:1/v1", "127.0.0.1:1", "http://:1"],
+    [
+        "https://127.0.0.1:1",
+        "http://127.0.0.1:1/v1",
+        "127.0.0.1:1",
+        "http://:1",
+        "http://made-up-user:made-up-password@127.0.0.1:1",
+        "http://127.0.0.1\r\n:1",
+        "http://127.0.0.1:made-up-port",
+    ],
 )
 def test_an_origin_that_is_not_plain_http_without_a_path_raises(
     origin: str,
@@ -179,6 +196,8 @@ def test_an_origin_that_is_not_plain_http_without_a_path_raises(
 
     with pytest.raises(ValueError, match=r"origin must be"):
         _speak(bounds)
+    with pytest.raises(ValueError, match=r"origin must be"):
+        speak_stream(bounds, SPEECH, TOKENS)
 
 
 # What the raw listener answers.

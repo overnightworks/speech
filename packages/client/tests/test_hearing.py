@@ -9,6 +9,7 @@ import functools
 import gc
 import json
 import logging
+import math
 import sys
 import time
 import traceback
@@ -53,8 +54,6 @@ from speech_client.hearing import (
     OPENING_SECONDS,
     CallerTokens,
     Closed,
-    HearingBounds,
-    HearingOpening,
     HearingSession,
     TokenSource,
 )
@@ -68,7 +67,7 @@ from speech_client.outcomes import (
     Refused,
 )
 from speech_client.realtime_wire import TranscriptDelta
-from speech_client.wire import Language, RefusalCode, refusal
+from speech_client.wire import RefusalCode, refusal
 
 pytestmark = pytest.mark.integration
 
@@ -736,20 +735,93 @@ def test_the_token_source_type_resolves_at_runtime() -> None:
 
 
 @pytest.mark.parametrize(
-    "origin",
+    ("origin", "bounds", "named"),
     [
-        "http://host/path",
-        "http://127.0.0.1:1#fragment",
-        "http://127.0.0.1:1?query=1",
-        "http://127.0.0.1:1?",
-        "http://127.0.0.1:1#",
+        pytest.param("http://host/path", {}, "origin", id="path"),
+        pytest.param("http://127.0.0.1:1#fragment", {}, "origin", id="fragment"),
+        pytest.param("http://127.0.0.1:1?query=1", {}, "origin", id="query"),
+        pytest.param("http://127.0.0.1:1?", {}, "origin", id="empty-query"),
+        pytest.param("http://127.0.0.1:1#", {}, "origin", id="empty-fragment"),
+        pytest.param(
+            "http://made-up-user:made-up-password@127.0.0.1:1", {}, "origin", id="user"
+        ),
+        pytest.param("http://127.0.0.1\r\n:1", {}, "origin", id="line-break"),
+        pytest.param("http://127.0.\t0.1:1", {}, "origin", id="tab"),
+        pytest.param("http://127.0.0.1\x00.made-up:1", {}, "origin", id="nul"),
+        pytest.param("http://127.0.0.1:made-up-port", {}, "origin", id="port"),
+        pytest.param(
+            "http://127.0.0.1:1",
+            {"deadline_seconds": 0},
+            "deadline_seconds",
+            id="deadline_seconds-0",
+        ),
+        pytest.param(
+            "http://127.0.0.1:1",
+            {"deadline_seconds": math.nan},
+            "deadline_seconds",
+            id="deadline_seconds-nan",
+        ),
+        pytest.param(
+            "http://127.0.0.1:1",
+            {"deadline_seconds": math.inf},
+            "deadline_seconds",
+            id="deadline_seconds-infinity",
+        ),
+        pytest.param(
+            "http://127.0.0.1:1",
+            {"deadline_seconds": 1e12},
+            "deadline_seconds",
+            id="deadline_seconds-too-long",
+        ),
+        pytest.param(
+            "http://127.0.0.1:1",
+            {"opening_seconds": 0},
+            "opening_seconds",
+            id="opening_seconds-0",
+        ),
+        pytest.param(
+            "http://127.0.0.1:1",
+            {"opening_seconds": -1},
+            "opening_seconds",
+            id="opening_seconds-below-0",
+        ),
+        pytest.param(
+            "http://127.0.0.1:1",
+            {"opening_seconds": math.nan},
+            "opening_seconds",
+            id="opening_seconds-nan",
+        ),
+        pytest.param(
+            "http://127.0.0.1:1",
+            {"opening_seconds": math.inf},
+            "opening_seconds",
+            id="opening_seconds-infinity",
+        ),
+        pytest.param(
+            "http://127.0.0.1:1",
+            {"opening_seconds": 1e12},
+            "opening_seconds",
+            id="opening_seconds-too-long",
+        ),
     ],
 )
-def test_an_origin_with_a_path_query_or_fragment_raises_value_error(
-    origin: str,
+def test_a_refused_origin_or_bound_raises_before_the_token_source_is_called(
+    origin: str, bounds: dict[str, float], named: str
 ) -> None:
-    with pytest.raises(ValueError, match="origin must be"):
-        HearingSession(
-            HearingBounds(origin, deadline_seconds=1, held_limit_bytes=1),
-            HearingOpening(fixed_tokens, (Language.DE,)),
-        )
+    asked: list[None] = []
+
+    async def tokens() -> CallerTokens | None:
+        asked.append(None)
+        return await fixed_tokens()
+
+    async def scenario() -> None:
+        async with session_to(origin, SessionScenario(token_source=tokens, **bounds)):
+            pass
+
+    attempt = scenario()
+
+    with pytest.raises(ValueError, match=rf"{named} must be") as raised:
+        asyncio.run(attempt)
+
+    assert asked == []
+    assert (raised.value.__cause__, raised.value.__context__) == (None, None)
