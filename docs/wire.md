@@ -600,9 +600,10 @@ as for the audio, so a failure aborts the connection and no `done` follows.
   `input[start_char:end_char]`. `start` and `end` are seconds from the answer's first sample, continued across
   sentences, whatever the format: the header of a WAV does not count, and an Opus counts decoded time after its
   pre-skip. They are truncated to milliseconds, the starts of one answer increase, and no `end` lies after the audio.
-  A word ends after it starts, and the ends of one answer increase too.
   They are Piper's predicted durations for the word's sounds, not a measured onset; a cut at a played position is
   accurate to one Piper phoneme.
+
+- WIRE-185: A word ends after it starts, and the ends of one answer increase too.
 
 - WIRE-154: One word may cover several spoken words (`in the` is one entry): its `text` is the exact `input`
   span, without the whitespace and punctuation after it. A symbol spoken as several names (an emoji) is one entry.

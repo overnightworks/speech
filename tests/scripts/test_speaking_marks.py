@@ -280,6 +280,7 @@ BAD_ANSWERS: dict[str, tuple[Callable[[list], list], str]] = {
 def test_an_answer_that_breaks_a_ruled_sentence_fails_the_proof(
     change: Callable[[list], list], failure: str
 ) -> None:
+    """WIRE-185: among the breaks, a word ending before its start or a falling end."""
     events = change(wav_events())
 
     with pytest.raises(SystemExit, match=failure):
