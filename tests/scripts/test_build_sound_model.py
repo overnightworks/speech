@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import importlib.abc
 import importlib.machinery
 import itertools
@@ -24,6 +25,7 @@ from tests.support.http_tree_support import (
     Fault,
     answer,
     break_off,
+    break_off_status,
     hang_up,
     reset,
     served_over_http,
@@ -143,6 +145,17 @@ def test_download_refuses_a_scheme_that_is_not_http_or_https(
     assert waits == []
 
 
+def test_download_refuses_an_unreadable_port_without_asking_again(
+    script: types.ModuleType,
+) -> None:
+    url = "http://127.0.0.1:port/file"
+    waits: list[float] = []
+    with pytest.raises(http.client.InvalidURL) as raised:
+        script.download_pinned(url, "unused", sleep=waits.append)
+    assert url in raised.value.__notes__
+    assert waits == []
+
+
 _PINNED = b"pinned bytes"
 
 
@@ -178,6 +191,7 @@ def impatient_script(
         (answer(503), "HTTP Error 503"),
         (hang_up, "closed connection without response"),
         (reset, "reset by peer"),
+        (break_off_status, "HTTP/1.1 2"),
         (break_off, "IncompleteRead"),
         (stall, "timed out"),
     ],
@@ -187,6 +201,7 @@ def impatient_script(
         "after_an_overload",
         "after_a_connection_closed_unanswered",
         "after_a_reset",
+        "after_a_status_line_that_breaks_off",
         "after_a_body_that_breaks_off",
         "after_a_timeout_while_reading",
     ],

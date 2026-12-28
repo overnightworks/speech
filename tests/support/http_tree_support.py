@@ -40,6 +40,12 @@ def reset(handler: http.server.BaseHTTPRequestHandler) -> None:
     handler.connection.close()
 
 
+def break_off_status(handler: http.server.BaseHTTPRequestHandler) -> None:
+    """Close the connection in the middle of the status line."""
+    handler.log_request()
+    handler.wfile.write(b"HTTP/1.1 2")
+
+
 def break_off(handler: http.server.BaseHTTPRequestHandler) -> None:
     """Close the connection in the middle of the body."""
     _send_half_a_body(handler)

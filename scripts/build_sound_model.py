@@ -147,7 +147,7 @@ def web_opener() -> urllib.request.OpenerDirector:
     return opener
 
 
-def may_pass(error: OSError | http.client.IncompleteRead) -> bool:
+def may_pass(error: OSError | http.client.HTTPException) -> bool:
     """Whether asking again can get past `error`."""
     if isinstance(error, urllib.error.HTTPError):
         return (
@@ -157,7 +157,7 @@ def may_pass(error: OSError | http.client.IncompleteRead) -> bool:
     if isinstance(error, urllib.error.URLError):
         # A URL the opener cannot ask at all carries a text, not an OSError.
         return isinstance(error.reason, OSError)
-    return True
+    return not isinstance(error, http.client.InvalidURL)
 
 
 def download_pinned(
@@ -177,7 +177,7 @@ def download_pinned(
             with web_opener().open(url, timeout=ANSWER_TIMEOUT_SECONDS) as response:
                 content = response.read()
             break
-        except (OSError, http.client.IncompleteRead) as error:
+        except (OSError, http.client.HTTPException) as error:
             pause = next(remaining, None)
             if pause is None or not may_pass(error):
                 error.add_note(url)
