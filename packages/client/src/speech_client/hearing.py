@@ -606,6 +606,9 @@ class HearingSession:
             },
             open_timeout=None,
             logger=_SOCKET_LOGGER,
+            # The upgrade carries both tokens, which a proxy from the
+            # environment would read.
+            proxy=None,
         )
 
     async def _converse(
