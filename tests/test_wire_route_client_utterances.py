@@ -284,15 +284,12 @@ def test_turn_ended_reaches_the_app_for_a_turn_with_words_and_for_an_empty_one()
 
     calls = asyncio.run(scenario())
 
-    assert [call for call in calls if isinstance(call, TurnEnd)] == [
-        TurnEnd(heard_words=True),
-        TurnEnd(heard_words=False),
-    ]
-    assert len([call for call in calls if isinstance(call, Utterance)]) == 1
-    utterance_at = next(
-        i for i, call in enumerate(calls) if isinstance(call, Utterance)
+    turn_ends = [call for call in calls if isinstance(call, TurnEnd)]
+    assert [turn.heard_words for turn in turn_ends] == [True, False]
+    (utterance,) = [call for call in calls if isinstance(call, Utterance)]
+    assert calls[calls.index(utterance) + 1] == TurnEnd(
+        utterance.item_id, heard_words=True
     )
-    assert calls[utterance_at + 1] == TurnEnd(heard_words=True)
 
 
 def test_speech_stopped_reaches_the_app_with_the_audio_end_before_the_utterance() -> (
@@ -316,6 +313,7 @@ def test_speech_stopped_reaches_the_app_with_the_audio_end_before_the_utterance(
 
     stops = [call for call in calls if isinstance(call, SpeechStop)]
     assert len(stops) == 1
+    assert stops[0].item_id == utterances[0].item_id
     assert stops[0].audio_end_ms == utterances[0].audio_end_ms
     stop_at = calls.index(stops[0])
     assert stop_at < calls.index(utterances[0])

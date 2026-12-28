@@ -9,6 +9,10 @@ admission, the token choice, its rule and when a hearing ends: it sets the
 callbacks' `ended` to end it, and the relay's hard end holds, so after `ended` is
 set no callback is called again.
 
+Every turn event names its item by `item_id`, the service's id of it, and all
+events of one item carry the same one, also while two items overlap: an app
+matches them by it, never by their order.
+
 - `on_utterance` gets an `Utterance` for each finished item with a non-empty
   transcript: its text, its decoded language and the positions, in milliseconds
   of the audio, at which the item's speech started and stopped (`None` when the
@@ -17,13 +21,13 @@ set no callback is called again.
   its handling of the turn under `logline.unit_trace(utterance.traceparent)`.
   An empty transcript reaches nobody.
 - `on_speech_started`, if given, gets a `SpeechStart` for each `speech_started`
-  event, the moment a person starts speaking, in event order with the other
-  callbacks: before that item's partials and its utterance. Without it nothing
-  of the event reaches the app.
+  event, the moment a person starts speaking: its `item_id` and `audio_start_ms`,
+  in event order with the other callbacks: before that item's partials and its
+  utterance. Without it nothing of the event reaches the app.
 - `on_speech_stopped`, if given, gets a `SpeechStop` for each `speech_stopped`
-  event, the moment the service ends a person's turn, `audio_end_ms` into the
-  audio, in event order with the other callbacks: before that item's utterance
-  and `on_turn_ended`. Without it nothing of the event reaches the app.
+  event, the moment the service ends a person's turn: its `item_id` and
+  `audio_end_ms`, in event order with the other callbacks: before that item's
+  utterance and `on_turn_ended`. Without it nothing of the event reaches the app.
 - `on_speech_sustained`, if given, gets a `SustainedVoice` for each
   `speech_sustained` event, once a person's voice has lasted the service's default
   duration, `audio_end_ms` into the audio, in event order with the other callbacks:
@@ -49,11 +53,11 @@ set no callback is called again.
   always wrote. The moment needs the service release that carries WIRE-176: an
   older one ends the hearing `invalid_request`.
 - `on_turn_ended`, if given, gets a `TurnEnd` for each finished item, empty or
-  not, after that item's `on_utterance`: `heard_words` is false when the
-  transcript was empty, a cough for one. Without it nothing of an empty turn
-  reaches the app.
-- `on_partial`, if given, gets a `Partial` for each delta: the item's text so far.
-  Without it nothing of a delta reaches the app.
+  not, after that item's `on_utterance`: its `item_id`, and `heard_words`, false
+  when the transcript was empty, a cough for one. Without it nothing of an empty
+  turn reaches the app.
+- `on_partial`, if given, gets a `Partial` for each delta: its `item_id` and that
+  item's text so far. Without it nothing of a delta reaches the app.
 - `on_reconnected`, if given, gets the `Reconnected` of a session that was
   reopened (`speech_client.hearing`): the old session's unfinished items are
   forgotten, as the new session's items start afresh. Without it nothing of a
@@ -155,15 +159,17 @@ class Utterance:
 
 @dataclass(frozen=True, slots=True)
 class SpeechStart:
-    """A person started speaking, `audio_start_ms` into the audio."""
+    """A person started speaking in item `item_id`, `audio_start_ms` into the audio."""
 
+    item_id: str
     audio_start_ms: int
 
 
 @dataclass(frozen=True, slots=True)
 class SpeechStop:
-    """The service ended a person's turn, `audio_end_ms` into the audio."""
+    """The service ended the turn of item `item_id`, `audio_end_ms` into the audio."""
 
+    item_id: str
     audio_end_ms: int
 
 
@@ -194,15 +200,17 @@ class HeardSound:
 
 @dataclass(frozen=True, slots=True)
 class TurnEnd:
-    """A person's turn ended; `heard_words` is false when it carried no words."""
+    """The turn of item `item_id` ended; `heard_words` is false without words."""
 
+    item_id: str
     heard_words: bool
 
 
 @dataclass(frozen=True, slots=True)
 class Partial:
-    """The text of an item heard so far."""
+    """The text of item `item_id` heard so far."""
 
+    item_id: str
     text: str
 
 
@@ -295,7 +303,7 @@ class _Mapping:
         if self.callbacks.on_partial is not None:
             text = self.items.text.get(event.item_id, "") + event.delta
             self.items.text[event.item_id] = text
-            await self.callbacks.on_partial(Partial(text))
+            await self.callbacks.on_partial(Partial(event.item_id, text))
 
     async def _on_speech(self, event: SpeechStarted | SpeechStopped) -> None:
         match event:
@@ -303,13 +311,13 @@ class _Mapping:
                 self.items.started[event.item_id] = event.audio_start_ms
                 if self.callbacks.on_speech_started is not None:
                     await self.callbacks.on_speech_started(
-                        SpeechStart(event.audio_start_ms)
+                        SpeechStart(event.item_id, event.audio_start_ms)
                     )
             case _:
                 self.items.stopped[event.item_id] = event.audio_end_ms
                 if self.callbacks.on_speech_stopped is not None:
                     await self.callbacks.on_speech_stopped(
-                        SpeechStop(event.audio_end_ms)
+                        SpeechStop(event.item_id, event.audio_end_ms)
                     )
 
     async def _on_sound(self, event: SoundDetected) -> None:
@@ -344,7 +352,7 @@ class _Mapping:
             and not self.callbacks.ended.is_set()
         ):
             await self.callbacks.on_turn_ended(
-                TurnEnd(heard_words=bool(event.transcript))
+                TurnEnd(event.item_id, heard_words=bool(event.transcript))
             )
 
 
