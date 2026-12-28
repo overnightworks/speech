@@ -1,0 +1,7 @@
+claim_id = "f3cf59de992246b387a9779391b31cb4"
+agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
+role = "builder"
+base = "9912df2d9ffc94f688a343b91c07923665b9a858"
+branch = "claude/issue-1028-a-live-hearing-sends-its-tokens-to-no-pr"
+scope = ["docs/wire.md", "packages/client/src/speech_client/hearing.py", "packages/client/tests/test_hearing.py"]
+opened_commit = "51c53d8f83ddbd5fe60a14f759e21279802ed9af"
