@@ -180,12 +180,13 @@ def _health_answer(voice: VoiceId) -> bytes:
     )
 
 
-# A stream and the answers it takes before the speak.
+# A stream, the answers it takes before the speak and its items before the audio.
 _BOTH_STREAMS = [
-    pytest.param(Scenario.stream, (), id="speak_stream"),
+    pytest.param(Scenario.stream, (), (), id="speak_stream"),
     pytest.param(
         Scenario.stream_with_preference,
         (_health_answer(SPEECH.voice),),
+        (VoiceChosen(SPEECH.voice),),
         id="speak_stream_with_preference",
     ),
 ]
@@ -463,16 +464,15 @@ def test_a_stream_that_breaks_the_wire_ends_as_that_failure_and_never_finished(
     assert not any(isinstance(item, Finished) for item in items)
 
 
-@pytest.mark.parametrize(("stream", "earlier_answers"), _BOTH_STREAMS)
+@pytest.mark.parametrize(("stream", "earlier_answers", "opening"), _BOTH_STREAMS)
 def test_a_time_that_is_no_time_ends_malformed_after_what_was_yielded(
     stream: Callable[[Scenario, str], Sequence[MarkedPreferenceStreamItem]],
     earlier_answers: tuple[bytes, ...],
+    opening: tuple[VoiceChosen, ...],
     scenario: Scenario,
     raw_listener: RawListener,
 ) -> None:
     """WIRE-183: the audio and marks before the bad marks event are kept."""
-    # Only the preference call takes a health answer, and it names its voice.
-    opening = [VoiceChosen(SPEECH.voice)] if earlier_answers else []
     no_time = audio_event(
         AudioEventType.MARKS,
         words=[scenario.word.model_dump(mode="json") | {"end": -0.1}],
@@ -491,10 +491,11 @@ def test_a_time_that_is_no_time_ends_malformed_after_what_was_yielded(
     assert items == [*opening, scenario.wav_chunk, scenario.first_marks, Malformed()]
 
 
-@pytest.mark.parametrize(("stream", "earlier_answers"), _BOTH_STREAMS)
+@pytest.mark.parametrize(("stream", "earlier_answers", "_opening"), _BOTH_STREAMS)
 def test_marks_before_the_header_is_whole_end_the_stream_malformed_alone(
     stream: Callable[[Scenario, str], Sequence[MarkedPreferenceStreamItem]],
     earlier_answers: tuple[bytes, ...],
+    _opening: tuple[VoiceChosen, ...],
     scenario: Scenario,
     raw_listener: RawListener,
 ) -> None:
@@ -589,7 +590,7 @@ def _judged(
     return pytest.param(_Answered(sentences, kept, text), id=case)
 
 
-@pytest.mark.parametrize(("stream", "earlier_answers"), _BOTH_STREAMS)
+@pytest.mark.parametrize(("stream", "earlier_answers", "opening"), _BOTH_STREAMS)
 @pytest.mark.parametrize(
     "answered",
     [
@@ -720,6 +721,7 @@ def _judged(
 def test_marks_are_handed_out_until_the_first_sentence_whose_words_do_not_fit(
     stream: Callable[[Scenario, str], Sequence[MarkedPreferenceStreamItem]],
     earlier_answers: tuple[bytes, ...],
+    opening: tuple[VoiceChosen, ...],
     answered: _Answered,
     raw_listener: RawListener,
 ) -> None:
@@ -741,8 +743,6 @@ def test_marks_are_handed_out_until_the_first_sentence_whose_words_do_not_fit(
         items = stream(scenario, base_url)
 
     handed_out = sentences[:kept] + (SentenceMarks(),) * (len(sentences) - kept)
-    # Only the preference call takes a health answer, and it names its voice.
-    opening = [VoiceChosen(SPEECH.voice)] if earlier_answers else []
     assert items == [
         *opening,
         *(item for pair in zip(chunks, handed_out, strict=True) for item in pair),
