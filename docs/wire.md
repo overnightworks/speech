@@ -599,6 +599,7 @@ as for the audio, so a failure aborts the connection and no `done` follows.
   `input[start_char:end_char]`. `start` and `end` are seconds from the answer's first sample, continued across
   sentences, whatever the format: the header of a WAV does not count, and an Opus counts decoded time after its
   pre-skip. They are truncated to milliseconds, the starts of one answer increase, and no `end` lies after the audio.
+  A word ends after it starts, and the ends of one answer increase too.
   They are Piper's predicted durations for the word's sounds, not a measured onset; a cut at a played position is
   accurate to one Piper phoneme.
 
@@ -632,6 +633,18 @@ as for the audio, so a failure aborts the connection and no `done` follows.
 
 - WIRE-183: On a marks event with such a time, `speak_stream` and `speak_stream_with_preference` end
   `Malformed`, after the audio and marks they already yielded.
+
+- WIRE-184: `speak_stream` and `speak_stream_with_preference` judge the words of an answer against the text
+  they sent as `input`, over all its sentences: `0 <= start_char < end_char <= len(input)` and `text` is
+  `input[start_char:end_char]`; a word starts at or after the `end_char` of the word before; `start < end`, and
+  both increase strictly from word to word; `end` is not after the audio received so far; and after a sentence
+  with `words` `null`, the `words` of every later sentence are `null` too, which an empty list breaks as well
+  (WIRE-155). From the first sentence that breaks one of these on, they hand out `words` and `sounds` `null`;
+  the sentences before it keep theirs, and the audio and the end of the stream stay as they are. Until then a
+  sentence with `words` `null` keeps its `sounds` (WIRE-152). This ends no stream `Malformed`: a time that is no
+  time makes its event unreadable (WIRE-182, WIRE-183), but words that do not fit are unproven, and the audio is
+  sent anyway (WIRE-152). Both calls ask for `wav`, where all audio of a sentence comes before its marks, so the
+  late Ogg page of WIRE-157 does not arise.
 
 ## Refusals
 

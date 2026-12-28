@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     )
 
 CAP_BYTES = 1024 * 1024
-SPEECH = Speech("Hallo", VoiceId.THORSTEN)
+SPEECH = Speech("Hallo Welt", VoiceId.THORSTEN)
 
 
 def _served[Result](voice: FakeSpeaking, consume: Callable[[str], Result]) -> Result:
@@ -90,7 +90,7 @@ def _marked_preference(
             speak_stream_with_preference(
                 _bounds(base_url),
                 SpeechWithPreference(
-                    "Hallo",
+                    SPEECH.text,
                     (VoiceId.RYAN, VoiceId.THORSTEN),
                     Language.DE,
                     "Sprich ruhig",
@@ -163,6 +163,9 @@ def test_a_marked_preference_names_the_voice_first_then_audio_marks_and_the_end(
         SpokenChunk,
         SentenceMarks,
     ]
+    assert [item for item in items if isinstance(item, SentenceMarks)] == [
+        SentenceMarks(words=(word,)) for word in MARKED_SENTENCES
+    ]
     assert isinstance(end, Finished)
 
 
@@ -172,7 +175,7 @@ def test_the_default_preference_stream_keeps_its_item_types() -> None:
         return list(
             speak_stream_with_preference(
                 _bounds(base_url),
-                SpeechWithPreference("Hallo", (VoiceId.THORSTEN,)),
+                SpeechWithPreference(SPEECH.text, (VoiceId.THORSTEN,)),
                 valid_tokens(),
             )
         )

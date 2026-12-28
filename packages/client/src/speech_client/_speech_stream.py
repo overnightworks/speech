@@ -49,6 +49,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable
     from http.client import HTTPConnection, HTTPResponse
 
+    from speech_client.wire import Word
+
 _REFUSAL_BODY_LIMIT: Final = 64 * 1024
 _EVENT_END_BYTES: Final = EVENT_END.encode()
 # What an event may carry beyond its audio: the envelope and one sentence's marks.
@@ -260,9 +262,50 @@ class _Samples:
         self._pcm_bytes += whole
         return SpokenChunk(wav, pending[:whole], self._sample_rate)
 
-    def finished(self) -> Finished:
-        """The end of a body whose samples were all cut."""
-        return Finished(_pcm_seconds(self._pcm_bytes, self._sample_rate))
+    @property
+    def seconds(self) -> float:
+        """How long the samples cut so far play."""
+        return _pcm_seconds(self._pcm_bytes, self._sample_rate)
+
+
+class _WordProof:
+    """Which marks of one answer are proven by the text sent and the audio."""
+
+    def __init__(self, text: str) -> None:
+        self._text = text
+        self._last: Word | None = None
+        self._words_may_follow = True
+        self._broken = False
+
+    def judged(self, marks: SentenceMarks, heard_seconds: float) -> SentenceMarks:
+        """The next sentence's `marks`, empty from the first misfit on."""
+        if not self._broken and marks.words is not None:
+            self._broken = not (
+                self._words_may_follow
+                and all(self._follows(word, heard_seconds) for word in marks.words)
+            )
+        if self._broken:
+            return SentenceMarks()
+        if marks.words is None:
+            self._words_may_follow = False
+        return marks
+
+    def _follows(self, word: Word, heard_seconds: float) -> bool:
+        """Whether `word` fits after the last one, which it then becomes."""
+        last, self._last = self._last, word
+        return (
+            0 <= word.start_char < word.end_char <= len(self._text)
+            and self._text[word.start_char : word.end_char] == word.text
+            and word.start < word.end <= heard_seconds
+            and (
+                last is None
+                or (
+                    last.end_char <= word.start_char
+                    and last.start < word.start
+                    and last.end < word.end
+                )
+            )
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -306,23 +349,27 @@ def speech_chunks(
 
 
 def _after_header(
-    samples: _Samples, chunks: Generator[bytes | SentenceMarks | StreamFailure]
+    samples: _Samples,
+    proof: _WordProof,
+    chunks: Generator[bytes | SentenceMarks | StreamFailure],
 ) -> Generator[MarkedStreamItem]:
     for item in chunks:
         if isinstance(item, bytes):
             yield samples.chunk(item, item)
+        elif isinstance(item, SentenceMarks):
+            yield proof.judged(item, samples.seconds)
         else:
             yield item
-            if not isinstance(item, SentenceMarks):
-                return
-    yield samples.finished()
+            return
+    yield Finished(samples.seconds)
 
 
 def open_wav(
-    chunks: Generator[bytes | SentenceMarks | StreamFailure],
+    chunks: Generator[bytes | SentenceMarks | StreamFailure], text: str
 ) -> OpenedWav | StreamFailure:
     """Read `chunks` until the WAV header is whole, or to the failure before that.
 
+    The marks after it are judged against `text`, what was sent to be spoken.
     The caller closes `chunks`.
     """
     head = bytearray()
@@ -339,16 +386,19 @@ def open_wav(
             pcm_at, sample_rate = start
             samples = _Samples(sample_rate)
             first = samples.chunk(bytes(head), bytes(head[pcm_at:]))
-            return OpenedWav(first, _after_header(samples, chunks))
+            return OpenedWav(first, _after_header(samples, _WordProof(text), chunks))
     return Malformed()
 
 
 def with_length(
-    chunks: Generator[bytes | SentenceMarks | StreamFailure],
+    chunks: Generator[bytes | SentenceMarks | StreamFailure], text: str
 ) -> Generator[MarkedStreamItem]:
-    """The WAV's `chunks` as items that say how long they play, then `Finished`."""
+    """The WAV's `chunks` as items that say how long they play, then `Finished`.
+
+    `text` is as for `open_wav`.
+    """
     with closing(chunks):
-        opened = open_wav(chunks)
+        opened = open_wav(chunks, text)
         if isinstance(opened, OpenedWav):
             yield opened.first
             yield from opened.rest
