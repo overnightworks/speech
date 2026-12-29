@@ -2,10 +2,10 @@
 
 ## Commands
 
-Run each in its project's own directory (the root, or `providers/qwen`).
+Run each in its project's directory (root or `providers/qwen`).
 
 - `uv run --locked ruff check` and `uv run --locked ruff format --check`: lint and format.
-- `uv run --locked pyright`: strict types; `include` only grows.
+- `uv run --locked pyright` and `uv run --locked pyright --verifytypes speech_client --ignoreexternal`: strict types (`include` only grows), complete public ones.
 - `uv run --locked pytest -q <named tests>`: targeted tests. The default run deselects the `keycloak` and `browser` markers.
 - `uv run --locked python scripts/generate_browser_wire.py`: rewrite `packages/browser/src/hop.ts` from `PcmFormat`, `speech_client.relay` and `speech_client.wav_framing`; `--check` fails on a drifted or missing module.
 - In `packages/browser`: `pnpm install --frozen-lockfile`, `pnpm run check`, `pnpm run build` and `pnpm run test:coverage`.
@@ -25,8 +25,8 @@ Run each in its project's own directory (the root, or `providers/qwen`).
 - An advisory no relock reaches is allowlisted in `quality/config.toml` with its owning item and the model-library cap that holds it.
 - `sonar-project.properties` carries only the keys the quality gate allows.
 - Coverage floors are `fail_under` keys, the browser flow floor the exit of `page-coverage-report.js`.
-- Measure coverage locally with `coverage run -m pytest <named tests>`; the root has no pytest-cov.
-- Coverage reports are `coverage-<job>.xml` with paths relative to the repository root, as `[tool.coverage.run]` in the root `pyproject.toml` sets, and the browser package's `coverage-<job>.lcov`, with paths from the repository root too.
+- Local coverage: `coverage run -m pytest <named tests>`; the root has no pytest-cov.
+- Coverage reports (`coverage-<job>.xml`, as the root `[tool.coverage.run]` sets, and the browser's `coverage-<job>.lcov`) hold repository-relative paths.
 - The GPU providers are live code: do not delete them as unused.
 
 ## Owners

@@ -28,7 +28,7 @@ from speech_client.origin import origin_of
 from speech_client.outcomes import Cut, Malformed, PastDeadline, Unreachable
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Iterator
+    from collections.abc import Buffer, Callable, Generator, Iterator
 
     from speech_client.origin import Origin
 
@@ -88,11 +88,11 @@ class _DeadlineSocket(socket.socket):
             raise TimeoutError
         self.settimeout(left)
 
-    def sendall(self, data: bytes, flags: int = 0) -> None:
+    def sendall(self, data: Buffer, flags: int = 0) -> None:
         self.arm()
         super().sendall(data, flags)
 
-    def recv_into(self, buffer: bytearray, nbytes: int = 0, flags: int = 0) -> int:
+    def recv_into(self, buffer: Buffer, nbytes: int = 0, flags: int = 0) -> int:
         self.arm()
         return super().recv_into(buffer, nbytes, flags)
 
