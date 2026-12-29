@@ -1,5 +1,5 @@
 claim_id = "f50a96e0044340cfbf21d868c1f551f7"
-agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
+agent = "Claude 75b905e6-6fb0-49d8-93af-39b07d835343"
 role = "builder"
 base = "6283389491cd1ef9601331487a4784f7e2e6a44f"
 branch = "claude/issue-1067-the-gpu-voice-states-its-cache-size-so-i"
