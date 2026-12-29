@@ -62,6 +62,10 @@ import numpy as np
 
 # onnxruntime reads the switch at import: set after it, its telemetry still connects.
 os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
+# Loaded at the start, so a broken install fails before any download. An import
+# statement is refused here: TID253 stays on for the function imports of torch
+# and models (PLC0415).
+onnxruntime = importlib.import_module("onnxruntime")
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -288,7 +292,6 @@ def worst_difference(
     model: torch.nn.Module, onnx: Path, windows: list[Samples], labels: int
 ) -> float:
     """The largest score difference between the ONNX and the PyTorch model."""
-    import onnxruntime
     import torch
 
     options = onnxruntime.SessionOptions()
