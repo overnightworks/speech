@@ -1,8 +1,0 @@
-claim_id = "320c01bc0054475e9e089741a59c2a52"
-agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
-role = "builder"
-base = "bc0c16852c58af5f2a9777f3c7803b53faf45412"
-branch = "claude/issue-1057-the-tests-support-and-fixtures-are-stric"
-scope = ["pyproject.toml", "quality/stubs", "tests"]
-opened_commit = "c67e7889291e531fe42c64d6275540beed65efc9"
-whole_reason = "The helpers import each other, and their types decide the findings of every test that uses them."
