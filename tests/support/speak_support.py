@@ -8,6 +8,7 @@ import time
 from http import HTTPStatus
 from typing import TYPE_CHECKING, TypedDict, Unpack
 
+from pydantic import TypeAdapter
 from starlette.requests import Request
 from starlette.routing import Route
 
@@ -189,6 +190,9 @@ def sse_body(
     return json.dumps(body | {"stream_format": StreamFormat.SSE.value}).encode()
 
 
+_SSE_EVENT = TypeAdapter(dict[str, object])
+
+
 def sse_events(body: bytes) -> list[dict[str, object]]:
     """The events of a `sse` answer: each one `data: <JSON>` line and a blank line."""
     frames = body.decode("ascii").split("\n\n")
@@ -197,7 +201,7 @@ def sse_events(body: bytes) -> list[dict[str, object]]:
     for frame in frames:
         assert frame.startswith("data: ")
         assert "\n" not in frame
-        events.append(json.loads(frame.removeprefix("data: ")))
+        events.append(_SSE_EVENT.validate_json(frame.removeprefix("data: ")))
     return events
 
 
