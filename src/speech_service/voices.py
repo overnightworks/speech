@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, assert_never
 
-from huggingface_hub import snapshot_download, try_to_load_from_cache
+from huggingface_hub import try_to_load_from_cache
 from speech_provider_contract import (
     QWEN_ARTIFACTS,
     QWEN_MODEL_ID,
@@ -14,6 +14,7 @@ from speech_provider_contract import (
 
 from speech_service.catalogue import PiperEntry, QwenEntry
 from speech_service.config import setting_variable
+from speech_service.hub import snapshot_download
 from speech_service.provider_process import (
     ProviderId,
     is_executable_file,
@@ -41,8 +42,8 @@ def missing_artifacts(settings: Settings, voice: CatalogueEntry) -> tuple[str, .
             )
         case QwenEntry():
             return _missing_qwen_artifacts(settings)
-        case unreachable:
-            assert_never(unreachable)
+        case _:
+            assert_never(voice)
 
 
 def _missing_qwen_artifacts(settings: Settings) -> tuple[str, ...]:

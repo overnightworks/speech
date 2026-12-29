@@ -185,6 +185,8 @@ class _Collector:
                     self.events.append(
                         EspeakEvent(EventKind.PHONEME, event.text_position, name)
                     )
+                case _:
+                    pass
         return _CONTINUE
 
 

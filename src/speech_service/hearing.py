@@ -62,9 +62,11 @@ class HearingEngine(Protocol):
 
     def load(self) -> None:
         """Load the weights, or raise `ResourceUnavailableError` or another error."""
+        ...
 
     def open_detector(self) -> SpeechDetector:
         """A detector at the start of one live session's audio, once loaded."""
+        ...
 
     def transcribe(
         self,
@@ -81,9 +83,11 @@ class HearingEngine(Protocol):
         `NO_SPEECH_THRESHOLD` and `LOG_PROB_THRESHOLD` adds no words, and the
         measures are reported all the same.
         """
+        ...
 
     def close(self) -> None:
         """Free what the engine holds; safe after a failed load."""
+        ...
 
 
 class Hearing:
@@ -224,6 +228,9 @@ class Hearing:
         Only a session that holds a sound stream calls it, and a stream exists only
         with sound taggers. Raises `RuntimeError` after the close.
         """
+        if self._ready is None or self._sounds is None:
+            message = "hearing is unavailable"
+            raise RuntimeError(message)
         return self._sounds.submit(window)
 
     def open_session(self, limit: int) -> Lease | None:

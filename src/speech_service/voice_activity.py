@@ -17,6 +17,7 @@ from speech_service.voice_windows import WINDOW_SAMPLES
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    import numpy.typing as npt
     from onnxruntime import InferenceSession
 
 CONTEXT_SAMPLES: Final = 64
@@ -103,8 +104,8 @@ class SileroStream:
     def __init__(self, session: InferenceSession) -> None:
         """Start before the first sample."""
         self._session = session
-        self._hidden = np.zeros(_STATE_SHAPE, dtype=np.float32)
-        self._cell = np.zeros(_STATE_SHAPE, dtype=np.float32)
+        self._hidden: npt.NDArray[np.float32] = np.zeros(_STATE_SHAPE, dtype=np.float32)
+        self._cell: npt.NDArray[np.float32] = np.zeros(_STATE_SHAPE, dtype=np.float32)
         self._context = np.zeros(CONTEXT_SAMPLES, dtype=np.float32)
         self._unfinished = b""
 

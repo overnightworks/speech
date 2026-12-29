@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tomllib
 from dataclasses import dataclass
+from datetime import date, datetime, time
 from enum import StrEnum
 from importlib.resources import files
 from typing import TYPE_CHECKING, Annotated, Final, Literal
@@ -16,6 +17,20 @@ from speech_client.wire import Language, SpeakingModel, VoiceId
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
     from importlib.resources.abc import Traversable
+
+    from pydantic_core import ErrorDetails
+
+type _TomlValue = (
+    str
+    | int
+    | float
+    | bool
+    | datetime
+    | date
+    | time
+    | list[_TomlValue]
+    | dict[str, _TomlValue]
+)
 
 _SHA256_PATTERN: Final = r"^[0-9a-f]{64}$"
 _REVISION_PATTERN: Final = r"^[0-9a-f]{40}$"
@@ -138,7 +153,7 @@ def load_catalogue(path: Traversable) -> Catalogue:
     Raises `CatalogueError` naming the file and, for an entry, the field.
     """
     try:
-        raw = tomllib.loads(path.read_text())
+        raw: dict[str, _TomlValue] = tomllib.loads(path.read_text())
     except (OSError, tomllib.TOMLDecodeError) as error:
         message = f"{path} cannot be read as a catalogue: {error}"
         raise CatalogueError(message) from None
@@ -172,7 +187,9 @@ def offered_voices(
     return tuple(voice for voice in catalogue if voice in requested)
 
 
-def _with_ids(path: Traversable, raw: Mapping[str, object]) -> Mapping[str, object]:
+def _with_ids(
+    path: Traversable, raw: Mapping[str, _TomlValue]
+) -> Mapping[str, _TomlValue]:
     voices = raw.get("voices")
     if not isinstance(voices, dict):
         return raw
@@ -192,6 +209,6 @@ def _with_ids(path: Traversable, raw: Mapping[str, object]) -> Mapping[str, obje
     }
 
 
-def _describe(problem: Mapping[str, object]) -> str:
+def _describe(problem: ErrorDetails) -> str:
     location = ".".join(str(part) for part in problem["loc"] if part not in set(Engine))
     return f"{location}: {problem['msg']}"

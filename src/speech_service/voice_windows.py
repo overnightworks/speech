@@ -33,6 +33,7 @@ class SpeechDetector(Protocol):
         `pcm` is 16 kHz mono 16-bit audio; samples short of a window wait for the
         next call.
         """
+        ...
 
 
 class DetectorSource(Protocol):
@@ -40,9 +41,12 @@ class DetectorSource(Protocol):
 
     def load(self) -> None:
         """Load the model, or raise."""
+        ...
 
     def open(self) -> SpeechDetector:
         """A detector at the start of one session's audio, once loaded."""
+        ...
 
     def close(self) -> None:
         """Drop the model."""
+        ...

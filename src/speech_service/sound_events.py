@@ -59,9 +59,11 @@ class SoundModel(Protocol):
 
     def get_inputs(self) -> Sequence[Any]:
         """The model's inputs, each with a `name` and a `shape`."""
+        ...
 
     def run(self, output_names: None, inputs: Mapping[str, Scores], /) -> Sequence[Any]:
         """The model's answers to `inputs`; `None` asks for every output."""
+        ...
 
 
 class SoundModelError(RuntimeError):

@@ -7,7 +7,9 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from huggingface_hub import snapshot_download, try_to_load_from_cache
+from huggingface_hub import try_to_load_from_cache
+
+from speech_service.hub import snapshot_download
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -70,15 +72,19 @@ def model_directory(model: HearingModel, cache: Path) -> Path:
     """
     artifacts = _ARTIFACTS[model]
     found = [
-        try_to_load_from_cache(
-            artifacts.repository,
-            filename,
-            cache_dir=cache,
-            revision=artifacts.revision,
-        )
+        path
         for filename in artifacts.filenames
+        if isinstance(
+            path := try_to_load_from_cache(
+                artifacts.repository,
+                filename,
+                cache_dir=cache,
+                revision=artifacts.revision,
+            ),
+            str,
+        )
     ]
-    if not all(isinstance(path, str) for path in found):
+    if len(found) != len(artifacts.filenames):
         message = (
             f"SPEECH_HEARING_MODEL={model.value} is not in {cache}; "
             f"fetch it with: speech-fetch-hearing-model {model.value}"

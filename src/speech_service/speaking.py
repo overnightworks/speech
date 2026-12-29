@@ -54,18 +54,25 @@ class SpeakingEngine(Protocol):
 
     model_name: str
     sample_rate: int
-    ready: bool
+
+    @property
+    def ready(self) -> bool:
+        """Whether the engine can speak."""
+        ...
 
     def load(self) -> None:
         """Load weights and become ready, or raise."""
+        ...
 
     def pcm_chunks(
         self, text: str, language: str, instructions: str | None = None
     ) -> Generator[bytes]:
         """16-bit mono PCM as soon as the model produces it, in the tone asked."""
+        ...
 
     def close(self) -> None:
         """Release owned resources once."""
+        ...
 
 
 @runtime_checkable
@@ -78,6 +85,7 @@ class MarkingEngine(Protocol):
         self, text: str, language: str, instructions: str | None = None
     ) -> Generator[bytes | SentenceMarks]:
         """16-bit mono PCM as `pcm_chunks` gives it, each sentence's marks after it."""
+        ...
 
 
 def gives_marks(speaking: object) -> GivesMarks:
@@ -325,5 +333,5 @@ def speaking_for_voice(settings: Settings, voice: CatalogueEntry) -> LocalSpeaki
                 voice.pin.speaker,
                 voice.languages,
             )
-        case unreachable:
-            assert_never(unreachable)
+        case _:
+            assert_never(voice)

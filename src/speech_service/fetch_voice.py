@@ -7,10 +7,9 @@ from __future__ import annotations
 import argparse
 from typing import TYPE_CHECKING, assert_never
 
-from huggingface_hub import hf_hub_download, snapshot_download
-
 from speech_service.catalogue import PiperEntry, QwenEntry, offered_voices
 from speech_service.config import catalogue_of, load_settings
+from speech_service.hub import hf_hub_download, snapshot_download
 from speech_service.piper_voices import fetch_voice_files
 from speech_service.voices import fetch_qwen
 
@@ -46,5 +45,5 @@ def main(
                 print(fetch_voice_files(voice, settings.voice_cache, download))
             case QwenEntry():
                 print(fetch_qwen(settings.huggingface_cache, download_snapshot))
-            case unreachable:
-                assert_never(unreachable)
+            case _:
+                assert_never(voice)

@@ -7,8 +7,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from huggingface_hub import hf_hub_download
-
+from speech_service.hub import hf_hub_download
 from speech_service.voices import piper_voice_paths
 
 if TYPE_CHECKING:
@@ -70,7 +69,7 @@ def fetch_voice_files(
         return onnx
     directory.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=directory, prefix=".fetch-") as scratch:
-        staged = []
+        staged: list[tuple[Path, Path]] = []
         for target, file in targets:
             part = Path(
                 download(

@@ -74,9 +74,7 @@ banned-module-level-imports = [
 [tool.pyright]
 typeCheckingMode = "strict"
 include = [
-    "src/speech_qwen/__init__.py",
-    "src/speech_qwen/__main__.py",
-    "src/speech_qwen/parent_death.py",
+    "src",
     "tests/conftest.py",
     "tests/support/worker_harness.py",
     "tests/test_model_opencv.py",

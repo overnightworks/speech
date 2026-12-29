@@ -338,10 +338,10 @@ class HearingSession:
         else:
             self._silent_windows += 1
         if end - self._held_from >= _MAX_TURN_SAMPLES:
-            return self._end(self._held_from + _MAX_TURN_SAMPLES, TurnEndedBy.CAP)
+            return [*self._end(self._held_from + _MAX_TURN_SAMPLES, TurnEndedBy.CAP)]
         if self._silent_windows >= self._silent_windows_to_end:
             silence_ms = whole_milliseconds(self._silent_windows * WINDOW_SAMPLES)
-            return self._end(end, TurnEndedBy.SILENCE, silence_ms=silence_ms)
+            return [*self._end(end, TurnEndedBy.SILENCE, silence_ms=silence_ms)]
         return [*self._sustained_when_reached(end), *self._moment_when_reached(end)]
 
     def _sustained_when_reached(self, end: int) -> list[SpeechSustain]:

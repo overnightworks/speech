@@ -13,7 +13,7 @@ import threading
 import time
 from concurrent.futures import Future
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 import uvicorn
 from logline import configure
@@ -26,8 +26,10 @@ from speech_service.onnxruntime_telemetry import disable_onnxruntime_telemetry
 from speech_service.service import Runtime
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Generator
     from pathlib import Path
+
+    from starlette.types import ASGIApp
 
 _CLOSE_GRACE_SECONDS: Final = 5.0
 _SERVICE_NAME: Final = "speech"
@@ -51,13 +53,13 @@ class _ServiceServer(uvicorn.Server):
     """uvicorn's server without its own signal handling: the service owns the stop."""
 
     @contextlib.contextmanager
-    def capture_signals(self) -> Iterator[None]:
+    def capture_signals(self) -> Generator[None]:
         yield
 
 
 def build_server(app: object) -> uvicorn.Server:
     """Build the uvicorn server for the control application."""
-    return _ServiceServer(uvicorn.Config(app, log_config=None))
+    return _ServiceServer(uvicorn.Config(cast("ASGIApp", app), log_config=None))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -148,7 +150,11 @@ async def serve_on(
     """Serve `runtime` on `listener` until a signal or fatal lifecycle outcome."""
     loop = asyncio.get_running_loop()
     fatal = asyncio.Event()
-    runtime.set_fatal_callback(lambda: loop.call_soon_threadsafe(fatal.set))
+
+    def report_fatal() -> None:
+        loop.call_soon_threadsafe(fatal.set)
+
+    runtime.set_fatal_callback(report_fatal)
     server = stop.make_server(create_control_app(settings, runtime, callers))
     stopping = asyncio.Event()
     stop.install_signals(stopping)

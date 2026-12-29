@@ -7,7 +7,7 @@ import logging
 import math
 from dataclasses import dataclass
 from enum import Enum, auto
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, get_args
 
 from logline import StepTimer, set_route
 from pydantic import BaseModel, ValidationError
@@ -17,6 +17,7 @@ from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
 
 from speech_client.wire import (
     API_VERSION,
@@ -131,9 +132,14 @@ def _refused_field(
     location = error.errors(
         include_url=False, include_context=False, include_input=False
     )[0]["loc"]
-    if location and location[0] in request.model_fields:
-        return location[0]
-    return None
+    return next(
+        (
+            field
+            for field in get_args(RequestField)
+            if location[:1] == (field,) and field in request.model_fields
+        ),
+        None,
+    )
 
 
 def _parse(raw: bytes) -> SpeechRequest | _Refusal:
@@ -683,4 +689,4 @@ def mount_wire_routes(
     app.router.add_websocket_route(REALTIME_PATH, realtime.serve)
     app.router.add_websocket_route(f"{_VERSION_PREFIX}/{{rest:path}}", _deny_upgrade)
     for path in (_VERSION_PREFIX, f"{_VERSION_PREFIX}/{{rest:path}}"):
-        app.add_route(path, _NotARoute(), include_in_schema=False)
+        app.router.routes.append(Route(path, _NotARoute(), include_in_schema=False))

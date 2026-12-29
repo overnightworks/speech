@@ -7,10 +7,9 @@ from __future__ import annotations
 import argparse
 from typing import TYPE_CHECKING
 
-from huggingface_hub import snapshot_download
-
 from speech_service.config import load_settings
 from speech_service.hearing_models import HearingModel, fetch_model
+from speech_service.hub import snapshot_download
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
