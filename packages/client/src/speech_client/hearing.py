@@ -417,12 +417,7 @@ class HearingSession:
             maxsize=1
         )
         self._runner: asyncio.Task[None] | None = None
-        self._outcome: HearingOutcome | None = None
-
-    @property
-    def outcome(self) -> HearingOutcome | None:
-        """How the session ended, `None` while it runs."""
-        return self._outcome
+        self.outcome: HearingOutcome | None = None
 
     async def __aenter__(self) -> Self:
         """Start opening the connection."""
@@ -502,9 +497,9 @@ class HearingSession:
     async def _run(self, end: asyncio.Future[HearingOutcome]) -> None:
         source_failure: Exception | None = None
         try:
-            self._outcome = await self._hear(end)
+            self.outcome = await self._hear(end)
         except asyncio.CancelledError:
-            self._outcome = Closed()
+            self.outcome = Closed()
             raise
         except SourceFailedError as failed:
             source_failure = failed.original
