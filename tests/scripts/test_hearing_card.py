@@ -12,15 +12,14 @@ from pathlib import Path
 
 import pytest
 
+import hearing_card
 from tests.support.clock_support import FakeClock
 from tests.support.nvidia_support import FakeNvidiaSmi
 from tests.support.poll_support import poll
 from tests.support.process_state import has_ended
-from tests.support.script_support import script_module
 
 pytestmark = pytest.mark.integration
 
-CARD = script_module("hearing_card")
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 DEADLINE_SECONDS = 10.0
 HELD_MIB = 123
@@ -67,13 +66,13 @@ def holder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     script = tmp_path / "fake_holder.py"
     script.write_text(FAKE_HOLDER)
     pidfile = tmp_path / "holder.pid"
-    monkeypatch.setattr(CARD, "CARD_HOLDER", script)
+    monkeypatch.setattr(hearing_card, "CARD_HOLDER", script)
     monkeypatch.setenv("HOLDER_PIDFILE", str(pidfile))
     return pidfile
 
 
 def hold_and_fail(pidfile: Path) -> None:
-    with CARD.held_card() as held:
+    with hearing_card.held_card() as held:
         assert held == HELD_MIB
         assert pidfile.exists()
         message = "body failed"
@@ -95,7 +94,7 @@ def test_the_holders_line_is_found_behind_a_line_a_native_library_printed(
         "HOLDER_NOISE", "[2026-11-02 15:03:01.907] [info] Using CUDA allocator: x"
     )
 
-    with CARD.held_card() as held:
+    with hearing_card.held_card() as held:
         assert held == HELD_MIB
 
 
@@ -104,9 +103,12 @@ def test_a_holder_that_never_says_it_holds_the_card_fails_with_its_output(
 ) -> None:
     script = tmp_path / "silent_holder.py"
     script.write_text("print('[info] Using CUDA allocator: x', flush=True)")
-    monkeypatch.setattr(CARD, "CARD_HOLDER", script)
+    monkeypatch.setattr(hearing_card, "CARD_HOLDER", script)
 
-    with pytest.raises(SystemExit, match="Using CUDA allocator"), CARD.held_card():
+    with (
+        pytest.raises(SystemExit, match="Using CUDA allocator"),
+        hearing_card.held_card(),
+    ):
         pass
 
 
@@ -118,7 +120,7 @@ def test_a_holder_that_stays_silent_ends_the_stage_at_its_own_deadline(
 
     with (
         pytest.raises(SystemExit, match=r"said nothing.*loading the model"),
-        CARD.held_card(wait_seconds=0.5),
+        hearing_card.held_card(wait_seconds=0.5),
     ):
         pytest.fail("the stage ran without a held card")
 
@@ -130,7 +132,10 @@ def test_a_holder_that_ends_after_its_line_fails_the_stage(
 ) -> None:
     monkeypatch.setenv("HOLDER_EXITS", "1")
 
-    with pytest.raises(SystemExit, match="ended with status 0"), CARD.held_card():
+    with (
+        pytest.raises(SystemExit, match="ended with status 0"),
+        hearing_card.held_card(),
+    ):
         assert holder_has_exited(holder)
 
 
@@ -174,7 +179,7 @@ def test_a_failed_sample_fails_the_measurement_instead_of_shortening_it(
 ) -> None:
     FakeNvidiaSmi(tmp_path, monkeypatch).fail()
 
-    with pytest.raises(ValueError, match="unavailable"), CARD.MemorySampler():
+    with pytest.raises(ValueError, match="unavailable"), hearing_card.MemorySampler():
         pass
 
 
@@ -183,7 +188,7 @@ def test_a_healthy_card_keeps_its_reading_among_the_samples(
 ) -> None:
     FakeNvidiaSmi(tmp_path, monkeypatch).use(READING_MIB)
 
-    with CARD.MemorySampler() as sampler:
+    with hearing_card.MemorySampler() as sampler:
         pass
 
     assert READING_MIB in sampler.samples
@@ -194,9 +199,9 @@ def test_a_peak_after_the_first_reading_is_among_the_samples(
 ) -> None:
     card = FakeNvidiaSmi(tmp_path, monkeypatch)
     card.use(READING_MIB)
-    monkeypatch.setattr(CARD, "MEMORY_SAMPLE_SECONDS", 0)
+    monkeypatch.setattr(hearing_card, "MEMORY_SAMPLE_SECONDS", 0)
 
-    with CARD.MemorySampler() as sampler:
+    with hearing_card.MemorySampler() as sampler:
         poll(lambda: bool(sampler.samples), within=DEADLINE_SECONDS)
         card.use(2 * READING_MIB)
         poll(lambda: 2 * READING_MIB in sampler.samples, within=DEADLINE_SECONDS)
@@ -219,4 +224,4 @@ def test_the_card_is_freed_once_it_is_back_at_the_baseline(
     FakeNvidiaSmi(tmp_path, monkeypatch).use(used_mib)
     clock = FakeClock()
 
-    assert CARD.card_is_freed(100, clock.now, clock.jump) is freed
+    assert hearing_card.card_is_freed(100, clock.now, clock.jump) is freed

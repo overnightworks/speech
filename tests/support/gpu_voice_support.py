@@ -94,7 +94,7 @@ def install_qwen(cache: Path) -> None:
     touch_snapshot(cache, QWEN_MODEL_ID, QWEN_REVISION, QWEN_ARTIFACTS)
 
 
-_RECORDING_PIPER = f"""
+RECORDING_PIPER = f"""
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -153,7 +153,7 @@ def started_service(
     install_qwen(cache)
     modules = tmp_path / "modules"
     modules.mkdir()
-    (modules / "piper_tts.py").write_text(_RECORDING_PIPER, encoding="utf-8")
+    (modules / "piper_tts.py").write_text(RECORDING_PIPER, encoding="utf-8")
     voice_cache = tmp_path / "piper"
     voice_cache.mkdir()
     for voice in PIPER_VOICES:

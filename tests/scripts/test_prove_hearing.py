@@ -8,31 +8,36 @@ import re
 import tomllib
 from http import HTTPStatus
 from pathlib import Path
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import httpx2
 import pytest
 
+import hearing_card
+import prove_hearing
 from speech_client.outcomes import Refused, Unreachable
-from speech_client.wire import Health, RefusalCode, refusal
+from speech_client.wire import Health, RefusalCode, VoiceId, refusal
 from speech_service.hearing_models import HearingModel, fetch_model
+from tests.support.answer_support import returning
 from tests.support.hearing_health_support import HEALTH_NO_HEARING, HEALTH_READY
+from tests.support.hearing_service_support import service_at
 from tests.support.nvidia_support import FakeNvidiaSmi
-from tests.support.script_support import script_module
+from tests.support.record_support import entry, mapping, sequence
 from tests.support.transcription_support import VoiceWithDurationNoise, write_snapshot
 
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Callable, Iterator
+    from collections.abc import Generator
 
-    from speech_client.wire import VoiceId
+    import hearing_client
+    from speech_client.hearing import HearingOutcome
+    from tests.support.answer_support import Answer
 
-HEARING = script_module("prove_hearing")
 RUNS = "7"
-HELD_MIB = 321
+REFUSED_LIVE = Refused(refusal(RefusalCode.UNAVAILABLE))
+HELD_MIB = 512
 
 
 def command(*changes: str) -> list[str]:
@@ -48,7 +53,7 @@ def command(*changes: str) -> list[str]:
 
 
 def test_the_device_the_models_and_the_paths_come_from_the_command_line() -> None:
-    arguments = HEARING.parse_arguments(
+    arguments = prove_hearing.parse_arguments(
         command("--hearing-model", "large-v3", "--runs", RUNS)
     )
 
@@ -64,18 +69,20 @@ def test_a_record_in_a_missing_directory_is_refused_before_anything_starts(
     arguments = command("--record", str(tmp_path / "missing" / "record.json"))
 
     with pytest.raises(SystemExit):
-        HEARING.parse_arguments(arguments)
+        prove_hearing.parse_arguments(arguments)
 
 
 def test_the_runs_default_to_the_fewest_a_median_needs() -> None:
-    assert HEARING.parse_arguments(command()).runs == HEARING.figures.MIN_RUNS
+    assert (
+        prove_hearing.parse_arguments(command()).runs == prove_hearing.figures.MIN_RUNS
+    )
 
 
 def test_fewer_runs_than_a_median_needs_are_refused() -> None:
     arguments = command("--runs", "4")
 
     with pytest.raises(SystemExit):
-        HEARING.parse_arguments(arguments)
+        prove_hearing.parse_arguments(arguments)
 
 
 @pytest.mark.parametrize("missing", ["--device", "--hearing-model", "--record"])
@@ -85,7 +92,7 @@ def test_a_command_without_a_required_option_is_refused(missing: str) -> None:
     del arguments[position : position + 2]
 
     with pytest.raises(SystemExit):
-        HEARING.parse_arguments(arguments)
+        prove_hearing.parse_arguments(arguments)
 
 
 def test_a_model_missing_from_the_cache_names_the_command_that_fetches_it(
@@ -94,7 +101,7 @@ def test_a_model_missing_from_the_cache_names_the_command_that_fetches_it(
     monkeypatch.setenv("SPEECH_HUGGINGFACE_CACHE", str(tmp_path))
 
     with pytest.raises(SystemExit, match=r"fetch it with: (\S+) small") as refused:
-        HEARING.require_cached_models([HearingModel.SMALL])
+        prove_hearing.require_cached_models([HearingModel.SMALL])
 
     hinted = re.search(r"fetch it with: (\S+) small", str(refused.value))
     scripts = tomllib.loads(
@@ -110,7 +117,7 @@ def test_cached_models_pass_the_check_before_anything_starts(
     monkeypatch.setenv("SPEECH_HUGGINGFACE_CACHE", str(tmp_path))
     fetch_model(HearingModel.SMALL, tmp_path, write_snapshot)
 
-    HEARING.require_cached_models([HearingModel.SMALL])
+    prove_hearing.require_cached_models([HearingModel.SMALL])
 
 
 def test_the_card_is_asked_for_its_memory_only_on_cuda(
@@ -118,8 +125,8 @@ def test_the_card_is_asked_for_its_memory_only_on_cuda(
 ) -> None:
     FakeNvidiaSmi(tmp_path, monkeypatch).use(HELD_MIB)
 
-    assert HEARING.card_line("cuda").startswith(str(HELD_MIB))
-    assert HEARING.card_line("cpu") == "not applicable"
+    assert prove_hearing.card_line("cuda").startswith(str(HELD_MIB))
+    assert prove_hearing.card_line("cpu") == "not applicable"
 
 
 def test_the_resident_memory_with_a_voice_includes_what_its_synthesis_took(
@@ -127,28 +134,32 @@ def test_the_resident_memory_with_a_voice_includes_what_its_synthesis_took(
 ) -> None:
     card = FakeNvidiaSmi(tmp_path, monkeypatch)
     card.use(1000)
-    service = HEARING.Service("http://127.0.0.1:1", None, None)
+    service = service_at()
     synthesis_mib = 700
 
     @contextlib.contextmanager
-    def serve(*_: str) -> Iterator[HEARING.Service]:
+    def serve(*_: str) -> Generator[hearing_client.Service]:
         yield service
 
     def speak(*_: object) -> tuple[bytes, float, float]:
         card.use(1000 + synthesis_mib)
         return b"", 0.0, 0.0
 
-    ports = HEARING.Ports(serve=serve, speak=speak, hear=lambda *_: (0.0, ""))
+    ports = prove_hearing.Ports(serve=serve, speak=speak, hear=returning((0.0, "")))
 
-    peak = HEARING.measure_peak("cuda", "small", HEARING.PIPER_PROOF_VOICE, b"", ports)
+    peak = prove_hearing.measure_peak(
+        "cuda", "small", prove_hearing.PIPER_PROOF_VOICE, b"", ports
+    )
 
     assert peak["warmed_resident_over_baseline_mib"] == synthesis_mib
 
 
 @contextlib.contextmanager
-def sampled_before_and_after() -> Iterator[object]:
+def sampled_before_and_after() -> Generator[hearing_card.MemorySampler]:
     """A sampler that saw the card only before the allocation and after teardown."""
-    yield SimpleNamespace(samples=[1010, 1005])
+    sampler = hearing_card.MemorySampler()
+    sampler.samples = [1010, 1005]
+    yield sampler
 
 
 def test_the_peak_is_never_below_the_warmed_resident_reading(
@@ -159,36 +170,38 @@ def test_the_peak_is_never_below_the_warmed_resident_reading(
     synthesis_mib = 700
 
     @contextlib.contextmanager
-    def serve(*_: str) -> Iterator[object]:
-        yield HEARING.Service("http://127.0.0.1:1", None, None)
+    def serve(*_: str) -> Generator[hearing_client.Service]:
+        yield service_at()
 
     def speak(*_: object) -> tuple[bytes, float, float]:
         card.use(1000 + synthesis_mib)
         return b"", 0.0, 0.0
 
-    ports = HEARING.Ports(
+    ports = prove_hearing.Ports(
         serve=serve,
         speak=speak,
-        hear=lambda *_: (0.0, ""),
+        hear=returning((0.0, "")),
         sample=sampled_before_and_after,
     )
 
-    peak = HEARING.measure_peak("cuda", "small", HEARING.PIPER_PROOF_VOICE, b"", ports)
+    peak = prove_hearing.measure_peak(
+        "cuda", "small", prove_hearing.PIPER_PROOF_VOICE, b"", ports
+    )
 
     assert peak["peak_over_baseline_mib"] == synthesis_mib
-    assert peak["peak_sampled_every_seconds"] == HEARING.MEMORY_SAMPLE_SECONDS
+    assert peak["peak_sampled_every_seconds"] == prove_hearing.MEMORY_SAMPLE_SECONDS
 
 
 def test_the_record_names_the_clips_a_language_was_measured_with() -> None:
-    german = HEARING.LANGUAGES[0]
+    german = prove_hearing.LANGUAGES[0]
 
     def clips_recorded(question: bytes) -> object:
-        record = HEARING.measure_language(
-            SimpleNamespace(),
+        record = prove_hearing.measure_language(
+            service_at(),
             german,
-            HEARING.Clip(question, b"long turn"),
+            prove_hearing.Clip(question, b"long turn"),
             5,
-            HEARING.Ports(live=_one_delta_turn, hear=lambda *_: (0.5, "Wie")),
+            prove_hearing.Ports(live=_one_delta_turn, hear=returning((0.5, "Wie"))),
         )
         return record["clip_sha256"]
 
@@ -205,115 +218,119 @@ def test_both_languages_run_in_one_fixed_order_for_every_clip() -> None:
 
     async def live(
         _: object, allowed: tuple[object, ...], __: bytes
-    ) -> HEARING.LiveTurn:
+    ) -> prove_hearing.LiveTurn:
         handed.append(allowed)
         return await _one_delta_turn(_, allowed, b"")
 
-    english = HEARING.LANGUAGES[1]
+    english = prove_hearing.LANGUAGES[1]
 
-    HEARING.measure_language(
-        SimpleNamespace(),
+    prove_hearing.measure_language(
+        service_at(),
         english,
-        HEARING.Clip(b"question", b"long turn"),
+        prove_hearing.Clip(b"question", b"long turn"),
         5,
-        HEARING.Ports(live=live, hear=lambda *_: (0.5, "Wie")),
+        prove_hearing.Ports(live=live, hear=returning((0.5, "Wie"))),
     )
 
     two_languages = [allowed for allowed in handed if len(allowed) > 1]
     assert two_languages
-    assert set(two_languages) == {(HEARING.Language.DE, HEARING.Language.EN)}
+    assert set(two_languages) == {
+        (prove_hearing.Language.DE, prove_hearing.Language.EN)
+    }
 
 
 def test_an_english_long_turn_stays_one_turn_whatever_the_durations() -> None:
-    clip = HEARING.english_clip(VoiceWithDurationNoise(), HEARING.ENGLISH_LONG_TURN)
+    clip = prove_hearing.english_clip(
+        VoiceWithDurationNoise(), prove_hearing.ENGLISH_LONG_TURN
+    )
 
-    HEARING.figures.check_continuous_turn(clip)
+    prove_hearing.figures.check_continuous_turn(clip)
 
 
-async def _one_delta_turn(_: object, __: object, ___: bytes) -> HEARING.LiveTurn:
-    return HEARING.LiveTurn(
-        2.0, (2.5,), ("Wie",), 6.0, "Wie", HEARING.Language.DE, None
+async def _one_delta_turn(_: object, __: object, ___: bytes) -> prove_hearing.LiveTurn:
+    return prove_hearing.LiveTurn(
+        2.0, (2.5,), ("Wie",), 6.0, "Wie", prove_hearing.Language.DE, None
     )
 
 
 def test_a_language_measured_with_one_delta_in_its_long_turn_is_not_measured() -> None:
     runs = 5
     question, long_turn = b"question", b"long turn"
-    german = HEARING.LANGUAGES[0]
+    german = prove_hearing.LANGUAGES[0]
 
-    async def hear_turn(_: object, __: object, pcm: bytes) -> HEARING.LiveTurn:
+    async def hear_turn(_: object, __: object, pcm: bytes) -> prove_hearing.LiveTurn:
         deltas = ("Wie",) if pcm == long_turn else ("Wie", "spät")
-        return HEARING.LiveTurn(
+        return prove_hearing.LiveTurn(
             2.0,
             tuple(2.5 + index for index in range(len(deltas))),
             deltas,
             6.0,
             "Wie spät",
-            HEARING.Language.DE,
+            prove_hearing.Language.DE,
             None,
         )
 
     def hear_recording(_: object, __: object, ___: bytes) -> tuple[float, str]:
         return 0.5, "Wie spät"
 
-    record = HEARING.measure_language(
-        SimpleNamespace(),
+    record = prove_hearing.measure_language(
+        service_at(),
         german,
-        HEARING.Clip(question, long_turn),
+        prove_hearing.Clip(question, long_turn),
         runs,
-        HEARING.Ports(live=hear_turn, hear=hear_recording),
+        prove_hearing.Ports(live=hear_turn, hear=hear_recording),
     )
     models = {
         "small": {
-            "status": HEARING.figures.StageStatus.MEASURED,
+            "status": prove_hearing.figures.StageStatus.MEASURED,
             "languages": {german.code.value: record},
         }
     }
 
-    assert record["question"]["live"]["runs_with_partial"] == runs
-    assert HEARING.figures.not_measured(["small"], models, {}) == [
+    assert entry(record, "question", "live", "runs_with_partial") == runs
+    assert prove_hearing.figures.not_measured(["small"], models, {}) == [
         f"small languages {german.code.value} long_turn live growing_deltas"
     ]
 
 
 def test_the_long_turn_runs_one_and_two_languages_interleaved_once_per_run() -> None:
-    german = HEARING.LANGUAGES[0]
+    german = prove_hearing.LANGUAGES[0]
     runs = 5
     long_turn = b"long turn"
     handed: list[tuple[object, ...]] = []
 
     async def live(
         _: object, allowed: tuple[object, ...], pcm: bytes
-    ) -> HEARING.LiveTurn:
+    ) -> prove_hearing.LiveTurn:
         if pcm == long_turn:
             handed.append(allowed)
         return await _one_delta_turn(_, allowed, pcm)
 
-    record = HEARING.measure_language(
-        SimpleNamespace(),
+    record = prove_hearing.measure_language(
+        service_at(),
         german,
-        HEARING.Clip(b"question", long_turn),
+        prove_hearing.Clip(b"question", long_turn),
         runs,
-        HEARING.Ports(live=live, hear=lambda *_: (0.5, "Wie")),
+        prove_hearing.Ports(live=live, hear=returning((0.5, "Wie"))),
     )
 
-    assert handed == [(german.code,), HEARING.BOTH_LANGUAGES] * runs
-    assert record["long_turn"]["two_languages"]["runs"] == runs
+    assert handed == [(german.code,), prove_hearing.BOTH_LANGUAGES] * runs
+    assert entry(record, "long_turn", "two_languages", "runs") == runs
 
 
 def test_the_question_reports_its_language_step_without_a_limit() -> None:
-    german = HEARING.LANGUAGES[0]
+    german = prove_hearing.LANGUAGES[0]
     runs = 5
 
-    record = HEARING.measure_language(
-        SimpleNamespace(),
+    record = prove_hearing.measure_language(
+        service_at(),
         german,
-        HEARING.Clip(b"question", b"long turn"),
+        prove_hearing.Clip(b"question", b"long turn"),
         runs,
-        HEARING.Ports(live=_one_delta_turn, hear=lambda *_: (0.5, "Wie")),
+        prove_hearing.Ports(live=_one_delta_turn, hear=returning((0.5, "Wie"))),
     )
 
-    step = record["question"]["two_languages"]
+    step = mapping(record, "question", "two_languages")
     assert step["runs"] == runs
     assert "added_seconds" in step
     assert "above_limit" not in step
@@ -327,28 +344,36 @@ class FakeCard:
     ) -> None:
         """Patch the proof to start no service; `fails_in` names a failing model."""
         self.fails_in = fails_in
-        clips = {language: HEARING.Clip(b"", b"") for language in HEARING.Language}
+        clips = {
+            language: prove_hearing.Clip(b"", b"")
+            for language in prove_hearing.Language
+        }
         monkeypatch.setenv("SPEECH_HUGGINGFACE_CACHE", str(cache))
-        monkeypatch.setattr(HEARING, "require_cached_models", lambda *_: None)
-        monkeypatch.setattr(HEARING, "card_line", lambda _: "card")
-        monkeypatch.setattr(HEARING, "hearing_service", self.service)
-        monkeypatch.setattr(HEARING, "make_clips", lambda *_: clips)
-        monkeypatch.setattr(HEARING, "measure_language", lambda *_: {"figures": 1})
-        monkeypatch.setattr(HEARING, "measure_peak", lambda *_: {"peak_mib": 7})
-        monkeypatch.setattr(HEARING, "prove_taken_card", lambda *_: {"failures": []})
+        monkeypatch.setattr(prove_hearing, "require_cached_models", returning(None))
+        monkeypatch.setattr(prove_hearing, "card_line", returning("card"))
+        monkeypatch.setattr(prove_hearing, "hearing_service", self.service)
+        monkeypatch.setattr(prove_hearing, "make_clips", returning(clips))
+        monkeypatch.setattr(
+            prove_hearing, "measure_language", returning({"figures": 1})
+        )
+        monkeypatch.setattr(prove_hearing, "measure_peak", returning({"peak_mib": 7}))
+        monkeypatch.setattr(
+            prove_hearing, "prove_taken_card", returning({"failures": list[str]()})
+        )
 
     @contextlib.contextmanager
-    def service(self, _device: str, model: str, _speaking: str) -> Iterator[object]:
+    def service(
+        self, _device: str, model: str, _speaking: str
+    ) -> Generator[hearing_client.Service]:
         """A service that starts, or fails for the model named in `fails_in`."""
         if self.fails_in == model:
             message = f"{model} failed"
             raise RuntimeError(message)
-        running = SimpleNamespace(ready_seconds=1.5)
-        yield SimpleNamespace(running=running)
+        yield service_at()
 
 
 def cuda_arguments(tmp_path: Path, *changes: str) -> argparse.Namespace:
-    return HEARING.parse_arguments(
+    return prove_hearing.parse_arguments(
         command("--record", str(tmp_path / "record.json"), "--device", "cuda", *changes)
     )
 
@@ -356,7 +381,7 @@ def cuda_arguments(tmp_path: Path, *changes: str) -> argparse.Namespace:
 def prove(tmp_path: Path, *changes: str) -> dict[str, object]:
     arguments = cuda_arguments(tmp_path, *changes)
     with contextlib.suppress(SystemExit, RuntimeError):
-        HEARING.prove(arguments)
+        prove_hearing.prove(arguments)
     return json.loads(arguments.record.read_text())
 
 
@@ -386,19 +411,21 @@ def test_a_taken_card_that_differs_is_never_written_as_complete(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     FakeCard(monkeypatch, tmp_path)
-    monkeypatch.setattr(HEARING, "prove_taken_card", lambda *_: {"failures": ["x"]})
+    monkeypatch.setattr(
+        prove_hearing, "prove_taken_card", returning({"failures": ["x"]})
+    )
     written: list[object] = []
-    write = HEARING.write_record
+    write = prove_hearing.write_record
 
     def write_noting_completeness(path: Path, record: dict[str, object]) -> None:
         written.append(record["complete"])
         write(path, record)
 
-    monkeypatch.setattr(HEARING, "write_record", write_noting_completeness)
+    monkeypatch.setattr(prove_hearing, "write_record", write_noting_completeness)
     arguments = cuda_arguments(tmp_path, "--hearing-model", "large-v3")
 
     with pytest.raises(SystemExit, match="differs from cell 30: x"):
-        HEARING.prove(arguments)
+        prove_hearing.prove(arguments)
 
     assert True not in written
 
@@ -410,7 +437,7 @@ def test_a_failing_second_model_leaves_the_figures_of_the_first_and_names_the_re
 
     record = prove(tmp_path, "--hearing-model", "large-v3")
 
-    assert set(record["models"]) == {"small"}
+    assert set(mapping(record, "models")) == {"small"}
     assert record["not_measured"] == [
         "hearing model large-v3",
         "stage gpu_memory",
@@ -423,7 +450,7 @@ def test_a_stage_that_fails_keeps_what_it_measured_before(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     FakeCard(monkeypatch, tmp_path)
-    calls = []
+    calls: list[int] = []
 
     def peak(*_: object) -> dict[str, object]:
         calls.append(1)
@@ -432,11 +459,13 @@ def test_a_stage_that_fails_keeps_what_it_measured_before(
             raise RuntimeError(message)
         return {"peak_mib": 7}
 
-    monkeypatch.setattr(HEARING, "measure_peak", peak)
+    monkeypatch.setattr(prove_hearing, "measure_peak", peak)
 
     record = prove(tmp_path, "--hearing-model", "large-v3")
 
-    assert record["gpu_memory"]["models"]["small"]["hearing_alone"] == {"peak_mib": 7}
+    assert entry(record, "gpu_memory", "models", "small", "hearing_alone") == {
+        "peak_mib": 7
+    }
     assert record["not_measured"] == ["stage gpu_memory", "stage taken_card"]
 
 
@@ -445,14 +474,11 @@ def test_a_stage_that_does_not_apply_on_cpu_is_not_missing(
 ) -> None:
     FakeCard(monkeypatch, tmp_path)
     record_path = tmp_path / "record.json"
-    arguments = HEARING.parse_arguments(command("--record", str(record_path)))
+    arguments = prove_hearing.parse_arguments(command("--record", str(record_path)))
 
-    HEARING.prove(arguments)
+    prove_hearing.prove(arguments)
 
     assert json.loads(record_path.read_text())["not_measured"] == []
-
-
-HELD_MIB = 512
 
 
 @pytest.fixture
@@ -466,35 +492,31 @@ def taken_card(
     health: Health,
     file_response: httpx2.Response,
     freed: bool,
-    live_outcome: object = Refused(refusal(RefusalCode.UNAVAILABLE)),
+    live_outcome: HearingOutcome | None = REFUSED_LIVE,
 ) -> dict[str, object]:
     smi.use(100)
 
     @contextlib.contextmanager
-    def hold() -> Iterator[int]:
+    def hold() -> Generator[int]:
         yield HELD_MIB
 
     @contextlib.contextmanager
-    def serve(*_: str) -> Iterator[object]:
-        yield SimpleNamespace(
-            base_url="http://127.0.0.1:1",
-            minting=None,
-            running=SimpleNamespace(health=health),
-        )
+    def serve(*_: str) -> Generator[hearing_client.Service]:
+        yield service_at(health=health)
 
-    async def upgrade(_: object) -> object:
+    async def upgrade(_: object) -> HearingOutcome | None:
         return live_outcome
 
-    ports = HEARING.Ports(
+    ports = prove_hearing.Ports(
         hold=hold,
         serve=serve,
-        post=lambda *_: file_response,
+        post=returning(file_response),
         upgrade=upgrade,
-        speak=lambda *_: (b"wav", 0.0, 0.0),
+        speak=returning((b"wav", 0.0, 0.0)),
         freed=lambda _: freed,
     )
-    clips = {HEARING.Language.DE: HEARING.Clip(b"", b"")}
-    return HEARING.prove_taken_card("cuda", "small", clips, ports)
+    clips = {prove_hearing.Language.DE: prove_hearing.Clip(b"", b"")}
+    return prove_hearing.prove_taken_card("cuda", "small", clips, ports)
 
 
 def unavailable() -> httpx2.Response:
@@ -577,22 +599,24 @@ def test_a_file_route_that_answers_ok_on_a_taken_card_is_a_failure(
 
 
 @pytest.mark.parametrize(
-    "offered", [frozenset(), frozenset(HEARING.ON_DEMAND_VOICES)], ids=["piper", "all"]
+    "offered",
+    [frozenset[VoiceId](), frozenset(prove_hearing.ON_DEMAND_VOICES)],
+    ids=["piper", "all"],
 )
 def test_only_offered_on_demand_voices_are_measured_and_the_rest_are_named(
     monkeypatch: pytest.MonkeyPatch, offered: frozenset[VoiceId]
 ) -> None:
-    monkeypatch.setattr(HEARING, "measure_peak", lambda *_: {})
+    monkeypatch.setattr(prove_hearing, "measure_peak", returning(dict[str, object]()))
     memory: dict[str, object] = {}
-    clips = {HEARING.Language.DE: HEARING.Clip(b"", b"")}
+    clips = {prove_hearing.Language.DE: prove_hearing.Clip(b"", b"")}
 
-    HEARING.measure_memory("cuda", ["small"], clips, memory, offered)
+    prove_hearing.measure_memory("cuda", ["small"], clips, memory, offered)
 
-    measured = set(memory["models"]["small"]["with_voice"])
+    measured = set(mapping(memory, "models", "small", "with_voice"))
     assert measured == {voice.value for voice in offered}
     assert (
-        set(memory["voices_not_offered"])
-        == {voice.value for voice in HEARING.ON_DEMAND_VOICES} - measured
+        set(sequence(memory, "voices_not_offered"))
+        == {voice.value for voice in prove_hearing.ON_DEMAND_VOICES} - measured
     )
 
 
@@ -601,10 +625,10 @@ def test_a_cpu_run_that_fails_names_no_stage_that_never_applied(
 ) -> None:
     FakeCard(monkeypatch, tmp_path, fails_in="small")
     record_path = tmp_path / "record.json"
-    arguments = HEARING.parse_arguments(command("--record", str(record_path)))
+    arguments = prove_hearing.parse_arguments(command("--record", str(record_path)))
 
     with pytest.raises(RuntimeError, match="small failed"):
-        HEARING.prove(arguments)
+        prove_hearing.prove(arguments)
 
     assert json.loads(record_path.read_text())["not_measured"] == [
         "hearing model small"
@@ -620,17 +644,19 @@ def test_a_proof_killed_after_its_first_model_has_left_that_model_on_disk(
     started = fake.service
 
     @contextlib.contextmanager
-    def second_model_starts(device: str, model: str, speaking: str) -> Iterator[object]:
+    def second_model_starts(
+        device: str, model: str, speaking: str
+    ) -> Generator[hearing_client.Service]:
         if model == "large-v3":
             on_disk.append(json.loads(record_path.read_text()))
         with started(device, model, speaking) as service:
             yield service
 
-    monkeypatch.setattr(HEARING, "hearing_service", second_model_starts)
+    monkeypatch.setattr(prove_hearing, "hearing_service", second_model_starts)
 
     prove(tmp_path, "--hearing-model", "large-v3")
 
-    assert on_disk[0]["models"]["small"]["status"] == "measured"
+    assert entry(on_disk[0], "models", "small", "status") == "measured"
     assert on_disk[0]["not_measured"] == [
         "hearing model large-v3",
         "stage gpu_memory",
@@ -643,20 +669,22 @@ def test_a_language_that_fails_keeps_the_other_and_leaves_its_model_unfinished(
 ) -> None:
     FakeCard(monkeypatch, tmp_path)
 
-    def hear(_service: object, language: object, *_: object) -> dict[str, object]:
-        if language.code == HEARING.Language.EN:
+    def hear(
+        _service: object, language: prove_hearing.LanguageScenario, *_: object
+    ) -> dict[str, object]:
+        if language.code == prove_hearing.Language.EN:
             message = "english failed"
             raise RuntimeError(message)
         return {"figures": 1}
 
-    monkeypatch.setattr(HEARING, "measure_language", hear)
+    monkeypatch.setattr(prove_hearing, "measure_language", hear)
 
     record = prove(tmp_path)
 
-    small = record["models"]["small"]
+    small = mapping(record, "models", "small")
     assert small["languages"] == {"de": {"figures": 1}}
     assert small["status"] == "unfinished"
-    assert "hearing model small" in record["not_measured"]
+    assert "hearing model small" in sequence(record, "not_measured")
 
 
 def test_the_record_is_on_disk_after_each_language_and_each_stage(
@@ -666,24 +694,24 @@ def test_the_record_is_on_disk_after_each_language_and_each_stage(
     record_path = tmp_path / "record.json"
     seen: list[dict[str, object]] = []
 
-    def read_then(value: dict[str, object]) -> Callable[..., dict[str, object]]:
-        def measure(*_: object) -> dict[str, object]:
+    def read_then(value: dict[str, object]) -> Answer[dict[str, object]]:
+        def measure(*_: object, **__: object) -> dict[str, object]:
             seen.append(json.loads(record_path.read_text()))
             return value
 
         return measure
 
-    monkeypatch.setattr(HEARING, "measure_language", read_then({"figures": 1}))
-    monkeypatch.setattr(HEARING, "measure_peak", read_then({"peak_mib": 7}))
-    monkeypatch.setattr(HEARING, "prove_taken_card", read_then({"failures": []}))
+    monkeypatch.setattr(prove_hearing, "measure_language", read_then({"figures": 1}))
+    monkeypatch.setattr(prove_hearing, "measure_peak", read_then({"peak_mib": 7}))
+    monkeypatch.setattr(prove_hearing, "prove_taken_card", read_then({"failures": []}))
 
     prove(tmp_path)
 
     first_language, second_language, first_peak = seen[:3]
-    assert "stage gpu_memory" not in seen[-1]["not_measured"]
+    assert "stage gpu_memory" not in sequence(seen[-1], "not_measured")
     assert first_language["models"] == {}
-    assert list(second_language["models"]["small"]["languages"]) == ["de"]
-    assert first_peak["models"]["small"]["status"] == "measured"
+    assert list(mapping(second_language, "models", "small", "languages")) == ["de"]
+    assert entry(first_peak, "models", "small", "status") == "measured"
 
 
 def test_a_taken_card_names_a_live_outcome_that_is_not_a_refusal(
@@ -697,5 +725,5 @@ def test_a_taken_card_names_a_live_outcome_that_is_not_a_refusal(
         live_outcome=Unreachable(),
     )
 
-    live = result["refusals"]["live"]
-    assert live["outcome"] == repr(Unreachable())
+    live_outcome = entry(result, "refusals", "live", "outcome")
+    assert live_outcome == repr(Unreachable())

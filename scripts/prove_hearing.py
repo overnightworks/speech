@@ -27,7 +27,7 @@ import wave
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, Final, Protocol, cast
 
 import httpx2
 
@@ -95,6 +95,7 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
 
     from piper_tts import PiperVoice
+    from piper_tts.config import SynthesisConfig
 
     from proof_runtime import WaitReady
     from speech_client.hearing import HearingOutcome
@@ -262,6 +263,19 @@ PORTS = Ports()
 # -- clips --------------------------------------------------------------------
 
 
+class WavVoice(Protocol):
+    """A voice that writes a text's speech into a WAV, as a Piper voice does."""
+
+    def synthesize_wav(
+        self,
+        text: str,
+        wav_file: wave.Wave_write,
+        syn_config: SynthesisConfig | None = None,
+    ) -> object:
+        """Write `text` spoken as `syn_config` says."""
+        ...
+
+
 def german_clip(service: Service, text: str) -> bytes:
     """German speech from the service's speak route as 24 kHz PCM16.
 
@@ -294,7 +308,7 @@ def english_voice_path() -> Path:
     return onnx
 
 
-def english_clip(voice: PiperVoice, text: str) -> bytes:
+def english_clip(voice: WavVoice, text: str) -> bytes:
     """English speech from a Piper voice as 24 kHz PCM16.
 
     The voice's duration noise is off: with it on, a sentence pauses inside

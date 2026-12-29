@@ -10,13 +10,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+import proof_runtime
 from tests.support.nvidia_support import TOTAL_MIB, FakeNvidiaSmi
-from tests.support.script_support import script_module
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-RUNTIME = script_module("proof_runtime")
 USED_MIB = 1234
 
 
@@ -25,7 +24,7 @@ def test_the_cards_memory_is_its_used_and_total_on_one_line(
 ) -> None:
     FakeNvidiaSmi(tmp_path, monkeypatch).use(USED_MIB)
 
-    assert RUNTIME.nvidia_memory() == f"{USED_MIB}, {TOTAL_MIB}"
+    assert proof_runtime.nvidia_memory() == f"{USED_MIB}, {TOTAL_MIB}"
 
 
 @pytest.mark.parametrize(
@@ -38,7 +37,7 @@ def test_the_processes_computing_on_the_card_are_listed_on_one_line(
 ) -> None:
     FakeNvidiaSmi(tmp_path, monkeypatch).print_raw(reading)
 
-    assert RUNTIME.nvidia_compute_pids() == expected
+    assert proof_runtime.nvidia_compute_pids() == expected
 
 
 def test_a_card_that_cannot_be_read_is_a_note_not_a_failure(
@@ -46,7 +45,7 @@ def test_a_card_that_cannot_be_read_is_a_note_not_a_failure(
 ) -> None:
     FakeNvidiaSmi(tmp_path, monkeypatch).fail()
 
-    assert RUNTIME.nvidia_compute_pids().startswith("unavailable:")
+    assert proof_runtime.nvidia_compute_pids().startswith("unavailable:")
 
 
 def test_a_machine_without_nvidia_smi_says_so(
@@ -54,15 +53,15 @@ def test_a_machine_without_nvidia_smi_says_so(
 ) -> None:
     monkeypatch.setenv("PATH", str(tmp_path))
 
-    assert RUNTIME.nvidia_compute_pids() == "unavailable: nvidia-smi not found"
+    assert proof_runtime.nvidia_compute_pids() == "unavailable: nvidia-smi not found"
 
 
 def test_peak_resident_memory_is_read_from_the_process_status_in_mebibytes() -> None:
     status = "Name:\tpython\nVmPeak:\t 9999 kB\nVmHWM:\t 2048000 kB\nVmRSS:\t 1 kB\n"
 
-    assert RUNTIME.peak_rss_mib(status) == pytest.approx(2000.0)
+    assert proof_runtime.peak_rss_mib(status) == pytest.approx(2000.0)
 
 
 def test_a_process_status_without_a_peak_resident_set_fails() -> None:
     with pytest.raises(SystemExit, match="no VmHWM"):
-        RUNTIME.peak_rss_mib("Name:\tpython\nVmRSS:\t 1 kB\n")
+        proof_runtime.peak_rss_mib("Name:\tpython\nVmRSS:\t 1 kB\n")

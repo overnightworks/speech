@@ -8,11 +8,16 @@ import os
 import threading
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import jwt
 import pytest
 
+import contract_client
+import proof_runtime
+import prove_hearing
+import prove_speech
+import speaking_marks
 from shipped_catalogue import CATALOGUE, PIPER_VOICES, first_language
 from speech_client.wav_head import wav_header
 from speech_client.wire import (
@@ -27,7 +32,6 @@ from speech_client.wire import (
 )
 from tests.support.fakes_support import SPEAK_SAMPLE_RATE, FakeSpeaking
 from tests.support.identity_support import callers_trusting
-from tests.support.script_support import script_module
 from tests.support.speak_support import FailingSpeaking, speaking_runtime
 from tests.support.speaking_health_support import health_of
 from tests.support.tcp_server_support import serving_over_tcp
@@ -36,33 +40,27 @@ from wav_audio import pcm_from_wav
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Generator
 
     from proof_identity import ProofIdentity
     from proof_minting import Minting
+    from speech_client.health import HealthOutcome
     from speech_service.callers import SpeechCallers
 
 ARGUMENT_ERROR_EXIT_CODE = 2
 # The coverage run measures a child by the repository-relative paths of its config,
 # so the child starts where the tests run.
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-CLIENT = script_module("contract_client")
-PROVE = script_module("prove_speech")
-RUNTIME = script_module("proof_runtime")
 
 
 def contract_speak(base_url: str, text: str, voice: VoiceId, minting: Minting) -> bytes:
-    return CLIENT.speak(base_url, text, voice, first_language(voice), minting)
-
-
-HEARING = script_module("prove_hearing")
-MARKS = script_module("speaking_marks")
+    return contract_client.speak(base_url, text, voice, first_language(voice), minting)
 
 
 def test_no_credential_holder_shows_a_key_or_token_when_represented(
     minting: Minting,
 ) -> None:
-    pair = CLIENT.mint_pair(minting)
+    pair = contract_client.mint_pair(minting)
 
     shown = [repr(minting), repr(pair)]
 
@@ -74,17 +72,17 @@ def test_no_credential_holder_shows_a_key_or_token_when_represented(
 def test_both_proof_scripts_reach_a_running_speech_over_tcp(
     minting: Minting, identity: ProofIdentity
 ) -> None:
-    async def scenario() -> tuple[object, bytes, bytes]:
+    async def scenario() -> tuple[HealthOutcome, bytes, tuple[bytes, float, float]]:
         runtime = speaking_runtime(FakeSpeaking(), PIPER_VOICES[0])
         callers = callers_trusting(identity.configuration_path, minting)
         async with serving_over_tcp(runtime, callers) as server:
             return (
-                await asyncio.to_thread(RUNTIME.read_health, server.base_url),
+                await asyncio.to_thread(proof_runtime.read_health, server.base_url),
                 await asyncio.to_thread(
                     contract_speak, server.base_url, "Hallo", PIPER_VOICES[0], minting
                 ),
                 await asyncio.to_thread(
-                    RUNTIME.speak_measured,
+                    proof_runtime.speak_measured,
                     server.base_url,
                     "Hallo",
                     PIPER_VOICES[0],
@@ -100,7 +98,7 @@ def test_both_proof_scripts_reach_a_running_speech_over_tcp(
 
 
 def sse_speak(base_url: str, text: str, voice: VoiceId, minting: Minting) -> bytes:
-    return MARKS.speak_sse(base_url, text, voice, ResponseFormat.WAV, minting)
+    return speaking_marks.speak_sse(base_url, text, voice, ResponseFormat.WAV, minting)
 
 
 def speak_against_the_service(
@@ -129,7 +127,7 @@ def speak_against_the_service(
     [
         pytest.param(contract_speak, "speak ended as Cut", id="contract client"),
         pytest.param(
-            RUNTIME.speak_measured,
+            proof_runtime.speak_measured,
             "speak body ended before it was complete",
             id="measured speak",
         ),
@@ -159,7 +157,7 @@ def test_a_proof_client_rejects_a_body_the_service_aborted(
     [
         pytest.param(contract_speak, "speak ended as Refused", id="contract client"),
         pytest.param(
-            RUNTIME.speak_measured, "speak HTTP status: 401", id="measured speak"
+            proof_runtime.speak_measured, "speak HTTP status: 401", id="measured speak"
         ),
         pytest.param(sse_speak, "sse speak HTTP status: 401", id="sse speak"),
     ],
@@ -190,7 +188,7 @@ class _RecordedPost(http.server.BaseHTTPRequestHandler):
 @contextmanager
 def _recording_speech_service(
     health: Health | None = None, answer: bytes = SPOKEN_WAV
-) -> Iterator[tuple[str, list[_RecordedPost]]]:
+) -> Generator[tuple[str, list[_RecordedPost]]]:
     """A local HTTP server that keeps its POSTs and serves `health`."""
     seen: list[_RecordedPost] = []
 
@@ -216,8 +214,9 @@ def _recording_speech_service(
                 self.wfile.write(b"%x\r\n%b\r\n" % (len(answer), answer))
             self.wfile.write(b"0\r\n\r\n")
 
-        def log_message(self, *_: object) -> None:
-            pass
+        @override
+        def log_message(self, format: str, *args: object) -> None:
+            del format, args
 
     server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -265,7 +264,7 @@ def test_the_contract_client_fails_on_a_service_that_is_not_ready_or_answers_bad
         _recording_speech_service(health, answer) as (base_url, _requests),
         pytest.raises(SystemExit, match=failure),
     ):
-        CLIENT.run(base_url, PIPER_VOICES[0], minting)
+        contract_client.run(base_url, PIPER_VOICES[0], minting)
 
 
 def test_the_measured_speak_fails_on_an_empty_answer(minting: Minting) -> None:
@@ -273,7 +272,7 @@ def test_the_measured_speak_fails_on_an_empty_answer(minting: Minting) -> None:
         _recording_speech_service(answer=b"") as (base_url, _requests),
         pytest.raises(SystemExit, match="speak returned no bytes"),
     ):
-        RUNTIME.speak_measured(base_url, "Hallo", PIPER_VOICES[0], minting)
+        proof_runtime.speak_measured(base_url, "Hallo", PIPER_VOICES[0], minting)
 
 
 def test_the_sse_speak_fails_on_an_answer_that_is_no_event_stream(
@@ -288,7 +287,7 @@ def test_the_sse_speak_fails_on_an_answer_that_is_no_event_stream(
 
 def test_the_contract_client_refuses_a_process_that_imported_the_service() -> None:
     with pytest.raises(SystemExit, match="imported speech_service"):
-        CLIENT.main()
+        contract_client.main()
 
 
 async def _contract_proof_against_a_service(
@@ -302,7 +301,7 @@ async def _contract_proof_against_a_service(
     )
     async with serving_over_tcp(runtime, callers) as server:
         await asyncio.to_thread(
-            PROVE.prove_contract,
+            prove_speech.prove_contract,
             server.base_url,
             dict(os.environ),
             PIPER_VOICES[0],
@@ -338,7 +337,7 @@ def _unverified_subject(token: str) -> str:
     return jwt.decode(token, options={"verify_signature": False})["sub"]
 
 
-@pytest.mark.parametrize("speak", [contract_speak, RUNTIME.speak_measured])
+@pytest.mark.parametrize("speak", [contract_speak, proof_runtime.speak_measured])
 def test_each_speaking_script_sends_the_workload_token_and_the_persons_bearer(
     minting: Minting, speak: Callable[..., object]
 ) -> None:
@@ -355,17 +354,19 @@ def test_each_speaking_script_sends_the_workload_token_and_the_persons_bearer(
     assert _unverified_subject(person) == minting.person_subject
 
 
+def contract_speaks_hallo(url: str, voice: VoiceId, minting: Minting) -> object:
+    return contract_speak(url, "Hallo", voice, minting)
+
+
+def hearing_probe_speaks(url: str, voice: VoiceId, minting: Minting) -> object:
+    return prove_hearing.speaks(url, minting, voice)
+
+
 @pytest.mark.parametrize(
     "speak",
     [
-        pytest.param(
-            lambda url, voice, minting: contract_speak(url, "Hallo", voice, minting),
-            id="contract client",
-        ),
-        pytest.param(
-            lambda url, voice, minting: HEARING.speaks(url, minting, voice),
-            id="hearing probe",
-        ),
+        pytest.param(contract_speaks_hallo, id="contract client"),
+        pytest.param(hearing_probe_speaks, id="hearing probe"),
     ],
 )
 @pytest.mark.parametrize("voice", list(CATALOGUE))
@@ -392,8 +393,10 @@ def test_the_measured_speak_names_the_language_it_is_given_else_the_voices_first
     minting: Minting, voice: VoiceId, language: Language
 ) -> None:
     with _recording_speech_service() as (base_url, requests):
-        RUNTIME.speak_measured(base_url, "Hallo", voice, minting, language=language)
-        RUNTIME.speak_measured(base_url, "Hallo", voice, minting)
+        proof_runtime.speak_measured(
+            base_url, "Hallo", voice, minting, language=language
+        )
+        proof_runtime.speak_measured(base_url, "Hallo", voice, minting)
 
     named, default = (
         SpeechRequest.model_validate_json(request.body).spoken_language
@@ -415,7 +418,7 @@ def test_the_contract_client_speaks_the_language_health_names_first_for_the_voic
         base_url,
         requests,
     ):
-        CLIENT.run(base_url, voice, minting)
+        contract_client.run(base_url, voice, minting)
 
     (request,) = requests
     assert SpeechRequest.model_validate_json(request.body).language == offered[0]
@@ -428,10 +431,10 @@ def test_the_contract_client_speaks_the_voice_named_on_its_command_line(
     health = health_of(voices={voice: True})
 
     with _recording_speech_service(health) as (base_url, requests):
-        options = CLIENT.parse_arguments(
+        options = contract_client.parse_arguments(
             ["--minting-file", str(identity.minting_path), base_url, str(voice)]
         )
-        CLIENT.run(base_url, options.voice, minting)
+        contract_client.run(base_url, options.voice, minting)
 
     (request,) = requests
     assert SpeechRequest.model_validate_json(request.body).voice == voice
@@ -441,7 +444,7 @@ def test_the_contract_client_refuses_a_voice_the_catalogue_does_not_name(
     identity: ProofIdentity, capsys: pytest.CaptureFixture[str]
 ) -> None:
     with pytest.raises(SystemExit) as exit_info:
-        CLIENT.parse_arguments(
+        contract_client.parse_arguments(
             ["--minting-file", str(identity.minting_path), "http://unused", "nobody"]
         )
 

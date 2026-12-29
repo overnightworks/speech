@@ -13,8 +13,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+import proof_runtime
+import prove_speech
 import speaking_figures as figures
 from shipped_catalogue import ON_DEMAND_VOICES, PIPER_VOICES
+from speech_client.wire import Health
 from speech_service.hearing import Hearing
 from speech_service.hearing_models import HearingModel
 from speech_service.loop_clock import LoopClock
@@ -22,7 +25,6 @@ from tests.support.clock_support import FakeClock
 from tests.support.fakes_support import FakeSentenceVoice, fake_runtime
 from tests.support.hear_support import FakeHearing
 from tests.support.hearing_service_support import service_of
-from tests.support.script_support import script_module
 
 pytestmark = pytest.mark.integration
 
@@ -32,8 +34,6 @@ if TYPE_CHECKING:
     from speech_client.wire import VoiceId
     from speech_service.service import Runtime
 
-PROVE = script_module("prove_speech")
-RUNTIME = script_module("proof_runtime")
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -53,7 +53,7 @@ def printed_by_the_proof(
     minting: Minting,
     identity: ProofIdentity,
     capsys: pytest.CaptureFixture[str],
-    starts: list[RUNTIME.Start] | None = None,
+    starts: list[proof_runtime.Start] | None = None,
 ) -> list[str]:
     """The lines the proof prints against `runtime`, served by this process.
 
@@ -62,9 +62,12 @@ def printed_by_the_proof(
 
     async def scenario() -> None:
         async with service_of(runtime, minting, identity) as service:
-            health = await asyncio.to_thread(RUNTIME.read_health, service.base_url)
-            running = RUNTIME.RunningSpeech(os.getpid(), health, 0.0)
-            started = RUNTIME.Started(
+            health = await asyncio.to_thread(
+                proof_runtime.read_health, service.base_url
+            )
+            assert isinstance(health, Health)
+            running = proof_runtime.RunningSpeech(os.getpid(), health, 0.0)
+            started = proof_runtime.Started(
                 dataclasses.replace(service, running=running),
                 dict(os.environ),
                 REPOSITORY_ROOT,
@@ -72,13 +75,13 @@ def printed_by_the_proof(
             )
 
             def serve(
-                start: RUNTIME.Start,
-            ) -> contextlib.AbstractContextManager[RUNTIME.Started]:
+                start: proof_runtime.Start,
+            ) -> contextlib.AbstractContextManager[proof_runtime.Started]:
                 if starts is not None:
                     starts.append(start)
                 return contextlib.nullcontext(started)
 
-            await asyncio.to_thread(PROVE.prove, serve, FakeClock().now)
+            await asyncio.to_thread(prove_speech.prove, serve, FakeClock().now)
 
     asyncio.run(scenario())
     return capsys.readouterr().out.splitlines()
@@ -128,11 +131,11 @@ def test_a_named_gpu_voice_is_measured_on_its_own(
 ) -> None:
     gpu_voice = ON_DEMAND_VOICES[0]
     monkeypatch.setenv(
-        "SPEECH_VOICES", RUNTIME.offer_setting({*PIPER_VOICES, gpu_voice})
+        "SPEECH_VOICES", proof_runtime.offer_setting({*PIPER_VOICES, gpu_voice})
     )
     runtime = served_runtime({*PIPER_VOICES, gpu_voice}, None)
 
-    starts: list[RUNTIME.Start] = []
+    starts: list[proof_runtime.Start] = []
     lines = printed_by_the_proof(runtime, minting, identity, capsys, starts)
 
     assert_ends_in_proof_ok_from_this_process(lines)
@@ -148,7 +151,7 @@ def test_with_a_hearing_model_a_recording_is_heard_while_two_voices_speak(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setenv("SPEECH_HEARING_MODEL", HearingModel.SMALL.value)
-    runtime = served_runtime(set(PIPER_VOICES), FakeHearing(RUNTIME.SENTENCE))
+    runtime = served_runtime(set(PIPER_VOICES), FakeHearing(proof_runtime.SENTENCE))
 
     lines = printed_by_the_proof(runtime, minting, identity, capsys)
 

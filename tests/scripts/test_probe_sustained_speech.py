@@ -19,19 +19,19 @@ import numpy as np
 import pytest
 from defusedxml.common import DefusedXmlException
 
+import probe_sustained_speech
 import sustained_figures as figures
 from speech_service.pcm import BYTES_PER_SAMPLE
 from speech_service.voice_windows import WIRE_WINDOW_BYTES
 from sustained_figures import DelayCorpus, Sound
 from tests.support.http_tree_support import served_over_http
-from tests.support.script_support import script_module
+from tests.support.record_support import entry, mapping, sequence
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 pytestmark = pytest.mark.integration
 
-PROBE = script_module("probe_sustained_speech")
 NATIVE_RATE = 16_000
 WIRE_WINDOW_SAMPLES = WIRE_WINDOW_BYTES // BYTES_PER_SAMPLE
 LOUD = 8000
@@ -145,7 +145,7 @@ def dialogue_acts() -> str:
     )
 
 
-def annotations() -> bytes:
+def annotations_zip() -> bytes:
     """A wearer who says "mhm" alone at 30 s and 50 s and speaks on from 10 s, 45 s.
 
     The speech at 55 s is a stall (a minor act), the other speech a task act.
@@ -257,9 +257,11 @@ def fleurs_split() -> bytes:
     return gzip.compress(buffer.getvalue())
 
 
-def pinned_in(cache: Path, name: str, content: bytes) -> object:
+def pinned_in(cache: Path, name: str, content: bytes) -> probe_sustained_speech.Pinned:
     (cache / name).write_bytes(content)
-    return PROBE.Pinned(name, "https://example.invalid/" + name, sha256_of(content))
+    return probe_sustained_speech.Pinned(
+        name, "https://example.invalid/" + name, sha256_of(content)
+    )
 
 
 def sha256_of(content: bytes) -> str:
@@ -274,12 +276,12 @@ def cache(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def sources(cache: Path) -> object:
+def sources(cache: Path) -> probe_sustained_speech.Sources:
     """The probe's sources, replaced by tiny archives that are already cached."""
     headset_audio = pinned_in(cache, f"{MEETING}.Headset-0.wav", headset())
-    return PROBE.Sources(
-        ami_annotations=pinned_in(cache, "annotations.zip", annotations()),
-        ami_headsets=(PROBE.AmiHeadset(MEETING, 0, headset_audio),),
+    return probe_sustained_speech.Sources(
+        ami_annotations=pinned_in(cache, "annotations.zip", annotations_zip()),
+        ami_headsets=(probe_sustained_speech.AmiHeadset(MEETING, 0, headset_audio),),
         ami_extra_headsets=(),
         vocalsound_shards=(pinned_in(cache, "shard.tar", vocalsound_shard()),),
         vocalsound_extra_shards=(),
@@ -289,12 +291,14 @@ def sources(cache: Path) -> object:
 
 
 def run(
-    cache: Path, sources: object, capsys: pytest.CaptureFixture[str]
-) -> tuple[dict[str, object], int | None]:
+    cache: Path,
+    sources: probe_sustained_speech.Sources,
+    capsys: pytest.CaptureFixture[str],
+) -> tuple[dict[str, object], str | int | None]:
     """The probe's printed table and its exit code."""
-    exit_code = None
+    exit_code: str | int | None = None
     try:
-        PROBE.probe(
+        probe_sustained_speech.probe(
             Namespace(cache=cache),
             sources=sources,
             probabilities=fake_probabilities,
@@ -307,7 +311,7 @@ def run(
 def test_the_probe_prints_a_row_for_every_cell_with_the_counts_of_what_it_read(
     monkeypatch: pytest.MonkeyPatch,
     cache: Path,
-    sources: object,
+    sources: probe_sustained_speech.Sources,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(figures, "MINIMUM_KEPT", SMALL_MINIMUMS)
@@ -316,22 +320,25 @@ def test_the_probe_prints_a_row_for_every_cell_with_the_counts_of_what_it_read(
 
     assert exit_code is None
     assert table["missed"] == []
-    assert len(table["cells"]) == len(figures.GRID)
-    counts = table["counts"]
-    assert counts[Sound.BACKCHANNEL]["kept"] == CLIPS_PER_SOUND
-    assert counts[DelayCorpus.AMI]["kept"] == 1
-    assert counts[DelayCorpus.AMI]["dropped"] == {"not isolated": 1, "minor act": 1}
-    assert counts[Sound.LAUGHTER]["kept"] == CLIPS_PER_SOUND
-    assert counts[Sound.THROAT_CLEARING]["dropped"] == {"too long": 1}
-    assert counts[DelayCorpus.FLEURS]["dropped"] == {"no lead-in": 1}
-    assert counts[DelayCorpus.FLEURS]["kept"] == 1
+    assert len(sequence(table, "cells")) == len(figures.GRID)
+    counts = mapping(table, "counts")
+    assert entry(counts, Sound.BACKCHANNEL, "kept") == CLIPS_PER_SOUND
+    assert entry(counts, DelayCorpus.AMI, "kept") == 1
+    assert entry(counts, DelayCorpus.AMI, "dropped") == {
+        "not isolated": 1,
+        "minor act": 1,
+    }
+    assert entry(counts, Sound.LAUGHTER, "kept") == CLIPS_PER_SOUND
+    assert entry(counts, Sound.THROAT_CLEARING, "dropped") == {"too long": 1}
+    assert entry(counts, DelayCorpus.FLEURS, "dropped") == {"no lead-in": 1}
+    assert entry(counts, DelayCorpus.FLEURS, "kept") == 1
     assert "sniff" not in json.dumps(counts)
     ruled = next(
         cell
-        for cell in table["cells"]
+        for cell in map(mapping, sequence(table, "cells"))
         if (cell["duration_windows"], cell["restart_run"]) == (13, 5)
     )
-    assert set(ruled["false_holds"]) == {
+    assert set(mapping(ruled, "false_holds")) == {
         "backchannel",
         "backchannel pair",
         "laughter",
@@ -341,15 +348,15 @@ def test_the_probe_prints_a_row_for_every_cell_with_the_counts_of_what_it_read(
         "throatclearing",
         "throatclearing pair",
     }
-    assert ruled["backchannel_by_label"].keys() == {"alone", "overlapped"}
-    assert ruled["delay"]["ami english"]["count"] == 1
-    assert ruled["delay"]["fleurs german"]["count"] == 1
+    assert mapping(ruled, "backchannel_by_label").keys() == {"alone", "overlapped"}
+    assert entry(ruled, "delay", "ami english", "count") == 1
+    assert entry(ruled, "delay", "fleurs german", "count") == 1
 
 
 def test_a_delay_row_counts_the_windows_of_the_duration_from_the_onset(
     monkeypatch: pytest.MonkeyPatch,
     cache: Path,
-    sources: object,
+    sources: probe_sustained_speech.Sources,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(figures, "MINIMUM_KEPT", SMALL_MINIMUMS)
@@ -357,58 +364,66 @@ def test_a_delay_row_counts_the_windows_of_the_duration_from_the_onset(
     table, _ = run(cache, sources, capsys)
 
     by_duration = {
-        cell["duration_windows"]: cell["delay"]["ami english"]["median"]
-        for cell in table["cells"]
+        entry(cell, "duration_windows"): entry(cell, "delay", "ami english", "median")
+        for cell in map(mapping, sequence(table, "cells"))
         if cell["restart_run"] == figures.RULED_CELL.restart_run
     }
     for duration, delay in by_duration.items():
+        assert isinstance(duration, int)
         assert delay == pytest.approx(
             duration * figures.WINDOW_SECONDS, abs=figures.WINDOW_SECONDS
         )
 
 
 def test_a_minimum_that_is_missed_ends_the_run_with_exit_3_naming_the_group(
-    cache: Path, sources: object, capsys: pytest.CaptureFixture[str]
+    cache: Path,
+    sources: probe_sustained_speech.Sources,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     table, exit_code = run(cache, sources, capsys)
 
-    assert exit_code == PROBE.MISSED_EXIT
-    assert Sound.BACKCHANNEL in table["missed"]
-    assert DelayCorpus.FLEURS in table["missed"]
+    assert exit_code == probe_sustained_speech.MISSED_EXIT
+    assert Sound.BACKCHANNEL in sequence(table, "missed")
+    assert DelayCorpus.FLEURS in sequence(table, "missed")
 
 
 def test_an_extra_file_is_read_only_while_a_minimum_is_missed(
     monkeypatch: pytest.MonkeyPatch,
     cache: Path,
-    sources: object,
+    sources: probe_sustained_speech.Sources,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(figures, "MINIMUM_KEPT", SMALL_MINIMUMS)
-    extra = PROBE.Pinned("extra.tar", "https://example.invalid", None)
+    extra = probe_sustained_speech.Pinned("extra.tar", "https://example.invalid", None)
     with_extra = replace(sources, vocalsound_extra_shards=(extra,))
 
     table, exit_code = run(cache, with_extra, capsys)
 
     assert exit_code is None
-    assert {pinned["name"] for pinned in table["corpora"][1]["files"]} == {"shard.tar"}
+    assert {
+        entry(pinned, "name")
+        for pinned in sequence(sequence(table, "corpora")[1], "files")
+    } == {"shard.tar"}
 
 
 def test_an_extra_file_without_a_checksum_is_refused_when_a_minimum_needs_it(
-    cache: Path, sources: object
+    cache: Path, sources: probe_sustained_speech.Sources
 ) -> None:
-    extra = PROBE.Pinned("extra.tar", "https://example.invalid", None)
+    extra = probe_sustained_speech.Pinned("extra.tar", "https://example.invalid", None)
     with_extra = replace(sources, vocalsound_extra_shards=(extra,))
 
     with pytest.raises(SystemExit, match="no pinned sha256"):
-        PROBE.collect(cache, with_extra, fake_probabilities)
+        probe_sustained_speech.collect(cache, with_extra, fake_probabilities)
 
 
 def test_a_cached_file_that_is_not_the_pin_is_refused(cache: Path) -> None:
-    pinned = PROBE.Pinned("file.bin", "https://example.invalid", sha256_of(b"pinned"))
+    pinned = probe_sustained_speech.Pinned(
+        "file.bin", "https://example.invalid", sha256_of(b"pinned")
+    )
     (cache / "file.bin").write_bytes(b"tampered")
 
     with pytest.raises(SystemExit, match="is not the pinned"):
-        PROBE.fetch(cache, pinned)
+        probe_sustained_speech.fetch(cache, pinned)
 
 
 @pytest.mark.parametrize(
@@ -422,7 +437,7 @@ def test_a_cached_file_that_is_not_the_pin_is_refused(cache: Path) -> None:
 )
 def test_an_annotation_with_a_doctype_is_refused(document: bytes) -> None:
     with pytest.raises(DefusedXmlException):
-        PROBE.parse_xml(document)
+        probe_sustained_speech.parse_xml(document)
 
 
 @pytest.mark.parametrize(
@@ -435,7 +450,7 @@ def test_an_annotation_with_a_doctype_is_refused(document: bytes) -> None:
 def test_a_wav_of_either_supported_format_decodes_to_pcm16(
     wav: bytes, expected: int
 ) -> None:
-    rate, samples = PROBE.decode_wav(wav)
+    rate, samples = probe_sustained_speech.decode_wav(wav)
 
     assert rate == NATIVE_RATE
     assert samples.dtype == np.dtype("<i2")
@@ -448,7 +463,7 @@ def test_a_wav_with_two_channels_is_refused() -> None:
     wav = bytes(stereo)
 
     with pytest.raises(ValueError, match="2 channels"):
-        PROBE.decode_wav(wav)
+        probe_sustained_speech.decode_wav(wav)
 
 
 def test_a_wav_without_a_format_chunk_is_refused() -> None:
@@ -456,7 +471,7 @@ def test_a_wav_without_a_format_chunk_is_refused() -> None:
     nameless = wav[:12] + b"junk" + wav[16:]
 
     with pytest.raises(ValueError, match="fmt"):
-        PROBE.decode_wav(nameless)
+        probe_sustained_speech.decode_wav(nameless)
 
 
 def test_a_file_that_is_not_cached_is_downloaded_into_the_cache_once(
@@ -467,9 +482,11 @@ def test_a_file_that_is_not_cached_is_downloaded_into_the_cache_once(
     (origin / "file.bin").write_bytes(b"corpus")
 
     with served_over_http(origin) as (base, requests):
-        pinned = PROBE.Pinned("file.bin", f"{base}/file.bin", sha256_of(b"corpus"))
-        first = PROBE.fetch(cache, pinned)
-        second = PROBE.fetch(cache, pinned)
+        pinned = probe_sustained_speech.Pinned(
+            "file.bin", f"{base}/file.bin", sha256_of(b"corpus")
+        )
+        first = probe_sustained_speech.fetch(cache, pinned)
+        second = probe_sustained_speech.fetch(cache, pinned)
 
     assert first == second == b"corpus"
     assert requests == ["/file.bin"]
@@ -482,7 +499,7 @@ def test_a_wav_of_a_format_the_probe_does_not_read_is_refused() -> None:
     wav = bytes(ulaw)
 
     with pytest.raises(ValueError, match="format 7"):
-        PROBE.decode_wav(wav)
+        probe_sustained_speech.decode_wav(wav)
 
 
 def test_a_tar_member_outside_its_directory_is_refused() -> None:
@@ -494,24 +511,24 @@ def test_a_tar_member_outside_its_directory_is_refused() -> None:
     archive_bytes = buffer.getvalue()
 
     with pytest.raises(tarfile.FilterError):
-        list(PROBE.tar_members(archive_bytes, "r:"))
+        list(probe_sustained_speech.tar_members(archive_bytes, "r:"))
 
 
 def test_the_command_line_names_the_cache_and_the_probe_runs_over_it(
     monkeypatch: pytest.MonkeyPatch, cache: Path
 ) -> None:
-    ran = []
+    ran: list[Namespace] = []
     monkeypatch.setattr(sys, "argv", ["probe_sustained_speech", "--cache", str(cache)])
-    monkeypatch.setattr(PROBE, "probe", ran.append)
+    monkeypatch.setattr(probe_sustained_speech, "probe", ran.append)
 
-    PROBE.main()
+    probe_sustained_speech.main()
 
     assert [arguments.cache for arguments in ran] == [cache]
 
 
 def test_the_command_line_refuses_to_run_without_a_cache() -> None:
     with pytest.raises(SystemExit):
-        PROBE.parse_arguments([])
+        probe_sustained_speech.parse_arguments([])
 
 
 def test_the_command_line_refuses_a_cache_that_is_not_a_directory(
@@ -521,6 +538,6 @@ def test_the_command_line_refuses_a_cache_that_is_not_a_directory(
     arguments = ["--cache", str(missing)]
 
     with pytest.raises(SystemExit):
-        PROBE.parse_arguments(arguments)
+        probe_sustained_speech.parse_arguments(arguments)
 
     assert not missing.exists()

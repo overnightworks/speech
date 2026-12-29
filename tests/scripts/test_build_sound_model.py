@@ -15,12 +15,13 @@ import types
 import urllib.error
 import wave
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import numpy as np
 import pytest
 
 from speech_service import pcm, sound_events
+from tests.support.answer_support import returning
 from tests.support.http_tree_support import (
     Fault,
     answer,
@@ -39,6 +40,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
+    import numpy.typing as npt
+
 
 class _EnvironmentAtImport(importlib.abc.MetaPathFinder, importlib.abc.Loader):
     """Stands in for onnxruntime and records the variable when it is imported."""
@@ -54,12 +57,14 @@ class _EnvironmentAtImport(importlib.abc.MetaPathFinder, importlib.abc.Loader):
         self.seen = os.environ.get("ORT_DISABLE_TELEMETRY")
         return importlib.machinery.ModuleSpec(name, self)
 
+    @override
     def create_module(
-        self, _spec: importlib.machinery.ModuleSpec
+        self, spec: importlib.machinery.ModuleSpec
     ) -> types.ModuleType | None:
         return None
 
-    def exec_module(self, _module: types.ModuleType) -> None:
+    @override
+    def exec_module(self, module: types.ModuleType) -> None:
         return None
 
 
@@ -349,11 +354,9 @@ def faked_build(
         onnx.write_bytes(b"onnx")
         onnx.with_name(f"{onnx.name}.data").write_bytes(b"weights")
 
-    monkeypatch.setattr(script, "pytorch_model", lambda _source: object())
+    monkeypatch.setattr(script, "pytorch_model", returning(object()))
     monkeypatch.setattr(script, "convert", convert)
-    monkeypatch.setattr(
-        script, "worst_difference", lambda _model, _onnx, _windows, _labels: 0.0
-    )
+    monkeypatch.setattr(script, "worst_difference", returning(0.0))
     return script
 
 
@@ -381,9 +384,7 @@ def test_build_refuses_an_onnx_that_differs_from_pytorch(
     destination: Path,
 ) -> None:
     monkeypatch.setattr(
-        faked_build,
-        "worst_difference",
-        lambda _model, _onnx, _windows, _labels: faked_build.TOLERANCE * 2,
+        faked_build, "worst_difference", returning(faked_build.TOLERANCE * 2)
     )
     with pytest.raises(RuntimeError, match="differs from PyTorch"):
         faked_build.build(destination)
@@ -435,7 +436,7 @@ def test_the_clips_windows_are_the_services_windows_of_the_clip(
     with wave.open(str(script.REFERENCE_CLIP), "rb") as reader:
         pcm_bytes = reader.readframes(reader.getnframes())
     hop_bytes = sound_events.HOP_SAMPLES * 2
-    served = []
+    served: list[npt.NDArray[np.float32]] = []
     for start in range(0, len(pcm_bytes), hop_bytes):
         stream.add(pcm_bytes[start : start + hop_bytes])
         window = stream.next_window()
@@ -450,7 +451,7 @@ def test_the_clips_windows_are_the_services_windows_of_the_clip(
     )
 
 
-def _scores(*values: float, shape: tuple[int, ...] = (1, 2)) -> np.ndarray:
+def _scores(*values: float, shape: tuple[int, ...] = (1, 2)) -> npt.NDArray[np.float32]:
     return np.array(values, dtype=np.float32).reshape(shape)
 
 
