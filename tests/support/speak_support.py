@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from httpx2 import Response as ClientResponse
-    from starlette.responses import Response, StreamingResponse
+    from starlette.responses import Response
     from starlette.types import Message, Scope
 
     from speech_service.admission_gate import AdmissionGate, Lease
@@ -114,7 +114,7 @@ def speak_response(runtime: Runtime, voice: VoiceId = VoiceId.THORSTEN) -> Respo
     return asyncio.run(route.endpoint(Request(speak_scope(), receive)))
 
 
-def response_body(response: StreamingResponse) -> bytes:
+def response_body(response: Response) -> bytes:
     async def deliver() -> bytes:
         messages: list[Message] = []
         never = asyncio.Event()
@@ -208,10 +208,16 @@ def sse_events(body: bytes) -> list[dict[str, object]]:
 def sse_audio(events: list[dict[str, object]]) -> bytes:
     """The audio the `AudioEventType.DELTA` events carry, in order."""
     return b"".join(
-        base64.b64decode(str(event["audio"]))
+        base64.b64decode(_delta_audio(event))
         for event in events
         if event["type"] == AudioEventType.DELTA
     )
+
+
+def _delta_audio(event: dict[str, object]) -> str:
+    audio = event["audio"]
+    assert isinstance(audio, str), f"a delta event's audio is a {type(audio).__name__}"
+    return audio
 
 
 def wav_body(messages: Sequence[Message]) -> bytes:
