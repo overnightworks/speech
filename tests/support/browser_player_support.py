@@ -71,6 +71,7 @@ if TYPE_CHECKING:
     from tests.support.player_snapshot_support import (
         PauseAtResult,
         PlayerSnapshot,
+        SoundStart,
         StepReply,
     )
 
@@ -580,11 +581,16 @@ def peaks_wholly_between(
     ]
 
 
-def start_of(seen: PlayerSnapshot, sound: int = 0) -> float:
-    """The context time at which the app's sound number `sound` starts."""
+def sound_start(seen: PlayerSnapshot, sound: int = 0) -> SoundStart:
+    """Where the app's sound number `sound` started; fails before it did."""
     start = seen["sounds"][sound]["start"]
     assert start is not None, f"sound {sound} has not started"
-    return start["contextTime"]
+    return start
+
+
+def start_of(seen: PlayerSnapshot, sound: int = 0) -> float:
+    """The context time at which the app's sound number `sound` starts."""
+    return sound_start(seen, sound)["contextTime"]
 
 
 def heard_start_of(seen: PlayerSnapshot, sound: int = 0) -> float:
@@ -642,6 +648,27 @@ def reversal_peaks(seen: PlayerSnapshot, first: str, second: str) -> list[float]
 def result_of(seen: PlayerSnapshot, call: int = 0) -> PauseAtResult | None:
     """What the app's `call`-th `pauseAt` resolved with, None while it waits."""
     return seen["pauseAts"][call]["result"]
+
+
+def resolved_result(seen: PlayerSnapshot, call: int = 0) -> PauseAtResult:
+    """What the app's `call`-th `pauseAt` resolved with; fails while it waits."""
+    result = result_of(seen, call)
+    assert result is not None, f"pauseAt call {call} has not resolved"
+    return result
+
+
+def held_seconds(seen: PlayerSnapshot) -> float:
+    """The position the app's first `pauseAt` says it held at."""
+    result = resolved_result(seen)
+    assert "playedSeconds" in result, f"pauseAt resolved without a position: {result}"
+    return result["playedSeconds"]
+
+
+def played_seconds_of(seen: PlayerSnapshot, sound: int = 0) -> float:
+    """The seconds the app was told sound number `sound` played; fails before."""
+    seconds = seen["sounds"][sound]["playedSeconds"]
+    assert seconds is not None, f"sound {sound} reports no played seconds"
+    return seconds
 
 
 def hold_point_of(seen: PlayerSnapshot, sound: int = 0) -> float:

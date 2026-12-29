@@ -64,6 +64,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from httpx2 import Response
+    from starlette.types import Message
 
     from speech_service.admission_gate import Lease
     from tests.support.identity_support import SigningKey
@@ -120,11 +121,19 @@ def _answers(response: Response, expected: tuple[int, RefusalCode]) -> None:
     assert challenge == ("Bearer" if status == HTTP_401_UNAUTHORIZED else None)
 
 
+def _no_tokens(_person: str) -> tuple[None, None]:
+    return None, None
+
+
+def _person_for_both(person: str) -> tuple[str, str]:
+    return person, person
+
+
 @pytest.mark.parametrize(
     ("tokens", "expected"),
     [
-        pytest.param(lambda _person: (None, None), UNAUTHORIZED, id="no-tokens"),
-        pytest.param(lambda person: (person, person), FORBIDDEN, id="wrong-kind"),
+        pytest.param(_no_tokens, UNAUTHORIZED, id="no-tokens"),
+        pytest.param(_person_for_both, FORBIDDEN, id="wrong-kind"),
     ],
 )
 def test_a_caller_refused_by_identity_is_not_told_the_body_is_too_large(
@@ -192,23 +201,23 @@ def test_a_missing_token_is_unauthorized(sent: str) -> None:
 
 def _expired(token: str, clocks: Clocks) -> str:
     now = int(clocks.wall())
-    return altered(token, iat=now - 2 * PAST_SECONDS, exp=now - PAST_SECONDS)
+    return altered(token, {"iat": now - 2 * PAST_SECONDS, "exp": now - PAST_SECONDS})
 
 
 def _without_role(token: str, _clocks: Clocks) -> str:
-    return altered(token, realm_access={"roles": []})
+    return altered(token, {"realm_access": {"roles": []}})
 
 
 def _unregistered(token: str, _clocks: Clocks) -> str:
-    return altered(token, azp="stranger-client", client_id="stranger-client")
+    return altered(token, {"azp": "stranger-client", "client_id": "stranger-client"})
 
 
 def _remove(claim: str) -> Callable[[str, Clocks], str]:
-    return lambda token, _clocks: altered(token, **{claim: ABSENT})
+    return lambda token, _clocks: altered(token, {claim: ABSENT})
 
 
 def _set(**claims: object) -> Callable[[str, Clocks], str]:
-    return lambda token, _clocks: altered(token, **claims)
+    return lambda token, _clocks: altered(token, claims)
 
 
 def _signed_by(key: SigningKey, key_identifier: str) -> Callable[[str, Clocks], str]:
@@ -258,7 +267,7 @@ def test_a_person_group_claim_of_null_is_unauthorized() -> None:
     issuer = Issuer()
     workload, person = issuer.tokens()
 
-    response = issuer.speak(workload, altered(person, groups=None))
+    response = issuer.speak(workload, altered(person, {"groups": None}))
 
     _answers(response, UNAUTHORIZED)
 
@@ -310,7 +319,7 @@ def test_a_workload_token_that_lives_301_seconds_is_served() -> None:
     now = int(issuer.clocks.wall())
 
     response = issuer.speak(
-        altered(workload, iat=now, exp=now + 301),
+        altered(workload, {"iat": now, "exp": now + 301}),
         person,
     )
 
@@ -332,7 +341,9 @@ def test_a_person_in_a_subgroup_of_the_app_group_is_served() -> None:
 
     response = issuer.speak(
         workload,
-        altered(person, groups=[f"{MINTING.app_group}/players", MINTING.service_group]),
+        altered(
+            person, {"groups": [f"{MINTING.app_group}/players", MINTING.service_group]}
+        ),
     )
 
     assert response.status_code == HTTP_200_OK
@@ -413,14 +424,14 @@ def test_a_refused_identity_never_reads_the_body() -> None:
     """WIRE-16: a refused identity never reads the body."""
     app = speak_app()
     received = False
-    sent: list[dict[str, object]] = []
+    sent: list[Message] = []
 
-    async def receive() -> dict[str, object]:
+    async def receive() -> Message:
         nonlocal received
         received = True
         return {"type": "http.request", "body": b"{}", "more_body": False}
 
-    async def send(message: dict[str, object]) -> None:
+    async def send(message: Message) -> None:
         sent.append(message)
 
     asyncio.run(app(speak_scope({}), receive, send))
@@ -531,7 +542,7 @@ def _forbidden_causes() -> list[Response]:
     workload, person = issuer.tokens()
     return [
         issuer.speak(person, person),
-        issuer.speak(workload, altered(person, groups=[MINTING.app_group])),
+        issuer.speak(workload, altered(person, {"groups": [MINTING.app_group]})),
     ]
 
 

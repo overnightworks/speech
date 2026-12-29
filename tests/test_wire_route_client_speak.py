@@ -63,9 +63,9 @@ from wav_audio import WAV_HEADER_BYTES
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Iterator
+    from collections.abc import AsyncGenerator, Iterator
 
-    from speech_client.speak import MarkedStreamItem, SpeakOutcome, SpeakStreamItem
+    from speech_client.speak import MarkedStreamItem, SpeakOutcome
     from speech_client.voice_preference import PreferenceStreamItem
 
 DEADLINE_SECONDS = 0.5
@@ -106,7 +106,7 @@ def _speak_stream(
 @asynccontextmanager
 async def _serving(
     voice: FakeSpeaking | GatedSpeaking,
-) -> AsyncIterator[TcpServer]:
+) -> AsyncGenerator[TcpServer]:
     """Serve `voice` over TCP; open every gate on exit so the server can stop."""
     async with serving_over_tcp(speaking_runtime(voice)) as server:
         try:
@@ -354,8 +354,9 @@ def test_the_stream_carries_the_wav_and_ends_with_the_exact_seconds() -> None:
     spoken = _over_the_service(FakeSpeaking())
     assert isinstance(spoken, Spoken)
 
-    *chunks, end = streamed
-    assert all(isinstance(chunk, SpokenChunk) for chunk in chunks)
+    *items, end = streamed
+    chunks = [item for item in items if isinstance(item, SpokenChunk)]
+    assert chunks == items
     assert b"".join(chunk.wav for chunk in chunks) == spoken.audio
     assert isinstance(end, Finished)
     pcm = spoken.audio.split(b"data", 1)[1][4:]  # after the chunk id and size
@@ -368,7 +369,7 @@ def test_the_stream_hands_over_the_first_audio_while_the_voice_still_renders() -
     """WIRE-90: a player may play the chunks as they arrive."""
     voice = GatedSpeaking(hold_last_chunk=True)
 
-    async def scenario() -> tuple[bool, list[SpeakStreamItem]]:
+    async def scenario() -> tuple[bool, list[MarkedStreamItem]]:
         async with _serving(voice) as server:
             voice.release_first_step.set()
             stream = _speak_stream(_bounds(server.base_url))
@@ -434,7 +435,7 @@ def test_a_stream_the_service_aborted_ends_cut_and_never_finished(
 
 
 def test_a_voice_that_is_not_offered_is_refused_before_any_audio() -> None:
-    async def scenario() -> list[SpeakStreamItem]:
+    async def scenario() -> list[MarkedStreamItem]:
         async with _serving(FakeSpeaking()) as server:
             return await asyncio.to_thread(
                 lambda: list(_speak_stream(_bounds(server.base_url), RYAN_SPEECH))
@@ -449,7 +450,7 @@ def test_a_voice_that_is_not_offered_is_refused_before_any_audio() -> None:
 
 
 def test_a_stream_past_the_cap_ends_over_the_cap() -> None:
-    async def scenario() -> list[SpeakStreamItem]:
+    async def scenario() -> list[MarkedStreamItem]:
         async with _serving(FakeSpeaking()) as server:
             return await asyncio.to_thread(
                 lambda: list(

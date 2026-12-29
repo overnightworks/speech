@@ -33,7 +33,7 @@ from speech_service.config import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
     from pathlib import Path
 
     from speech_client.hearing import TokenSource
@@ -251,14 +251,14 @@ def valid_headers(
 
 def altered(
     token: str,
+    claims: Mapping[str, object] | None = None,
     *,
     signed_by: SigningKey = DEFAULT_KEY,
     key_identifier: str | None = None,
-    **claims: object,
 ) -> str:
     """`token` with `claims` set (or removed, for `ABSENT`) and signed again."""
     body = jwt.decode(token, options={"verify_signature": False})
-    for name, value in claims.items():
+    for name, value in (claims or {}).items():
         if value is ABSENT:
             body.pop(name, None)
         else:

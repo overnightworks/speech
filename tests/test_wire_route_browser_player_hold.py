@@ -54,6 +54,7 @@ from tests.support.browser_player_support import (
     peaks_inside,
     peaks_outside_edges,
     peaks_wholly_between,
+    played_seconds_of,
     quantum_seconds,
     ramp_end,
     result_of,
@@ -303,7 +304,7 @@ def test_a_streamed_sound_first_heard_in_the_pause_ramp_reports_its_start_and_pl
     assert paused_at <= first_heard["contextTime"] < ramp_end(seen, 0)
     assert starts(seen) == ["playing"]
     assert ends(seen) == ["muted" if then == "mute" else "stopped"]
-    assert seen["sounds"][0]["playedSeconds"] > 0
+    assert played_seconds_of(seen) > 0
 
 
 def test_pause_and_resume_on_an_idle_player_report_and_start_nothing(
@@ -423,13 +424,15 @@ def test_a_streamed_body_that_arrives_after_a_stop_is_not_scheduled(
 
     assert ends(seen) == ["stopped"]
     assert len(seen["scheduledChunks"]) == 1
-    assert seen["sounds"][0]["playedSeconds"] < LEAD_SECONDS
+    assert played_seconds_of(seen) < LEAD_SECONDS
 
 
 def test_stop_while_paused_ends_every_sound_at_once_and_a_later_one_waits_for_resume(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
+    async def scenario() -> tuple[
+        list[str | None] | None, PlayerSnapshot, PlayerSnapshot
+    ]:
         async with stepped(tmp_path) as stage:
             await stage.hear(url(LONG), url(SHORT))
             await stage.paused()
@@ -439,11 +442,11 @@ def test_stop_while_paused_ends_every_sound_at_once_and_a_later_one_waits_for_re
             await stage.stand_still_for(STRETCH_SECONDS)
             while_paused = await stage.snapshot()
             await stage.act("resume")
-            return {**while_paused, "atStop": at_stop}, await stage.finish()
+            return at_stop, while_paused, await stage.finish()
 
-    while_paused, seen = asyncio.run(scenario())
+    at_stop, while_paused, seen = asyncio.run(scenario())
 
-    assert while_paused["atStop"] == ["stopped", "stopped"]
+    assert at_stop == ["stopped", "stopped"]
     assert starts(while_paused)[2] is None
     assert ends(seen) == ["stopped", "stopped", "played"]
 
@@ -702,7 +705,7 @@ def test_muting_while_paused_ends_the_sound_at_once_and_clears_the_pause(
 def test_close_while_paused_ends_the_sound_at_once_and_closes_the_context(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> PlayerSnapshot:
+    async def scenario() -> tuple[PlayerSnapshot, list[str | None] | None]:
         async with stepped(tmp_path) as stage:
             await stage.hear(url(LONG))
             await stage.paused()
@@ -710,11 +713,11 @@ def test_close_while_paused_ends_the_sound_at_once_and_closes_the_context(
             at_close = (await stage.snapshot())["endedAtAction"]
             await stage.until(f"s.contextStates.every(state => state === '{CLOSED}')")
             await stage.stand_still_for(STRETCH_SECONDS)
-            return {**await stage.snapshot(), "atClose": at_close}
+            return await stage.snapshot(), at_close
 
-    seen = asyncio.run(scenario())
+    seen, at_close = asyncio.run(scenario())
 
-    assert seen["atClose"] == ["stopped"]
+    assert at_close == ["stopped"]
     assert ends(seen) == ["stopped"]
     assert seen["contextStates"] == [CLOSED]
 

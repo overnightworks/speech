@@ -58,7 +58,7 @@ pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
     import threading
-    from collections.abc import AsyncIterator, Mapping
+    from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 
 _SPEAK_BODY = speak_body()
 _OPUS_BODY = speak_body(response_format=ResponseFormat.OPUS)
@@ -90,7 +90,7 @@ class _OggPage(NamedTuple):
 
 def _ogg_pages(data: bytes) -> list[_OggPage]:
     """The whole pages in `data`, read from the bytes."""
-    pages = []
+    pages: list[_OggPage] = []
     position = 0
     while position + 27 <= len(data):
         assert data[position : position + 4] == b"OggS"
@@ -119,7 +119,7 @@ def _opus_comments(tags: bytes) -> list[str]:
     position = 12 + vendor_size
     (count,) = struct.unpack_from("<I", tags, position)
     position += 4
-    comments = []
+    comments: list[str] = []
     for _ in range(count):
         (size,) = struct.unpack_from("<I", tags, position)
         comments.append(tags[position + 4 : position + 4 + size].decode())
@@ -129,16 +129,17 @@ def _opus_comments(tags: bytes) -> list[str]:
 
 def _decoded_opus(body: bytes) -> tuple[int, int, float]:
     """Channels, rate and seconds of the audio in an Ogg Opus `body`."""
-    with av.open(io.BytesIO(body)) as container:
+    with av.open(io.BytesIO(body), "r") as container:
         stream = container.streams.audio[0]
         samples = sum(
             frame.samples for frame in container.decode(stream) if frame.samples
         )
-        return stream.codec_context.channels, stream.rate, samples / stream.rate
+        rate = stream.codec_context.sample_rate
+        return stream.codec_context.channels, rate, samples / rate
 
 
 @asynccontextmanager
-async def _gates_released(voice: GatedSpeaking) -> AsyncIterator[None]:
+async def _gates_released(voice: GatedSpeaking) -> AsyncGenerator[None]:
     """Open the gates on exit, so a failed assertion still lets the server stop."""
     try:
         yield

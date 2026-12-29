@@ -34,7 +34,7 @@ from tests.support.tcp_server_support import serving_over_tcp
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from speech_client.speak import MarkedStreamItem, SpeakStreamItem
     from speech_client.voice_preference import (
@@ -102,7 +102,7 @@ def _marked_preference(
     )
 
 
-def _audio(items: list[MarkedStreamItem]) -> bytes:
+def _audio(items: Sequence[MarkedStreamItem]) -> bytes:
     return b"".join(item.wav for item in items if isinstance(item, SpokenChunk))
 
 

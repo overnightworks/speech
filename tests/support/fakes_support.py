@@ -221,6 +221,9 @@ class GatedSpeaking:
             with self._lock:
                 self.active_syntheses -= 1
 
+    def close(self) -> None:
+        """The in-memory fake owns no external resources."""
+
 
 class GatedEngine(FakeSpeaking):
     """An engine whose load and close each wait for a gate, and whose close may fail."""

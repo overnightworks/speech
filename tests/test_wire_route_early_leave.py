@@ -29,6 +29,7 @@ from tests.support.identity_support import (
     valid_headers,
     valid_token_source,
 )
+from tests.support.log_support import log_field
 from tests.support.speak_support import app_over, speak_app, speak_scope
 from tests.support.tcp_server_support import serving_asgi
 from tests.support.transcription_support import hear_runtime
@@ -36,10 +37,10 @@ from tests.support.transcription_support import hear_runtime
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
     from starlette.datastructures import Headers
-    from starlette.types import ASGIApp, Receive, Scope, Send
+    from starlette.types import ASGIApp, Message, Receive, Scope, Send
     from webauth.service_callers import PersonCaller
 
     from speech_client.wire import RefusalCode
@@ -60,7 +61,7 @@ class _Failures(logging.Handler):
 
 
 @contextmanager
-def _failures_logged() -> Iterator[_Failures]:
+def _failures_logged() -> Generator[_Failures]:
     failures = _Failures()
     root = logging.getLogger()
     uvicorn_errors = logging.getLogger("uvicorn.error")
@@ -92,12 +93,13 @@ class _AdmissionHeldOpen:
     """Real callers whose admission waits, once checked, until `go_on` is set."""
 
     def __init__(self, callers: SpeechCallers) -> None:
-        self._callers = callers
+        self._admit = callers.admit
         self.checked = asyncio.Event()
         self.go_on = asyncio.Event()
+        callers.admit = self.admit
 
     async def admit(self, headers: Headers) -> PersonCaller | RefusalCode:
-        admitted = await self._callers.admit(headers)
+        admitted = await self._admit(headers)
         self.checked.set()
         await self.go_on.wait()
         return admitted
@@ -159,8 +161,9 @@ async def _second_hearing_first_event(base_url: str) -> object:
 
 def test_a_client_that_leaves_as_the_accept_is_sent_causes_no_crash_log() -> None:
     async def scenario() -> tuple[list[logging.LogRecord], object]:
-        admission = _AdmissionHeldOpen(valid_callers())
-        app = create_control_app(Settings(), hear_runtime(FakeHearing()), admission)
+        callers = valid_callers()
+        admission = _AdmissionHeldOpen(callers)
+        app = create_control_app(Settings(), hear_runtime(FakeHearing()), callers)
         watched = _FirstUpgradeWatched(app)
         async with serving_asgi(watched) as base_url:
             with _failures_logged() as failures:
@@ -208,10 +211,10 @@ def test_a_client_that_leaves_before_its_body_is_read_ends_the_speak_line_quietl
 ) -> None:
     caplog.set_level(logging.INFO)
 
-    async def leave_at_once() -> dict[str, object]:
+    async def leave_at_once() -> Message:
         return {"type": "http.disconnect"}
 
-    async def send(_message: dict[str, object]) -> None:
+    async def send(_message: Message) -> None:
         return None
 
     async def scenario() -> list[logging.LogRecord]:
@@ -224,4 +227,4 @@ def test_a_client_that_leaves_before_its_body_is_read_ends_the_speak_line_quietl
     lines = [r for r in caplog.records if r.getMessage() == "speak.ended"]
 
     assert [record.getMessage() for record in failures] == []
-    assert [line.outcome for line in lines] == ["cancelled"]
+    assert [log_field(line, "outcome", str) for line in lines] == ["cancelled"]
