@@ -45,9 +45,10 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import http.client
-import importlib.util
+import importlib
 import json
 import os
+import runpy
 import sys
 import tempfile
 import time
@@ -56,22 +57,25 @@ import urllib.request
 import wave
 from http import HTTPStatus
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 import numpy as np
 
 # onnxruntime reads the switch at import: set after it, its telemetry still connects.
 os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
-# Loaded at the start, so a broken install fails before any download. An import
-# statement is refused here: TID253 stays on for the function imports of torch
-# and models (PLC0415).
-onnxruntime = importlib.import_module("onnxruntime")
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     import numpy.typing as npt
+    import onnxruntime
     import torch
+    from models.prediction_wrapper import PredictionsWrapper
+else:
+    # Loaded at the start, so a broken install fails before any download. An import
+    # statement is refused here: TID253 stays on for the function imports of torch
+    # and models (PLC0415).
+    onnxruntime = importlib.import_module("onnxruntime")
 
 type Samples = npt.NDArray[np.float32]
 
@@ -161,7 +165,7 @@ def may_pass(error: OSError | http.client.HTTPException) -> bool:
         return isinstance(error.reason, OSError)
     if isinstance(error, http.client.BadStatusLine):
         # Without its newline the status line broke off; with it, it is an answer.
-        return not error.line.endswith("\n")
+        return not str(error.args[0]).endswith("\n")
     return isinstance(error, (OSError, http.client.IncompleteRead))
 
 
@@ -212,15 +216,11 @@ def fetch_source(source: Path) -> None:
 
 def class_names(source: Path) -> list[str]:
     """PretrainedSED's strong class names, in the model's output order."""
-    spec = importlib.util.spec_from_file_location(
-        "audioset_classes", source / "data_util" / "audioset_classes.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return list(module.as_strong_train_classes)
+    classes = runpy.run_path(str(source / "data_util" / "audioset_classes.py"))
+    return list(classes["as_strong_train_classes"])
 
 
-def pytorch_model(source: Path) -> torch.nn.Module:
+def pytorch_model(source: Path) -> PredictionsWrapper:
     """The repository's model with its checkpoint, mel front end included."""
     sys.path.insert(0, str(source))
     import models.prediction_wrapper as wrapper
@@ -237,7 +237,7 @@ def pytorch_model(source: Path) -> torch.nn.Module:
         ).eval()
 
 
-def convert(model: torch.nn.Module, onnx: Path) -> None:
+def convert(model: PredictionsWrapper, onnx: Path) -> None:
     """Export the model's scores for one window to `onnx`."""
     import torch
 
@@ -271,7 +271,7 @@ def reference_windows() -> list[Samples]:
             message = f"{REFERENCE_CLIP} is not 16 kHz mono PCM16"
             raise RuntimeError(message)
         samples = np.frombuffer(clip.readframes(clip.getnframes()), dtype="<i2")
-    audio = samples.astype(np.float32) / 32768
+    audio = samples.astype(np.float32) / np.float32(32768)
     starts = range(0, len(audio) - WINDOW_SAMPLES + 1, HOP_SAMPLES)
     return [*noise.astype(np.float32), *(audio[s : s + WINDOW_SAMPLES] for s in starts)]
 
@@ -289,7 +289,7 @@ def score_difference(found: Samples, expected: Samples, labels: int) -> float:
 
 
 def worst_difference(
-    model: torch.nn.Module, onnx: Path, windows: list[Samples], labels: int
+    model: PredictionsWrapper, onnx: Path, windows: list[Samples], labels: int
 ) -> float:
     """The largest score difference between the ONNX and the PyTorch model."""
     import torch
@@ -306,7 +306,7 @@ def worst_difference(
             expected = torch.sigmoid(
                 model(model.mel_forward(torch.from_numpy(window[None])))[0]
             ).numpy()
-        worst = max(worst, score_difference(found, expected, labels))
+        worst = max(worst, score_difference(cast("Samples", found), expected, labels))
     return worst
 
 

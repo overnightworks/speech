@@ -96,14 +96,7 @@ include = [
     "packages/client/tests/test_wav_head.py",
     "providers/provider-contract",
     "quality/stubs",
-    "scripts/contract_client.py",
-    "scripts/generate_browser_wire.py",
-    "scripts/image_stack.py",
-    "scripts/prove_speech.py",
-    "scripts/shipped_catalogue.py",
-    "scripts/speaking_figures.py",
-    "scripts/voice_lines.py",
-    "scripts/wav_audio.py",
+    "scripts",
     "src",
     "tests/conftest.py",
     "tests/fixtures/image/inspect_image.py",
@@ -221,6 +214,8 @@ convention = "google"
 "tests/test_service_hearing.py" = ["TID253"]
 "tests/test_voice_activity.py" = ["TID253"]
 "tests/test_whisper_hearing_language.py" = ["TID253"]
+# A stub is never loaded, so what it imports costs nothing at a start.
+"quality/stubs/**" = ["TID253"]
 # Asserts are the tests' checks; a test function's name is its documentation.
 # The tests start the service and the servers as subprocesses with fixed argv.
 "tests/**" = ["S101", "S603", "D103"]

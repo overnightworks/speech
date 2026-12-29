@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
+    import subprocess
     from collections.abc import Callable
 
 from image_gpu_voice import cell_gpu_voice_not_offered, cell_gpu_voice_offered
@@ -259,8 +260,9 @@ def cell_refusals(session: Session) -> None:
         service_group=f"{session.config.identity.service_group}-outside",
     )
     pair = session.pair(outside)
+    no_headers: dict[str, str] = {}
     cases = [
-        ("no token", {}, session.speaker.voice, RefusalCode.UNAUTHORIZED),
+        ("no token", no_headers, session.speaker.voice, RefusalCode.UNAUTHORIZED),
         (
             "a token outside the group",
             speech_request_headers(pair),
@@ -382,8 +384,9 @@ def cell_hearing_refusals(session: Session, wav: bytes) -> None:
         service_group=f"{session.config.identity.service_group}-outside",
     )
     pair = session.pair(outside)
+    no_headers: dict[str, str] = {}
     cases = [
-        ("no token", {}, HEARING_LANGUAGE, RefusalCode.UNAUTHORIZED),
+        ("no token", no_headers, HEARING_LANGUAGE, RefusalCode.UNAUTHORIZED),
         (
             "a token outside the group",
             speech_request_headers(pair),
@@ -750,7 +753,7 @@ def prove() -> None:
 def build_then_drive(
     arguments: list[str],
     build: Callable[[str], None] = cell_build,
-    remove: Callable[[str], None] = remove_image,
+    remove: Callable[[str], subprocess.CompletedProcess[str] | None] = remove_image,
     drive: Callable[..., int] = run_under_probe_run,
     which: Callable[[str], str | None] = shutil.which,
 ) -> int:

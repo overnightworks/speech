@@ -55,6 +55,17 @@ def test_the_proof_caller_speaks_a_piper_voice(config: CallerConfig, app: str) -
     assert speaker.voice in PIPER_VOICES
 
 
+def test_a_key_set_address_without_a_host_is_refused(
+    config: CallerConfig, app: str
+) -> None:
+    hostless = config.model_copy(
+        update={"identity": config.identity.model_copy(update={"jwks_url": "/certs"})}
+    )
+
+    with pytest.raises(SystemExit, match=r"identity\.jwks_url names no host"):
+        judged.proof_caller(hostless, app)
+
+
 def test_the_english_voice_of_the_offer_is_a_piper_voice_that_speaks_english() -> None:
     voice = judged.first_english_voice()
 
