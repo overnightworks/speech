@@ -25,7 +25,7 @@ def has_ended(pid: int, *, within: float = 5) -> bool:
 
 
 def _live_group_members(group: int) -> list[int]:
-    members = []
+    members: list[int] = []
     for entry in Path("/proc").glob("[0-9]*/stat"):
         try:
             stat = entry.read_text(encoding="ascii")

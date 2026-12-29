@@ -19,12 +19,13 @@ from speech_qwen import server as server_module
 from speech_qwen.parent_death import install_parent_death_signal
 from speech_qwen.server import ServerStartError, fresh_socket_path
 from support.process_state import has_ended
-from support.worker_harness import start_fake_server
+from support.worker_harness import USER_ID, start_fake_server
 
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from typing import IO
 
 PR_SET_PDEATHSIG = 1
 PR_GET_PDEATHSIG = 2
@@ -35,8 +36,8 @@ def _start(mode: str, tmp_path: Path, *extra: str) -> server_module.Server:
     return start_fake_server(mode, tmp_path, *extra)
 
 
-def _start_and_stop(tmp_path: Path, **options: int) -> None:
-    process = start_fake_server("healthy", tmp_path, **options).process
+def _start_and_stop(tmp_path: Path, *, user_id: int = USER_ID) -> None:
+    process = start_fake_server("healthy", tmp_path, user_id=user_id).process
     process.kill()
     process.wait()
 
@@ -162,7 +163,11 @@ def test_an_entry_that_vanishes_during_the_cleanup_is_skipped(
     leftover = _wake_directory(shm, f"omni_shm_wake_{os.getuid()}_{os.getpid()}")
     vanished = shm / "omni_shm_vanished"
     # Another server removes the entry between the glob and the status read.
-    monkeypatch.setattr(Path, "glob", lambda *_: iter([vanished, leftover]))
+
+    def glob(*_: object) -> Iterator[Path]:
+        return iter([vanished, leftover])
+
+    monkeypatch.setattr(Path, "glob", glob)
 
     _start_and_stop(tmp_path)
 
@@ -206,18 +211,24 @@ def test_a_leftover_that_cannot_be_removed_stays_and_the_start_goes_on(
 
 
 def _run_harness(
-    role: str, tmp_path: Path, **streams: int | None
+    role: str,
+    tmp_path: Path,
+    *,
+    stdout: int | IO[str],
+    stderr: IO[str] | None = None,
 ) -> subprocess.Popen[str]:
     return subprocess.Popen(  # noqa: S603 - the harness is a file of these tests
         [sys.executable, str(_HARNESS), role, str(tmp_path)],
         text=True,
-        **streams,
+        stdout=stdout,
+        stderr=stderr,
     )
 
 
 def test_the_server_dies_with_its_worker(tmp_path: Path) -> None:
     (tmp_path / "shm").mkdir()
     with _run_harness("idle", tmp_path, stdout=subprocess.PIPE) as worker:
+        assert worker.stdout is not None
         server_pid = int(worker.stdout.readline())
 
         worker.kill()
@@ -232,6 +243,7 @@ def test_the_worker_ends_when_its_server_dies_after_the_start(
     (tmp_path / "shm").mkdir()
     with _run_harness("idle", tmp_path, stdout=subprocess.PIPE) as worker:
         try:
+            assert worker.stdout is not None
             os.kill(int(worker.stdout.readline()), signal.SIGKILL)
 
             assert worker.wait(timeout=10) != 0

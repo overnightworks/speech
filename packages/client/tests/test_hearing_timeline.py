@@ -269,7 +269,7 @@ def test_an_event_after_a_reconnect_is_on_the_hearings_timeline(
     first = reads(3, closes_with=DRAIN_CLOSE_CODE)
     second = says(event, then_close=1000)
 
-    async def scenario() -> list[object]:
+    async def scenario() -> list[SoundDetected | SpeechSustained]:
         tokens = Tokens(2)
         with serving(first, second) as fake:
             session = session_to(

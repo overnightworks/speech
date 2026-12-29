@@ -70,7 +70,13 @@ from speech_client.wire import Language, RefusalCode, refusal
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+    from collections.abc import (
+        AsyncGenerator,
+        Awaitable,
+        Callable,
+        Coroutine,
+        Mapping,
+    )
 
     from websockets.asyncio.client import ClientConnection
     from websockets.asyncio.server import ServerConnection
@@ -153,7 +159,7 @@ class _Session:
     def end(self) -> None:
         """The hop has ended; nothing is held here to drop."""
 
-    async def events(self) -> AsyncIterator[ServerEvent]:
+    async def events(self) -> AsyncGenerator[ServerEvent]:
         for index, event in enumerate(self._events):
             if self._ends_app is not None and index == len(self._events) - 1:
                 self._ends_app.set()
@@ -163,15 +169,18 @@ class _Session:
         self.outcome = self._ends
 
 
-async def _no_events(_: ServerEvent) -> None:
+async def _no_events(_: ServerEvent | Reconnected) -> None:
     return None
 
 
-def _collector() -> tuple[list[ServerEvent], Callable[[ServerEvent], Awaitable[None]]]:
+def _collector() -> tuple[
+    list[ServerEvent | Reconnected],
+    Callable[[ServerEvent | Reconnected], Awaitable[None]],
+]:
     """The events an app handler took, and the handler that takes them."""
-    seen: list[ServerEvent] = []
+    seen: list[ServerEvent | Reconnected] = []
 
-    async def take(event: ServerEvent) -> None:
+    async def take(event: ServerEvent | Reconnected) -> None:
         seen.append(event)
 
     return seen, take
@@ -182,7 +191,7 @@ async def _hop(
     session: _Session,
     *,
     app_ended: asyncio.Event | None = None,
-    on_event: object = _no_events,
+    on_event: Callable[[ServerEvent | Reconnected], Awaitable[None]] = _no_events,
     on_text: Callable[[str], None] | None = None,
 ) -> RelayOutcome:
     return await asyncio.wait_for(
@@ -522,7 +531,7 @@ def test_a_failure_of_the_apps_event_handling_is_raised_and_leaves_nothing_behin
 ):
     session = _Session([TranscriptDelta(item_id="i", delta="a")])
 
-    async def refuse(_: ServerEvent) -> None:
+    async def refuse(_: ServerEvent | Reconnected) -> None:
         message = "the app failed"
         raise RuntimeError(message)
 
@@ -608,7 +617,7 @@ async def _never_answers(reader: asyncio.StreamReader, _: object) -> None:
 
 
 @contextlib.asynccontextmanager
-async def _stalled_service() -> AsyncIterator[tuple[str, asyncio.Event]]:
+async def _stalled_service() -> AsyncGenerator[tuple[str, asyncio.Event]]:
     """A service that reads the first frame, then stops reading and never pings."""
     opened = asyncio.Event()
     released = asyncio.Event()
@@ -633,7 +642,7 @@ def _stalled_hop(
     app_ended: asyncio.Event,
     browser: _Browser | None = None,
     opening_seconds: float = OPENING_SECONDS,
-) -> Awaitable[RelayOutcome]:
+) -> Coroutine[None, None, RelayOutcome]:
     session = HearingSession(
         HearingBounds(
             service_url,

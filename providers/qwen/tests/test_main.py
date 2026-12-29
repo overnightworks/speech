@@ -125,14 +125,11 @@ def test_the_launcher_ties_itself_to_the_service_then_cleans_up_and_starts_the_s
 def test_the_launcher_asks_the_pinned_server_for_its_command_unless_given_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(
-        "speech_qwen.model.pinned_server_command",
-        lambda _cache, _socket: [
-            sys.executable,
-            "-c",
-            f"raise SystemExit({_SERVER_STATUS_OF_THE_PINNED_COMMAND})",
-        ],
-    )
+    def pinned(_cache: Path, _socket: Path) -> list[str]:
+        status = _SERVER_STATUS_OF_THE_PINNED_COMMAND
+        return [sys.executable, "-c", f"raise SystemExit({status})"]
+
+    monkeypatch.setattr("speech_qwen.model.pinned_server_command", pinned)
 
     arguments = _arguments(tmp_path, parent=1)
 
@@ -178,7 +175,14 @@ def test_the_launcher_raises_its_servers_killing_signal_at_itself(
 ) -> None:
     # In-process because a real self-kill ends the launcher before coverage writes.
     raised: list[tuple[int, int]] = []
-    monkeypatch.setattr(os, "kill", lambda *kill: raised.append(kill))
+
+    def kill(pid: int, number: int) -> None:
+        raised.append((pid, number))
+
+    def killed_server(*_: object) -> list[str]:
+        return [sys.executable, "-c", _killed_by(killing_signal)]
+
+    monkeypatch.setattr(os, "kill", kill)
     signal.signal(signal.SIGUSR2, _kept_handler)
     arguments = _arguments(tmp_path, parent=1)
 
@@ -187,11 +191,7 @@ def test_the_launcher_raises_its_servers_killing_signal_at_itself(
             arguments,
             tie_to_parent=lambda _pid: None,
             remove_leftovers=lambda: None,
-            server_command=lambda *_: [
-                sys.executable,
-                "-c",
-                _killed_by(killing_signal),
-            ],
+            server_command=killed_server,
         )
 
     assert raised == [(os.getpid(), killing_signal)]
@@ -261,7 +261,11 @@ def test_the_group_kill_handler_kills_the_launchers_own_group(
     launchers_group = 424242
     killed: list[tuple[int, int]] = []
     monkeypatch.setattr(os, "getpgrp", lambda: launchers_group)
-    monkeypatch.setattr(os, "killpg", lambda *kill: killed.append(kill))
+
+    def killpg(group: int, number: int) -> None:
+        killed.append((group, number))
+
+    monkeypatch.setattr(os, "killpg", killpg)
 
     launcher.kill_group(signal.SIGUSR1, None)
 
@@ -291,6 +295,7 @@ def test_the_whole_group_ends_with_the_service_even_before_a_stage_arms_its_own_
         text=True,
     ) as service:
         try:
+            assert service.stdout is not None
             group = int(service.stdout.readline())
             stage = await_pid_file(stage_pid_file)
             state = process_state(stage)

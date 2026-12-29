@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import math
 import threading
 import time
 from pathlib import Path
@@ -52,6 +51,7 @@ RELEASED_HEALTH = (
     / "health.json"
 )
 
+_HEARING = {"model": "whisper", "ready": False}
 _HEALTH = {
     "speaking": {
         "ready": True,
@@ -67,7 +67,7 @@ _HEALTH = {
             }
         },
     },
-    "hearing": {"model": "whisper", "ready": False},
+    "hearing": _HEARING,
     "card_memory_mb": 4096,
 }
 
@@ -107,7 +107,7 @@ def test_a_200_health_with_a_voice_id_unknown_to_this_client_is_the_health(
 
 
 def test_unknown_keys_of_a_200_are_ignored(raw_listener: RawListener) -> None:
-    extended = {**_HEALTH, "uptime": 7, "hearing": {**_HEALTH["hearing"], "x": 1}}
+    extended = {**_HEALTH, "uptime": 7, "hearing": {**_HEARING, "x": 1}}
 
     with raw_listener(_ok(extended)) as (base_url, _):
         outcome = _fetch(base_url)
@@ -192,25 +192,26 @@ def test_an_origin_that_is_not_plain_http_without_a_path_raises_before_connectin
 @pytest.mark.parametrize(
     "options",
     [
-        {"deadline_seconds": 0},
-        {"deadline_seconds": -1},
-        {"deadline_seconds": math.nan},
-        {"deadline_seconds": math.inf},
-        {"deadline_seconds": 1e12},
-        {"cap_bytes": 0},
-        {"cap_bytes": -1},
-        {"cap_bytes": math.nan},
-        {"cap_bytes": math.inf},
+        '{"deadline_seconds": 0}',
+        '{"deadline_seconds": -1}',
+        '{"deadline_seconds": NaN}',
+        '{"deadline_seconds": Infinity}',
+        '{"deadline_seconds": 1e12}',
+        '{"cap_bytes": 0}',
+        '{"cap_bytes": -1}',
+        '{"cap_bytes": NaN}',
+        '{"cap_bytes": Infinity}',
     ],
     ids=str,
 )
 def test_a_deadline_or_cap_outside_its_bounds_raises_naming_it(
-    options: dict[str, float],
+    options: str,
 ) -> None:
-    (name,) = options
+    parsed = json.loads(options)
+    (name,) = parsed
 
     with pytest.raises(ValueError, match=rf"{name} must be above 0"):
-        _fetch("http://127.0.0.1:1", **options)
+        _fetch("http://127.0.0.1:1", **parsed)
 
 
 def test_the_request_is_a_get_without_a_token_and_logs_nothing(

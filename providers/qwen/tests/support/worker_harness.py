@@ -13,7 +13,7 @@ from speech_qwen.server import STDERR_THREAD_NAME, Server, exit_worker, start_se
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-_USER_ID = os.getuid()
+USER_ID = os.getuid()
 _FAKE = Path(__file__).with_name("fake_vllm_omni.py")
 
 
@@ -26,7 +26,7 @@ def start_fake_server(
     directory: Path,
     *extra: str,
     when_server_ends: Callable[[], None] = _ignore,
-    user_id: int = _USER_ID,
+    user_id: int = USER_ID,
 ) -> Server:
     """Start the fake server in `mode` on a socket in `directory`."""
     socket_path = directory / "server.sock"

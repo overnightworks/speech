@@ -14,6 +14,7 @@ from packages.client.tests.support.elapsed_support import (
     well_before,
 )
 from packages.client.tests.support.hearing_support import (
+    ConnectionTiming,
     DeafPeer,
     SessionScenario,
     flood_until_paused,
@@ -40,7 +41,8 @@ from speech_client.realtime_wire import INPUT_BYTES_PER_SECOND, SessionCreated
 from speech_client.testing import wait_until
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable
+    from collections.abc import AsyncGenerator, AsyncIterator, Callable
+    from typing import Unpack
 
     from websockets.asyncio.client import ClientConnection
 
@@ -65,13 +67,12 @@ def _scenario(held_limit_bytes: int = 1024 * 1024) -> SessionScenario:
 
 
 def _tap_pinging_connections(
-    monkeypatch: pytest.MonkeyPatch, **timing: float
+    monkeypatch: pytest.MonkeyPatch, **timing: Unpack[ConnectionTiming]
 ) -> list[ClientConnection]:
     # Without a pong timeout a ping follows every interval, so one waits behind a
     # paused transport however long it took to pause.
-    return tap_connections(
-        monkeypatch, ping_interval=PING_SECONDS, ping_timeout=None, **timing
-    )
+    pinging: ConnectionTiming = {"ping_interval": PING_SECONDS, "ping_timeout": None}
+    return tap_connections(monkeypatch, **(pinging | timing))
 
 
 async def _paused(
@@ -85,7 +86,7 @@ async def _paused(
 
 
 @contextlib.asynccontextmanager
-async def _speaking(session: HearingSession) -> AsyncIterator[None]:
+async def _speaking(session: HearingSession) -> AsyncGenerator[None]:
     """Send a chunk of audio each time it would have been spoken."""
 
     async def speaks() -> None:
@@ -171,15 +172,23 @@ def test_a_network_that_stays_lost_ends_reconnect_failed_and_never_over_cap(
     assert asyncio.run(scenario()) == ReconnectFailed()
 
 
+def _sends_over_the_limit(session: HearingSession) -> None:
+    session.send(bytes(1024 * 1024 + 2))
+
+
+def _only_leaves(_: HearingSession) -> None:
+    pass
+
+
 @pytest.mark.parametrize(
     ("decides", "outcome"),
     [
         pytest.param(
-            lambda session: session.send(bytes(1024 * 1024 + 2)),
+            _sends_over_the_limit,
             OverCap(),
             id="audio-over-the-limit",
         ),
-        pytest.param(lambda _: None, Closed(), id="leaving"),
+        pytest.param(_only_leaves, Closed(), id="leaving"),
     ],
 )
 def test_an_end_decided_behind_a_waiting_ping_comes_within_the_close_timeout(
