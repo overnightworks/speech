@@ -14,7 +14,7 @@ import threading
 from typing import TYPE_CHECKING, override
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Sequence
+    from collections.abc import Callable, Generator, Sequence
     from pathlib import Path
 
 type Fault = Callable[[http.server.BaseHTTPRequestHandler], None]
@@ -86,14 +86,14 @@ class _Counting(http.server.SimpleHTTPRequestHandler):
         self.requests.append(self.path)
 
     @override
-    def log_message(self, *_arguments: object) -> None:
+    def log_message(self, format: str, *args: object) -> None:
         """Keep stderr to the client under test."""
 
 
 @contextlib.contextmanager
 def served_over_http(
     root: Path, faults: Sequence[Fault] = ()
-) -> Iterator[tuple[str, list[str]]]:
+) -> Generator[tuple[str, list[str]]]:
     """Serve `root`; yield its base URL and the paths requested so far."""
     requests: list[str] = []
     handler = type(

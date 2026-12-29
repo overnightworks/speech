@@ -43,6 +43,7 @@ from speech_client.hearing import (
     HearingBounds,
     HearingOpening,
     HearingSession,
+    Reconnected,
 )
 from speech_client.realtime_wire import (
     ServerEvent,
@@ -57,11 +58,11 @@ from speech_service.pcm import BYTES_PER_SAMPLE
 from tests.support.fakes_support import SPEAK_SAMPLE_RATE
 from tests.support.identity_support import valid_tokens
 from tests.support.live_support import level_pcm
-from tests.support.page_coverage_support import PageCoverage
+from tests.support.page_coverage_support import PageCoverage, devtools_session
 from tests.support.tone_support import TONE_AMPLITUDE, sine_pcm
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Mapping
+    from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping
 
     from playwright.async_api import Page
     from starlette.types import Receive, Scope, Send
@@ -115,20 +116,24 @@ class AppSide:
     """What the app's side of the one hop of a test saw."""
 
     tokens: CallerTokens
-    frames: list[bytes | str] = field(default_factory=list)
+    frames: list[bytes | str] = field(default_factory=list[bytes | str])
     # The texts the messaging hop's `on_text` took from the page, in order.
-    texts: list[str] = field(default_factory=list)
-    events: list[ServerEvent] = field(default_factory=list)
+    texts: list[str] = field(default_factory=list[str])
+    events: list[ServerEvent | Reconnected] = field(
+        default_factory=list[ServerEvent | Reconnected]
+    )
     app_ended: asyncio.Event = field(default_factory=asyncio.Event)
     completed: asyncio.Event = field(default_factory=asyncio.Event)
-    requests: list[str] = field(default_factory=list)
-    spoken: list[bytes] = field(default_factory=list)
+    requests: list[str] = field(default_factory=list[str])
+    spoken: list[bytes] = field(default_factory=list[bytes])
     held_release: asyncio.Event = field(default_factory=asyncio.Event)
     held_aborted: asyncio.Event = field(default_factory=asyncio.Event)
-    arrivals: dict[str, asyncio.Event] = field(default_factory=dict)
+    arrivals: dict[str, asyncio.Event] = field(default_factory=dict[str, asyncio.Event])
     # What the messaging hop's route writes on the browser socket, in order: its
     # transcripts join the test's own, and `None` ends the hop once the rest is sent.
-    outbox: asyncio.Queue[str | bytes | None] = field(default_factory=asyncio.Queue)
+    outbox: asyncio.Queue[str | bytes | None] = field(
+        default_factory=asyncio.Queue[str | bytes | None]
+    )
     worklet_release: asyncio.Event = field(default_factory=asyncio.Event)
 
     @classmethod
@@ -149,7 +154,7 @@ class AppSide:
         """Wait until the app's route `path` has been asked."""
         await self.arrivals.setdefault(path, asyncio.Event()).wait()
 
-    async def take(self, event: ServerEvent) -> None:
+    async def take(self, event: ServerEvent | Reconnected) -> None:
         """Keep a server event the relay hands the app."""
         self.events.append(event)
         if isinstance(event, TranscriptCompleted):
@@ -370,7 +375,7 @@ def _install_messaging(
 ) -> None:
     """The hop whose route writes messages of its own; a worklet file the test holds."""
 
-    async def forward_transcript(event: ServerEvent) -> None:
+    async def forward_transcript(event: ServerEvent | Reconnected) -> None:
         await side.take(event)
         if isinstance(event, TranscriptDelta | TranscriptCompleted):
             side.outbox.put_nowait(event.model_dump_json())
@@ -481,7 +486,7 @@ def _cpu_throttle_factor() -> float:
 
 
 @asynccontextmanager
-async def chromium_page() -> AsyncIterator[tuple[Page, PageCoverage]]:
+async def chromium_page() -> AsyncGenerator[tuple[Page, PageCoverage]]:
     """A Chromium page under the autoplay policy, with its coverage if asked for.
 
     `CPU_THROTTLE_VARIABLE` slows the page's CPU by its factor: the flows then run as
@@ -492,7 +497,7 @@ async def chromium_page() -> AsyncIterator[tuple[Page, PageCoverage]]:
         try:
             page = await browser.new_page()
             if (rate := _cpu_throttle_factor()) > 1:
-                session = await page.context.new_cdp_session(page)
+                session = await devtools_session(page)
                 await session.send("Emulation.setCPUThrottlingRate", {"rate": rate})
             coverage = PageCoverage.from_environment()
             await coverage.watch(page)

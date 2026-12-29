@@ -109,7 +109,7 @@ class FakeSoundModel:
         if self.failure is not None:
             raise self.failure
         self.windows.append(feeds["waveform"])
-        levels = self._script.pop(0) if self._script else {}
+        levels = self._script.pop(0) if self._script else dict[str, float]()
         return [scores_of(levels, self._labels)]
 
 

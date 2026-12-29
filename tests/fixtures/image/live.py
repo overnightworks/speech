@@ -18,6 +18,9 @@ import base64
 import contextlib
 import json
 import sys
+from typing import TypedDict
+
+from pydantic import TypeAdapter
 
 from speech_client.hearing import (
     CallerTokens,
@@ -31,6 +34,20 @@ from speech_client.realtime_wire import (
     TranscriptDelta,
 )
 from speech_client.wire import Language
+
+
+class Turn(TypedDict):
+    """The turn as standard input names it; `frames` are base64."""
+
+    base_url: str
+    workload_token: str
+    person_token: str
+    languages: list[str]
+    frames: list[str]
+    pace_seconds: float
+    wait_seconds: float
+    sound_detection: bool
+    settle_seconds: float | None
 
 
 async def send_frames(
@@ -79,7 +96,7 @@ async def listen(
     return {"sounds": sounds}
 
 
-async def turn(specification: dict[str, object]) -> dict[str, object]:
+async def turn(specification: Turn) -> dict[str, object]:
     """Run the turn; a session that ends before a final is an `error`."""
     frames = [base64.b64decode(frame) for frame in specification["frames"]]
     partials: list[str] = []
@@ -120,4 +137,4 @@ async def turn(specification: dict[str, object]) -> dict[str, object]:
     return {"error": type(session.outcome).__name__}
 
 
-print(json.dumps(asyncio.run(turn(json.load(sys.stdin)))))
+print(json.dumps(asyncio.run(turn(TypeAdapter(Turn).validate_json(sys.stdin.read())))))

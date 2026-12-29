@@ -21,6 +21,8 @@ from speech_service.speaking import QwenSpeaking
 from tests.support.poll_support import wait_until
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     import pytest
     from speech_provider_contract import QwenSpeaker
 
@@ -239,7 +241,6 @@ def fail_every_reap(monkeypatch: pytest.MonkeyPatch) -> list[int]:
 
     The returned list fills with the pids of those servers, in start order.
     """
-    real_popen = subprocess.Popen
     started: list[int] = []
 
     class ReapedThenFailing:
@@ -254,10 +255,18 @@ def fail_every_reap(monkeypatch: pytest.MonkeyPatch) -> list[int]:
             message = "cleanup failed after reap"
             raise RuntimeError(message)
 
-    def popen(*arguments: object, **keywords: object) -> ReapedThenFailing:
-        process = real_popen(*arguments, **keywords)
-        started.append(process.pid)
-        return ReapedThenFailing(process)
+    def noted[**P](
+        spawn: Callable[P, subprocess.Popen[bytes]],
+    ) -> Callable[P, ReapedThenFailing]:
+        def popen(*arguments: P.args, **keywords: P.kwargs) -> ReapedThenFailing:
+            process = spawn(*arguments, **keywords)
+            started.append(process.pid)
+            return ReapedThenFailing(process)
 
-    monkeypatch.setattr("speech_service.provider_process.subprocess.Popen", popen)
+        return popen
+
+    monkeypatch.setattr(
+        "speech_service.provider_process.subprocess.Popen",
+        noted(subprocess.Popen[bytes]),
+    )
     return started

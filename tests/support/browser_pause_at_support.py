@@ -21,17 +21,18 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from tests.support.browser_player_support import SteppedStage
+    from tests.support.player_snapshot_support import PauseAtResult, PlayerSnapshot
 
 # A position well inside the long sound and past the first chunk of its streamed form.
 HOLD_AT = 2.0
 LONG_SECONDS = SOUND_SECONDS["long.wav"]
 
 
-def held_at(position: float) -> dict[str, object]:
+def held_at(position: float) -> PauseAtResult:
     return {"kind": "held", "playedSeconds": position}
 
 
-def silent_from(seen: dict[str, object], at: float) -> bool:
+def silent_from(seen: PlayerSnapshot, at: float) -> bool:
     """Whether every quantum that starts from `at` of the clock was silent."""
     return audible_seconds(seen, at, math.inf) == 0
 
@@ -48,7 +49,7 @@ async def throw_hold(stage: SteppedStage, hold: str, position: float) -> None:
         await stage.act("pause")
 
 
-async def step_past_the_fade(stage: SteppedStage, seconds: float) -> dict[str, object]:
+async def step_past_the_fade(stage: SteppedStage, seconds: float) -> PlayerSnapshot:
     """Render in one step to `seconds` past the last fade to silence; the page after.
 
     A negative `seconds` stops that long before the fade's end.

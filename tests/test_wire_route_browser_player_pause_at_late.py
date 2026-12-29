@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from tests.support.browser_player_support import SteppedStage
+    from tests.support.player_snapshot_support import PlayerSnapshot
 
 pytestmark = [pytest.mark.browser, pytest.mark.integration]
 
@@ -51,7 +52,7 @@ LATE_HOLD_AT = 0.2
 def test_resume_in_the_edge_of_a_hold_after_the_end_overtakes_the_call_and_plays_on(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear_decoded(LONG, SHORT)
             await stage.pause_at(0, LONG_SECONDS)
@@ -75,7 +76,7 @@ def test_resume_in_the_edge_of_a_hold_after_the_end_overtakes_the_call_and_plays
 def test_a_call_thrown_as_the_resume_fades_in_fades_out_from_where_the_volume_is(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear_decoded(LONG)
             await stage.paused()
@@ -132,7 +133,7 @@ def test_a_switch_in_the_late_window_ends_the_held_sound_at_its_hold_point(
 ) -> None:
     throw, end_kind = SWITCHES[switch]
 
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await into_the_late_window(stage)
             await throw(stage)
@@ -150,7 +151,7 @@ def test_a_switch_in_the_late_window_ends_the_held_sound_at_its_hold_point(
 def test_resume_in_the_late_window_ends_the_held_sound_played_and_starts_the_next(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await into_the_late_window(stage)
             await stage.act("resume")
@@ -170,7 +171,7 @@ def test_resume_in_the_late_window_ends_the_held_sound_played_and_starts_the_nex
 def test_pause_in_the_late_window_keeps_the_hold_point_of_the_call(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await into_the_late_window(stage)
             await stage.act("pause")
@@ -196,7 +197,7 @@ async def resume_and_pause_at_in_one_task(stage: SteppedStage, position: float) 
 def test_a_call_thrown_while_the_resume_is_in_flight_holds_a_sound_that_runs_out_late(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await resume_and_pause_at_in_one_task(stage, HOLD_AT)
             await render_past_the_end(stage, LONG_SECONDS)

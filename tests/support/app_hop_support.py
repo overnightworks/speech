@@ -22,11 +22,11 @@ from tests.support.tcp_server_support import serving_asgi, serving_over_tcp
 from tests.support.transcription_support import hear_runtime
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable
+    from collections.abc import AsyncGenerator, Awaitable, Callable
 
     from websockets.asyncio.client import ClientConnection
 
-    from speech_service.hearing import Hearing
+    from tests.support.hear_support import FakeHearing
 
 type RouteBody = Callable[[WebSocket], Awaitable[None]]
 
@@ -88,8 +88,8 @@ async def send_in_hop_frames(browser: ClientConnection, audio: bytes) -> None:
 
 @asynccontextmanager
 async def app_hop(
-    engine: Hearing, route_body: Callable[[str], RouteBody]
-) -> AsyncIterator[tuple[str, str]]:
+    engine: FakeHearing, route_body: Callable[[str], RouteBody]
+) -> AsyncGenerator[tuple[str, str]]:
     """Serve the real service hearing with `engine` and an app around `route_body`.
 
     The app's `/hear` route accepts the browser socket and hands it to

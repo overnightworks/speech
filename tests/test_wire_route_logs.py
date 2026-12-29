@@ -38,9 +38,10 @@ from tests.support.speak_support import (
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator, Iterator
 
     from fastapi import FastAPI
+    from starlette.types import Message
 
     from speech_service.callers import SpeechCallers
     from speech_service.service import Runtime
@@ -74,7 +75,7 @@ class _FailingOnceSpeaking(FakeSpeaking):
 
     def pcm_chunks(
         self, text: str, language: str, instructions: str | None = None
-    ) -> Iterator[bytes]:
+    ) -> Generator[bytes]:
         if not self.fails:
             yield from super().pcm_chunks(text, language, instructions)
             return
@@ -182,7 +183,7 @@ def test_speak_cleanup_failure_after_a_disconnect_logs_no_sentence_and_frees_the
 
         def pcm_chunks(
             self, text: str, language: str, instructions: str | None = None
-        ) -> Iterator[bytes]:
+        ) -> Generator[bytes]:
             try:
                 yield from super().pcm_chunks(text, language, instructions)
             finally:
@@ -192,7 +193,7 @@ def test_speak_cleanup_failure_after_a_disconnect_logs_no_sentence_and_frees_the
     speaking = CleanupFails()
     app = speak_app(speaking)
 
-    async def scenario() -> tuple[BaseException | None, list[dict[str, object]]]:
+    async def scenario() -> tuple[BaseException | None, list[Message]]:
         receive = DisconnectingReceive()
         send = HoldingSend(hold_after_first_chunk=True)
         call = asyncio.create_task(app(speak_scope(), receive, send))

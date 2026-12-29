@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 import httpx2 as httpx
 import jwt
+from pydantic import TypeAdapter
 
 from speech_service.callers import SpeechCallers
 from tests.support.identity_support import MINTING, caller_config
@@ -23,6 +24,7 @@ REALM = "speech-test"
 WORKLOAD_ROLE = "speech-workload"
 AUDIENCE_SCOPE = "speech-service-audience"
 REQUEST_TIMEOUT_SECONDS = 10
+_AUDIENCE = TypeAdapter[str | list[str]](str | list[str])
 
 # The realm's clients; each one's secret is `<client>-secret`, each person's
 # password `<user>-test-password`.
@@ -136,5 +138,5 @@ def claims_of(token: str) -> Mapping[str, object]:
 
 def audiences_of(claims: Mapping[str, object]) -> set[str]:
     """The `aud` claim as a set, whether Keycloak sent one string or a list."""
-    audience = claims.get("aud", [])
+    audience = _AUDIENCE.validate_python(claims.get("aud", []))
     return {audience} if isinstance(audience, str) else set(audience)

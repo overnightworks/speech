@@ -5,6 +5,7 @@ import json
 import logging
 import re
 from dataclasses import replace
+from typing import TYPE_CHECKING, Unpack
 
 import pytest
 from fastapi.testclient import TestClient
@@ -78,6 +79,9 @@ from tests.support.transcription_support import (
     post_recording,
 )
 
+if TYPE_CHECKING:
+    from tests.support.speak_support import WireSettings
+
 pytestmark = pytest.mark.integration
 
 URL = f"{REALTIME_PATH}?intent=transcription"
@@ -87,7 +91,9 @@ def _received(socket: WebSocketTestSession) -> ServerEvent:
     return read_event(socket.receive_text())
 
 
-def _client(engine: FakeHearing | None = None, **settings: float) -> TestClient:
+def _client(
+    engine: FakeHearing | None = None, **settings: Unpack[WireSettings]
+) -> TestClient:
     return TestClient(app_over(hear_runtime(engine or FakeHearing()), **settings))
 
 
@@ -235,7 +241,7 @@ def test_a_session_with_a_set_echoes_it_and_names_the_language_of_each_item() ->
     assert [languages for _, languages in engine.heard] == [(Language.DE, Language.EN)]
 
 
-def _first_turn_bytes(**settings: float) -> int:
+def _first_turn_bytes(**settings: Unpack[WireSettings]) -> int:
     """The audio the first heard turn holds for two bursts of speech 0.8 s apart."""
     engine = FakeHearing()
     with _client(engine, **settings).websocket_connect(

@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 from urllib.parse import urlencode
+
+from pydantic import ConfigDict, TypeAdapter, with_config
 
 from tests.support.browser_support import (
     MESSAGING_HOP_PATH,
@@ -22,7 +24,7 @@ from tests.support.tcp_server_support import serving_asgi, serving_over_tcp
 from tests.support.transcription_support import hear_runtime
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
     from pathlib import Path
 
     from playwright.async_api import Page
@@ -33,6 +35,62 @@ WAIT_MS = 20_000
 FRAMES_BEFORE_STOP = 3
 # The page passes `onMessage`, and the app's route writes messages of its own.
 MESSAGING = {"hop": MESSAGING_HOP_PATH, "messages": "1"}
+
+_KEEP_ADDED_KEYS = ConfigDict(extra="allow")
+
+
+@with_config(_KEEP_ADDED_KEYS)
+class MessageRecord(TypedDict):
+    """One message the page's `onMessage` was handed."""
+
+    kind: str
+    text: NotRequired[str]
+    bytes: NotRequired[list[int]]
+
+
+@with_config(_KEEP_ADDED_KEYS)
+class CaptureEnd(TypedDict):
+    """How the capture ended."""
+
+    kind: str
+    close: NotRequired[int]
+    code: NotRequired[int]
+    failure: NotRequired[str]
+
+
+@with_config(_KEEP_ADDED_KEYS)
+class CaptureSeen(TypedDict):
+    """What `tests/fixtures/browser/capture_page.js` keeps in `window.capturePage`."""
+
+    started: str | None
+    startThrew: bool
+    ended: CaptureEnd | None
+    endedCount: int
+    errors: list[str]
+    sentBeforeEnd: int | None
+    socketsOpened: int
+    contextsOpened: int
+    sentBytes: list[int]
+    sentTexts: list[str]
+    sendWhileConnecting: bool | None
+    messagesReceived: int
+    messages: list[MessageRecord]
+    startedAtFirstMessage: str | None
+    messagesAfterEnded: int
+    packageGetUserMediaCalls: int
+    openedAt: float | None
+    startedAt: float | None
+    firstSendAt: float | None
+    contextStatesAtStart: list[str]
+    contextStatesAfterThrow: list[str] | None
+    stopToEndedMs: float | None
+    socketStatesAtEnd: list[int]
+    contextStatesAtEnd: list[str]
+    trackState: str | None
+    trackTones: list[float]
+
+
+_SEEN = TypeAdapter(CaptureSeen)
 
 
 @dataclass(frozen=True)
@@ -59,9 +117,9 @@ class Stage:
             f"() => (seen => {condition})(window.capturePage)", timeout=WAIT_MS
         )
 
-    async def seen(self) -> dict[str, object]:
+    async def seen(self) -> CaptureSeen:
         """What the page saw."""
-        return await self.page.evaluate("window.capturePage")
+        return _SEEN.validate_python(await self.page.evaluate("window.capturePage"))
 
     async def switch_on_until_streaming(self, **query: str) -> None:
         """Open the page, switch hearing on and wait until frames leave."""
@@ -83,7 +141,7 @@ class Stage:
         )
         return held + repr(await self.page.context.cookies())
 
-    async def switch_off(self) -> dict[str, object]:
+    async def switch_off(self) -> CaptureSeen:
         """Switch hearing off and return what the page saw once the capture ended."""
         await self.coverage.take_worklets()
         await self.switch()
@@ -94,7 +152,7 @@ class Stage:
 @asynccontextmanager
 async def capture_stage(
     tmp_path: Path, *, hearing_available: bool = True
-) -> AsyncIterator[Stage]:
+) -> AsyncGenerator[Stage]:
     engine = FakeHearing() if hearing_available else None
     async with serving_over_tcp(hear_runtime(engine)) as service:
         side = AppSide.new()

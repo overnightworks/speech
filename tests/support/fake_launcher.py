@@ -18,6 +18,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from typing import override
 
 PR_SET_PDEATHSIG = 1
 
@@ -140,7 +141,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     protocol_version = "HTTP/1.1"
 
-    def log_message(self, *_arguments: object) -> None:
+    @override
+    def log_message(self, format: str, *args: object) -> None:
         """Keep the output free of access logs."""
 
     def do_GET(self) -> None:

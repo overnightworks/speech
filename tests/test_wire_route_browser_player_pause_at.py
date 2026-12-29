@@ -59,6 +59,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from tests.support.browser_player_support import SteppedStage
+    from tests.support.player_snapshot_support import PlayerSnapshot
 
 pytestmark = [pytest.mark.browser, pytest.mark.integration]
 
@@ -86,7 +87,7 @@ async def hear_long(stage: SteppedStage, *, streamed: bool, then: str = SHORT) -
 def test_a_position_well_ahead_silences_the_sound_from_it_on_the_audio_clock(
     tmp_path: Path, *, streamed: bool
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await hear_long(stage, streamed=streamed)
             await stage.pause_at(0, HOLD_AT)
@@ -112,7 +113,7 @@ def test_a_position_well_ahead_silences_the_sound_from_it_on_the_audio_clock(
 def test_a_position_in_a_chunk_not_yet_arrived_waits_for_it_and_holds_at_its_content(
     tmp_path: Path, *, late: bool
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await stage.prepare_bytes("long", LONG)
             await stage.hear(fed("long", lead_seconds=LEAD_SECONDS))
@@ -155,7 +156,7 @@ AT_ONCE: dict[str, Callable[[float], float]] = {
 def test_a_position_that_has_passed_holds_the_sound_at_once(
     tmp_path: Path, position: Callable[[float], float]
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear_decoded(LONG)
             read = (await stage.snapshot())["playedNow"][0]
@@ -188,7 +189,7 @@ ENDS: dict[str, Callable[[], float]] = {
 def test_a_position_at_the_end_lets_the_sound_end_played_and_holds_before_the_next(
     tmp_path: Path, position: Callable[[], float], *, streamed: bool
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await hear_long(stage, streamed=streamed)
             await stage.pause_at(0, position())
@@ -215,7 +216,7 @@ def test_a_position_at_the_end_lets_the_sound_end_played_and_holds_before_the_ne
 def test_a_streamed_sound_that_ends_before_the_position_holds_before_the_next_sound(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await stage.prepare_bytes("long", LONG)
             await stage.hear(fed("long", lead_seconds=LEAD_SECONDS), url(SHORT))
@@ -239,7 +240,7 @@ def test_a_streamed_sound_that_ends_before_the_position_holds_before_the_next_so
 def test_a_streamed_sound_that_fails_before_the_position_holds_before_the_next_sound(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await stage.hear(url(CUT_LATE), url(SHORT))
             await stage.pause_at(0, LONG_SECONDS)
@@ -263,7 +264,7 @@ def test_a_streamed_sound_that_fails_before_the_position_holds_before_the_next_s
 def test_resume_after_a_hold_plays_the_rest_faded_in_then_the_queue(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await hear_long(stage, streamed=False)
             await stage.pause_at(0, HOLD_AT)
@@ -290,7 +291,7 @@ def test_stop_after_a_hold_drops_the_waiting_sounds_and_the_pause_stays(
 ) -> None:
     position = HOLD_AT if hold == "held" else LONG_SECONDS
 
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await hear_long(stage, streamed=False)
             await stage.pause_at(0, position)
@@ -317,7 +318,7 @@ def test_stop_after_a_hold_drops_the_waiting_sounds_and_the_pause_stays(
     assert ends(waiting)[2] is None
 
 
-def hold_point(seen: dict[str, object], hold: str, position: float) -> float:
+def hold_point(seen: PlayerSnapshot, hold: str, position: float) -> float:
     """Where the hold put the sound: the `pauseAt` position, else the fade's end."""
     return position if hold == "pauseAt" else hold_point_of(seen)
 
@@ -329,9 +330,7 @@ HOLDS = pytest.mark.parametrize("hold", ["pauseAt", "pause"])
 def test_a_late_page_leaves_the_hold_at_its_point_and_resume_loses_at_most_the_lag(
     tmp_path: Path, hold: str
 ) -> None:
-    async def scenario() -> tuple[
-        dict[str, object], dict[str, object], dict[str, object]
-    ]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await stage.hear_decoded(LONG)
             await throw_hold(stage, hold, HOLD_AT)
@@ -362,7 +361,7 @@ def test_a_late_page_leaves_the_hold_at_its_point_and_resume_loses_at_most_the_l
 def test_a_held_sound_that_runs_out_in_a_late_page_does_not_end_played(
     tmp_path: Path, hold: str, then: str
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await stage.hear_decoded(SHORT, OTHER)
             await throw_hold(stage, hold, 0.2)
@@ -395,7 +394,7 @@ def test_a_held_sound_that_runs_out_in_a_late_page_does_not_end_played(
 
 
 def test_the_read_while_paused_is_where_the_pause_fade_ended(tmp_path: Path) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear_decoded(LONG)
             await stage.paused()
@@ -410,7 +409,7 @@ def test_the_read_while_paused_is_where_the_pause_fade_ended(tmp_path: Path) -> 
 def test_the_read_during_a_stops_edge_never_passes_the_edges_end(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear_decoded(LONG)
             await stage.act("readAfterStopPast", STRETCH_SECONDS)
@@ -429,7 +428,7 @@ def test_a_switch_that_ends_the_sound_overtakes_the_waiting_call(
 ) -> None:
     throw, end_kind = SWITCHES[switch]
 
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear_decoded(LONG)
             await stage.pause_at(0, HOLD_AT)
@@ -448,7 +447,7 @@ def test_a_switch_that_ends_the_sound_overtakes_the_waiting_call(
 def test_pause_while_a_call_waits_holds_now_and_the_call_gives_where_it_held(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear_decoded(LONG)
             await stage.pause_at(0, HOLD_AT)
@@ -469,7 +468,7 @@ def test_pause_while_a_call_waits_holds_now_and_the_call_gives_where_it_held(
 def test_a_stop_while_a_call_waits_ends_the_sound_at_todays_edge_not_at_the_position(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear_decoded(LONG)
             await stage.pause_at(0, HOLD_AT)
@@ -490,7 +489,7 @@ def test_a_stop_while_a_call_waits_ends_the_sound_at_todays_edge_not_at_the_posi
 def test_resume_while_a_call_waits_cancels_the_fade_and_the_sound_plays_on(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear_decoded(LONG)
             await stage.pause_at(0, HOLD_AT)
@@ -513,7 +512,7 @@ def test_resume_while_a_call_waits_cancels_the_fade_and_the_sound_plays_on(
 def test_a_newer_call_replaces_the_waiting_one(tmp_path: Path) -> None:
     later = HOLD_AT + 1.0
 
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear_decoded(LONG)
             await stage.pause_at(0, HOLD_AT)
@@ -537,7 +536,7 @@ def test_a_newer_call_replaces_the_waiting_one(tmp_path: Path) -> None:
 def test_a_call_for_the_held_sound_while_paused_or_pausing_gives_the_hold_points_read(
     tmp_path: Path, *, paused: bool
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear_decoded(LONG)
             if paused:
@@ -602,7 +601,7 @@ ENDED_ON_ITS_OWN = {
 def test_a_target_that_ended_on_its_own_holds_the_sound_that_plays_now(
     tmp_path: Path, arrange: Callable[[SteppedStage], object]
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await arrange(stage)
             await stage.pause_at(0, HOLD_AT)
@@ -621,7 +620,7 @@ def test_a_target_that_ended_on_its_own_holds_the_sound_that_plays_now(
 
 
 def test_a_queued_target_is_held_at_the_position_once_it_plays(tmp_path: Path) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear_decoded(OTHER, LONG)
             await stage.pause_at(1, HOLD_AT)
@@ -643,7 +642,7 @@ def test_a_queued_target_while_paused_is_held_after_the_resume(
 ) -> None:
     position = 0.2
 
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await stage.hear_decoded(OTHER)
             if call_first:
@@ -672,7 +671,7 @@ def test_a_queued_target_while_paused_is_held_after_the_resume(
 def test_a_playback_of_another_player_is_overtaken_and_the_sound_plays_on(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear_decoded(LONG)
             await stage.pause_at("foreign", 1.0)
@@ -693,7 +692,7 @@ def test_a_target_that_ended_stopped_or_muted_overtakes_the_call(
 ) -> None:
     throw, end_kind = SWITCHES[switch]
 
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear_decoded(LONG)
             await throw(stage)
@@ -716,7 +715,7 @@ def test_a_target_that_ended_stopped_or_muted_overtakes_the_call(
 def test_a_queued_target_that_fails_while_the_player_pauses_ends_the_call_after_its_end(
     tmp_path: Path, flow: str, result_at_release: dict[str, str] | None
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await stage.hear(url(LONG))
             await stage.act("hold", "decode")
@@ -743,7 +742,7 @@ def test_a_queued_target_that_fails_while_the_player_pauses_ends_the_call_after_
 
 
 def test_a_call_while_a_stops_edge_is_in_flight_is_overtaken(tmp_path: Path) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear_decoded(LONG)
             await stage.act("stop")

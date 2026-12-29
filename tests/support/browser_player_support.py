@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlencode
 
 from playwright.async_api import Error as PlaywrightError
+from pydantic import ValidationError
 
 from speech_service.pcm import BYTES_PER_SAMPLE
 from tests.support.browser_support import (
@@ -52,13 +53,20 @@ from tests.support.fakes_support import (
     SPEAK_SAMPLE_RATE,
     fake_runtime,
 )
+from tests.support.player_snapshot_support import read_snapshot, read_step
 from tests.support.tcp_server_support import serving_asgi, serving_over_tcp
 from tests.support.tone_support import TONE_AMPLITUDE
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+    from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 
     from playwright.async_api import Page
+
+    from tests.support.player_snapshot_support import (
+        PauseAtResult,
+        PlayerSnapshot,
+        StepReply,
+    )
 
 FAILURE_DIRECTORY_VARIABLE = "SPEECH_BROWSER_FAILURE_DIR"
 STEPPED_CONTEXT = PAGE_FILES / "stepped_context.js"
@@ -159,7 +167,7 @@ class Recording:
     """What the page last showed one cell, kept to be written if the cell fails."""
 
     directory: Path
-    seen: dict[str, object] | None = None
+    seen: PlayerSnapshot | None = None
     note: str | None = None
 
     async def take_if_none(self, page: Page) -> None:
@@ -170,11 +178,11 @@ class Recording:
         if self.seen is not None:
             return
         try:
-            self.seen = await asyncio.wait_for(
-                page.evaluate("window.playerPage.snapshot()"), WAIT_SECONDS
-            )
+            self.seen = await asyncio.wait_for(read_snapshot(page), WAIT_SECONDS)
         except (PlaywrightError, TimeoutError) as error:
             self.note = f"no snapshot: the page did not answer ({error!r})"
+        except ValidationError as error:
+            self.note = f"no snapshot: the page answered another shape ({error})"
 
     def write(self, cell: str) -> Path:
         """Write the failed `cell`'s record into the directory, one file per cell."""
@@ -267,12 +275,12 @@ class Stage:
         """Wait until `condition` holds on `s`, what the page saw."""
         await self.page.wait_for_function(_on_snapshot(condition), timeout=WAIT_MS)
 
-    async def snapshot(self) -> dict[str, object]:
+    async def snapshot(self) -> PlayerSnapshot:
         """What the page saw, after the checks that hold in every cell.
 
         Each sound is reported at most once each way, its start before its end.
         """
-        seen = await self.page.evaluate("window.playerPage.snapshot()")
+        seen = await read_snapshot(self.page)
         self.recording.seen = seen
         assert seen["errors"] == []
         for sound in seen["sounds"]:
@@ -284,7 +292,7 @@ class Stage:
             assert events in ([], ["started"], ["started", "ended"])
         return seen
 
-    async def finish(self) -> dict[str, object]:
+    async def finish(self) -> PlayerSnapshot:
         """Wait until every sound has ended, then what the page saw."""
         await self.until(ALL_ENDED)
         return await self.snapshot()
@@ -319,7 +327,7 @@ class SteppedStage(Stage):
         # Paused from the start: a timer fires only as the stage runs the clock.
         await self.page.clock.pause_at(1)
         await super().open(**query)
-        seen = await self.page.evaluate("window.playerPage.snapshot()")
+        seen = await read_snapshot(self.page)
         self.stepping.sample_rate = seen["sampleRate"]
         self.stepping.quantum_frames = seen["renderQuantumFrames"]
 
@@ -331,7 +339,7 @@ class SteppedStage(Stage):
 
     async def render(
         self, quanta: int, within_seconds: float = WAIT_SECONDS
-    ) -> dict[str, int]:
+    ) -> StepReply:
         """Render `quanta` render quanta and leave the page's timers where they were.
 
         Returns the frames the context has rendered so far. The page is as late as a
@@ -341,10 +349,7 @@ class SteppedStage(Stage):
         `within_seconds` fails it, naming the step.
         """
         try:
-            return await asyncio.wait_for(
-                self.page.evaluate("quanta => window.playerPage.step(quanta)", quanta),
-                within_seconds,
-            )
+            return await asyncio.wait_for(read_step(self.page, quanta), within_seconds)
         except TimeoutError as overrun:
             message = (
                 f"the page did not end a step of {quanta} render quanta within "
@@ -424,7 +429,7 @@ class SteppedStage(Stage):
 
     async def hear_then_release(
         self, *sounds: Mapping[str, str | int]
-    ) -> dict[str, object]:
+    ) -> PlayerSnapshot:
         """Hear the sounds, then let the app's held body go; the page's view before."""
         await self.hear(*sounds)
         before = await self.snapshot()
@@ -482,7 +487,7 @@ class SteppedStage(Stage):
         await self.act("pause")
         await self.step_until(SUSPENDED, within_seconds=EDGE_SECONDS)
 
-    async def finish(self) -> dict[str, object]:
+    async def finish(self) -> PlayerSnapshot:
         """Step until every sound has ended, then what the page saw."""
         await self.step_until(
             ALL_ENDED, within_seconds=FINISH_WITHIN_SECONDS, quanta=FINISH_QUANTA
@@ -490,57 +495,57 @@ class SteppedStage(Stage):
         return await self.snapshot()
 
 
-def ends(seen: dict[str, object]) -> list[str]:
+def ends(seen: PlayerSnapshot) -> list[str | None]:
     return [sound["endedValue"] for sound in seen["sounds"]]
 
 
-def starts(seen: dict[str, object]) -> list[str]:
+def starts(seen: PlayerSnapshot) -> list[str | None]:
     return [sound["startedValue"] for sound in seen["sounds"]]
 
 
-def events(seen: dict[str, object]) -> list[tuple[str, int]]:
+def events(seen: PlayerSnapshot) -> list[tuple[str, int]]:
     return [(entry["event"], entry["id"]) for entry in seen["log"]]
 
 
-def quantum_seconds(seen: dict[str, object]) -> float:
+def quantum_seconds(seen: PlayerSnapshot) -> float:
     return seen["renderQuantumFrames"] / seen["sampleRate"]
 
 
-def frames_of(seen: dict[str, object], seconds: float) -> int:
+def frames_of(seen: PlayerSnapshot, seconds: float) -> int:
     """The frames of the context's clock that make `seconds`."""
     return round(seconds * seen["sampleRate"])
 
 
 def _heard_between(
-    seen: dict[str, object], series: str, since: float, until: float
+    series: list[tuple[float, float]], since: float, until: float
 ) -> list[float]:
-    """The `series` of the quanta that start in [`since`, `until`) of the clock."""
-    return [value for at, value in seen[series] if since <= at < until]
+    """The values of `series` in the quanta starting in [`since`, `until`)."""
+    return [value for at, value in series if since <= at < until]
 
 
-def peaks_between(seen: dict[str, object], since: float, until: float) -> list[float]:
+def peaks_between(seen: PlayerSnapshot, since: float, until: float) -> list[float]:
     """The peaks of the quanta that start in [`since`, `until`) of the context clock."""
-    return _heard_between(seen, "heardPeaks", since, until)
+    return _heard_between(seen["heardPeaks"], since, until)
 
 
-def loudest_peak(seen: dict[str, object], since: float) -> float:
+def loudest_peak(seen: PlayerSnapshot, since: float) -> float:
     """The loudest quantum the ear reported from `since` of the context clock on."""
     return max(peaks_between(seen, since, math.inf), default=0.0)
 
 
-def audible_after_edge(seen: dict[str, object], name: str) -> float:
+def audible_after_edge(seen: PlayerSnapshot, name: str) -> float:
     """The seconds the output was audible after the edge of the first switch `name`."""
     [at, *_] = action_times(seen, name)
     return audible_seconds(seen, at + EDGE_SECONDS, math.inf)
 
 
-def audible_after_fade(seen: dict[str, object]) -> float:
+def audible_after_fade(seen: PlayerSnapshot) -> float:
     """The seconds the output was audible after the player's last fade to silence."""
     return audible_seconds(seen, last_ramp_end(seen, 0), math.inf)
 
 
 def peaks_wholly_between(
-    seen: dict[str, object], since: float, until: float
+    seen: PlayerSnapshot, since: float, until: float
 ) -> list[float]:
     """The peaks of the quanta that lie wholly inside [`since`, `until`] of the clock.
 
@@ -556,12 +561,14 @@ def peaks_wholly_between(
     ]
 
 
-def start_of(seen: dict[str, object], sound: int = 0) -> float:
+def start_of(seen: PlayerSnapshot, sound: int = 0) -> float:
     """The context time at which the app's sound number `sound` starts."""
-    return seen["sounds"][sound]["start"]["contextTime"]
+    start = seen["sounds"][sound]["start"]
+    assert start is not None, f"sound {sound} has not started"
+    return start["contextTime"]
 
 
-def heard_start_of(seen: dict[str, object], sound: int = 0) -> float:
+def heard_start_of(seen: PlayerSnapshot, sound: int = 0) -> float:
     """The context time at which the app's sound number `sound` is first heard.
 
     A page task that stalls past the start the player chose leaves the render
@@ -571,37 +578,37 @@ def heard_start_of(seen: dict[str, object], sound: int = 0) -> float:
     return seen["heardOnsets"][sound]
 
 
-def onset_after_start_frames(seen: dict[str, object], sound: int = 0) -> int:
+def onset_after_start_frames(seen: PlayerSnapshot, sound: int = 0) -> int:
     """The frames from sound number `sound`'s announced start to its first heard one."""
     return frames_of(seen, heard_start_of(seen, sound)) - frames_of(
         seen, start_of(seen, sound)
     )
 
 
-def peaks_inside(seen: dict[str, object], sound: int, seconds: float) -> list[float]:
+def peaks_inside(seen: PlayerSnapshot, sound: int, seconds: float) -> list[float]:
     """The peaks of sound number `sound`, `seconds` long, less 3 quanta at each end."""
     start = start_of(seen, sound)
     margin = 3 * quantum_seconds(seen)
     return peaks_between(seen, start + margin, start + seconds - margin)
 
 
-def spikes_between(seen: dict[str, object], since: float, until: float) -> list[float]:
+def spikes_between(seen: PlayerSnapshot, since: float, until: float) -> list[float]:
     """The spikes of the quanta that start in [`since`, `until`) of the clock."""
-    return _heard_between(seen, "heardSpikes", since, until)
+    return _heard_between(seen["heardSpikes"], since, until)
 
 
-def audible_seconds(seen: dict[str, object], since: float, until: float) -> float:
+def audible_seconds(seen: PlayerSnapshot, since: float, until: float) -> float:
     """The seconds of [`since`, `until`) in which the output was not silent."""
     audible = [peak for peak in peaks_between(seen, since, until) if peak > SILENT_PEAK]
     return len(audible) * quantum_seconds(seen)
 
 
-def action_times(seen: dict[str, object], name: str) -> list[float]:
+def action_times(seen: PlayerSnapshot, name: str) -> list[float]:
     """The context times at which the app's switch `name` was thrown, in order."""
     return [action["at"] for action in seen["actions"] if action["name"] == name]
 
 
-def reversal_peaks(seen: dict[str, object], first: str, second: str) -> list[float]:
+def reversal_peaks(seen: PlayerSnapshot, first: str, second: str) -> list[float]:
     """The peaks from the last throw of `first` to the end of `second`'s edge.
 
     A `second` thrown while `first`'s ramp still runs turns the volume at a peak
@@ -613,12 +620,12 @@ def reversal_peaks(seen: dict[str, object], first: str, second: str) -> list[flo
     return peaks_between(seen, began - quantum_seconds(seen), turned + EDGE_SECONDS)
 
 
-def result_of(seen: dict[str, object], call: int = 0) -> dict[str, object]:
-    """What the app's `call`-th `pauseAt` resolved with."""
+def result_of(seen: PlayerSnapshot, call: int = 0) -> PauseAtResult | None:
+    """What the app's `call`-th `pauseAt` resolved with, None while it waits."""
     return seen["pauseAts"][call]["result"]
 
 
-def hold_point_of(seen: dict[str, object], sound: int = 0) -> float:
+def hold_point_of(seen: PlayerSnapshot, sound: int = 0) -> float:
     """The seconds of sound number `sound` at which the last fade to silence ended.
 
     That is the context time the output fell silent, less the sound's announced start.
@@ -626,42 +633,42 @@ def hold_point_of(seen: dict[str, object], sound: int = 0) -> float:
     return last_ramp_end(seen, 0) - start_of(seen, sound)
 
 
-def ramp_ends(seen: dict[str, object], target: float) -> list[float]:
+def ramp_ends(seen: PlayerSnapshot, target: float) -> list[float]:
     """The context times the player's ramps of the volume to `target` end, in order."""
     return [ramp["endsAt"] for ramp in seen["ramps"] if ramp["target"] == target]
 
 
-def last_ramp_end(seen: dict[str, object], target: float) -> float:
+def last_ramp_end(seen: PlayerSnapshot, target: float) -> float:
     """The context time the player's last ramp of the volume to `target` ends."""
     return ramp_ends(seen, target)[-1]
 
 
-def audible_throughout(seen: dict[str, object], since: float, until: float) -> bool:
+def audible_throughout(seen: PlayerSnapshot, since: float, until: float) -> bool:
     """Whether every render quantum wholly inside [`since`, `until`] was audible."""
     peaks = peaks_wholly_between(seen, since, until)
     return bool(peaks) and all(peak > SILENT_PEAK for peak in peaks)
 
 
-def full_throughout(seen: dict[str, object], since: float, until: float) -> bool:
+def full_throughout(seen: PlayerSnapshot, since: float, until: float) -> bool:
     """Whether every quantum wholly inside [`since`, `until`] was at full volume."""
     peaks = peaks_wholly_between(seen, since, until)
     return bool(peaks) and min(peaks) >= FULL_PEAK
 
 
-def silent_throughout(seen: dict[str, object], since: float, until: float) -> bool:
+def silent_throughout(seen: PlayerSnapshot, since: float, until: float) -> bool:
     """Whether the ear reported quanta in [`since`, `until`) and none was audible."""
     return bool(peaks_between(seen, since, until)) and (
         audible_seconds(seen, since, until) == 0
     )
 
 
-def ramp_end(seen: dict[str, object], target: float) -> float:
+def ramp_end(seen: PlayerSnapshot, target: float) -> float:
     """The context time the player's first ramp of the volume to `target` ends."""
     return ramp_ends(seen, target)[0]
 
 
 def edge_peaks(
-    seen: dict[str, object], name: str, until: float | None = None
+    seen: PlayerSnapshot, name: str, until: float | None = None
 ) -> list[float]:
     """The peaks of the quanta from the first throw of switch `name` to its edge's end.
 
@@ -680,7 +687,7 @@ def largest_step(peaks: list[float]) -> float:
     return max(steps, default=0)
 
 
-def tone_quanta(seen: dict[str, object], start: float) -> list[tuple[float, float]]:
+def tone_quanta(seen: PlayerSnapshot, start: float) -> list[tuple[float, float]]:
     """The (time, peak) of the quanta inside the tones of a marker sound at `start`."""
     tone, gap, tail = MARKER_SECONDS
     margin = 3 * quantum_seconds(seen)
@@ -692,7 +699,7 @@ def tone_quanta(seen: dict[str, object], start: float) -> list[tuple[float, floa
     ]
 
 
-def peaks_outside_edges(seen: dict[str, object], start: float) -> list[float]:
+def peaks_outside_edges(seen: PlayerSnapshot, start: float) -> list[float]:
     """The peaks of the marker sound's quanta, leaving out each switch's edge."""
     quantum = quantum_seconds(seen)
     thrown = [action["at"] for action in seen["actions"]]
@@ -703,7 +710,7 @@ def peaks_outside_edges(seen: dict[str, object], start: float) -> list[float]:
     ]
 
 
-def markers(seen: dict[str, object]) -> dict[str, list[dict[str, object]]]:
+def markers(seen: PlayerSnapshot) -> dict[str, list[dict[str, object]]]:
     """What the recording shows of the four ways a cell's timing goes wrong.
 
     The ear's quantum reports with a gap or a repeat, each sound's heard start
@@ -717,7 +724,7 @@ def markers(seen: dict[str, object]) -> dict[str, list[dict[str, object]]]:
     }
 
 
-def quantum_report_faults(seen: dict[str, object]) -> list[dict[str, object]]:
+def quantum_report_faults(seen: PlayerSnapshot) -> list[dict[str, object]]:
     """Where the ear's reports skip quanta or repeat one, with the clock times."""
     quantum = quantum_seconds(seen)
     faults: list[dict[str, object]] = []
@@ -732,10 +739,10 @@ def quantum_report_faults(seen: dict[str, object]) -> list[dict[str, object]]:
     return faults
 
 
-def heard_starts(seen: dict[str, object]) -> list[dict[str, object]]:
+def heard_starts(seen: PlayerSnapshot) -> list[dict[str, object]]:
     """Each started sound's announced start and the first onset heard from it on."""
     quantum = quantum_seconds(seen)
-    starts = []
+    starts: list[dict[str, object]] = []
     for sound in seen["sounds"]:
         if sound["start"] is None:
             continue
@@ -756,14 +763,14 @@ def heard_starts(seen: dict[str, object]) -> list[dict[str, object]]:
     return starts
 
 
-def pause_suspends(seen: dict[str, object]) -> list[dict[str, object]]:
+def pause_suspends(seen: PlayerSnapshot) -> list[dict[str, object]]:
     """For each pause, its context time and the first `suspended` state after it."""
     suspended = [
         change["at"]
         for change in seen["stateChanges"]
         if change["state"] == "suspended"
     ]
-    pauses = []
+    pauses: list[dict[str, object]] = []
     for paused_at in action_times(seen, "pause"):
         at = next((when for when in suspended if when >= paused_at), None)
         seconds = None if at is None else at - paused_at
@@ -776,7 +783,7 @@ def pause_suspends(seen: dict[str, object]) -> list[dict[str, object]]:
 @asynccontextmanager
 async def _staged[StageT: Stage](
     tmp_path: Path, stage_type: type[StageT]
-) -> AsyncIterator[StageT]:
+) -> AsyncGenerator[StageT]:
     for name, seconds in SOUND_SECONDS.items():
         write_sound(tmp_path / name, seconds)
     write_marker_sound(tmp_path / MARKER_NAME, *MARKER_SECONDS)
@@ -808,13 +815,13 @@ async def _listening(stage: Stage) -> None:
 
 
 @asynccontextmanager
-async def unactivated(tmp_path: Path) -> AsyncIterator[Stage]:
+async def unactivated(tmp_path: Path) -> AsyncGenerator[Stage]:
     async with _staged(tmp_path, Stage) as stage:
         yield stage
 
 
 @asynccontextmanager
-async def activated(tmp_path: Path) -> AsyncIterator[Stage]:
+async def activated(tmp_path: Path) -> AsyncGenerator[Stage]:
     async with unactivated(tmp_path) as stage:
         await _listening(stage)
         yield stage
@@ -822,7 +829,7 @@ async def activated(tmp_path: Path) -> AsyncIterator[Stage]:
 
 async def stepped_through(
     tmp_path: Path, *steps: Callable[[SteppedStage], Awaitable[object]]
-) -> dict[str, object]:
+) -> PlayerSnapshot:
     """Each of the `steps` taken in turn on a stepped stage, then what the page saw."""
     async with stepped(tmp_path) as stage:
         for step in steps:
@@ -831,7 +838,7 @@ async def stepped_through(
 
 
 @asynccontextmanager
-async def stepped(tmp_path: Path) -> AsyncIterator[SteppedStage]:
+async def stepped(tmp_path: Path) -> AsyncGenerator[SteppedStage]:
     """An activated stage on the stepped context, its ear listening."""
     async with _staged(tmp_path, SteppedStage) as stage:
         await _listening(stage)

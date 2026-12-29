@@ -49,6 +49,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from tests.support.browser_player_support import SteppedStage
+    from tests.support.player_snapshot_support import PlayerSnapshot
 
 pytestmark = [pytest.mark.browser, pytest.mark.integration]
 
@@ -65,7 +66,7 @@ BEFORE_THE_END_QUANTA = 3
 def test_a_sound_unheard_from_its_start_is_silent_while_the_tap_reads_it(
     tmp_path: Path, route: str
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.act("readTap")
             await stage.set_heard(heard=False)
@@ -90,7 +91,7 @@ def test_a_sound_unheard_from_its_start_is_silent_while_the_tap_reads_it(
 def test_the_switch_and_the_next_sound_in_one_task_change_the_whole_of_that_sound(
     tmp_path: Path, *, heard: bool
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await stage.set_heard(heard=not heard)
             await stage.prepare_bytes(OTHER, OTHER)
@@ -119,7 +120,7 @@ def test_the_switch_and_the_next_sound_in_one_task_change_the_whole_of_that_soun
 def test_the_switch_in_the_middle_of_a_sound_takes_a_click_free_edge(
     tmp_path: Path, *, heard: bool
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.set_heard(heard=not heard)
             await stage.play_decoded(NATURAL)
@@ -153,7 +154,7 @@ def test_the_switch_in_the_middle_of_a_sound_takes_a_click_free_edge(
 def test_a_switch_whose_edge_outlives_its_sound_holds_for_the_next_sound(
     tmp_path: Path, *, heard: bool, over_by: str
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.set_heard(heard=not heard)
             await stage.play_decoded(SHORT if over_by == "natural_end" else LONG)
@@ -208,7 +209,7 @@ async def held_stopped_and_followed(stage: SteppedStage) -> None:
     await stage.until(ALL_ENDED)
 
 
-def behaviour(seen: dict[str, object]) -> dict[str, object]:
+def behaviour(seen: PlayerSnapshot) -> dict[str, object]:
     """What the app reads of its sounds, and when on the context's clock it did."""
     return {
         "events": events(seen),
@@ -225,7 +226,7 @@ def behaviour(seen: dict[str, object]) -> dict[str, object]:
 
 
 def test_holds_positions_and_ends_are_the_same_unheard_as_heard(tmp_path: Path) -> None:
-    async def scenario(*, heard: bool) -> dict[str, object]:
+    async def scenario(*, heard: bool) -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.set_heard(heard=heard)
             await held_stopped_and_followed(stage)
@@ -240,7 +241,7 @@ def test_holds_positions_and_ends_are_the_same_unheard_as_heard(tmp_path: Path) 
     assert silent_throughout(unheard, 0, math.inf)
 
 
-def after_resume(seen: dict[str, object]) -> list[float]:
+def after_resume(seen: PlayerSnapshot) -> list[float]:
     """The peaks of the first stretch after the resume.
 
     Every run renders this much, while how far it runs on depends on the step its
@@ -263,7 +264,7 @@ def after_resume(seen: dict[str, object]) -> list[float]:
 def test_an_edge_that_a_hold_cuts_off_is_complete_when_the_player_sounds(
     tmp_path: Path, hold: str, *, then_stopped: bool, heard: bool
 ) -> None:
-    async def scenario(*, before: bool) -> dict[str, object]:
+    async def scenario(*, before: bool) -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.set_heard(heard=before)
             await stage.play_decoded(LONG)
@@ -303,7 +304,7 @@ def test_an_edge_that_a_hold_cuts_off_is_complete_when_the_player_sounds(
 def test_the_switch_while_paused_is_whole_when_the_player_resumes(
     tmp_path: Path, *, heard: bool
 ) -> None:
-    async def scenario(*, before: bool) -> dict[str, object]:
+    async def scenario(*, before: bool) -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.set_heard(heard=before)
             await stage.play_decoded(NATURAL)
@@ -339,7 +340,7 @@ def test_the_switch_while_paused_is_whole_when_the_player_resumes(
 def test_mute_wins_and_the_switch_keeps_its_last_value(
     tmp_path: Path, *, before: bool, while_muted: bool | None
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.set_heard(heard=before)
             await stage.play_decoded(NATURAL)
@@ -363,7 +364,7 @@ def test_mute_wins_and_the_switch_keeps_its_last_value(
         assert silent_throughout(seen, unmuted_at, math.inf)
 
 
-def seconds_to_silence(seen: dict[str, object], since: float) -> float:
+def seconds_to_silence(seen: PlayerSnapshot, since: float) -> float:
     """The seconds from `since` of the context clock to the first silent quantum."""
     return next(
         at - since
@@ -373,7 +374,7 @@ def seconds_to_silence(seen: dict[str, object], since: float) -> float:
 
 
 def test_a_repeated_call_leaves_the_edge_of_the_first(tmp_path: Path) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.play_decoded(LONG)
             await stage.set_heard(heard=False)
@@ -397,7 +398,7 @@ def test_a_repeated_call_leaves_the_edge_of_the_first(tmp_path: Path) -> None:
 def test_a_reversal_within_the_edge_continues_from_the_level_reached(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.play_decoded(LONG)
             await stage.set_heard(heard=False)
@@ -416,7 +417,7 @@ def test_a_reversal_within_the_edge_continues_from_the_level_reached(
 
 
 def test_a_call_after_close_is_ignored(tmp_path: Path) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.play_decoded(SHORT)
             await stage.act("close")

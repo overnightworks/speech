@@ -6,9 +6,10 @@ import itertools
 import json
 import time
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict, Unpack
 
 from starlette.requests import Request
+from starlette.routing import Route
 
 from shipped_catalogue import CATALOGUE
 from speech_client.wire import (
@@ -30,12 +31,13 @@ from tests.support.identity_support import valid_callers, valid_headers
 from tests.support.tone_support import sine_pcm
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Generator, Mapping, Sequence
 
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from httpx2 import Response as ClientResponse
     from starlette.responses import Response, StreamingResponse
+    from starlette.types import Message, Scope
 
     from speech_service.admission_gate import AdmissionGate, Lease
     from speech_service.callers import SpeechCallers
@@ -65,6 +67,21 @@ def info_comment_before_data(wav: bytes) -> str | None:
 ASGI_TIMEOUT_SECONDS = 5.0
 
 
+class WireSettings(TypedDict, total=False):
+    """The settings a test changes on the service it drives."""
+
+    busy_wait_seconds: float
+    hearing_busy_wait_seconds: float
+    hearing_final_wait_seconds: float
+    hearing_max_waiting_requests: int
+    live_silence_seconds: float
+    load_gpu_voices_at_start: bool
+    max_hearing_sessions: int
+    max_recording_bytes: int
+    max_recording_seconds: float
+    max_waiting_requests: int
+
+
 def speak_app(
     speaking: SpeakingEngine | None = None,
     settings: Settings | None = None,
@@ -84,12 +101,13 @@ def speak_response(runtime: Runtime, voice: VoiceId = VoiceId.THORSTEN) -> Respo
     route = next(
         route
         for route in app.routes
-        if getattr(route, "path", None) == SPEECH_PATH
-        and "POST" in getattr(route, "methods", ())
+        if isinstance(route, Route)
+        and route.path == SPEECH_PATH
+        and "POST" in (route.methods or ())
     )
     body = speak_body(voice)
 
-    async def receive() -> dict[str, object]:
+    async def receive() -> Message:
         return {"type": "http.request", "body": body, "more_body": False}
 
     return asyncio.run(route.endpoint(Request(speak_scope(), receive)))
@@ -97,14 +115,14 @@ def speak_response(runtime: Runtime, voice: VoiceId = VoiceId.THORSTEN) -> Respo
 
 def response_body(response: StreamingResponse) -> bytes:
     async def deliver() -> bytes:
-        messages: list[dict[str, object]] = []
+        messages: list[Message] = []
         never = asyncio.Event()
 
-        async def receive() -> dict[str, object]:
+        async def receive() -> Message:
             await never.wait()
             return {"type": "http.disconnect"}
 
-        async def send(message: dict[str, object]) -> None:
+        async def send(message: Message) -> None:
             messages.append(message)
 
         await response(
@@ -122,7 +140,7 @@ def speak_scope(
     *,
     path: str = SPEECH_PATH,
     content_type: str = "application/json",
-) -> dict[str, object]:
+) -> Scope:
     """The scope of a POST to `path`; `headers` default to a valid pair of tokens."""
     sent = valid_headers() if headers is None else headers
     return {
@@ -192,7 +210,7 @@ def sse_audio(events: list[dict[str, object]]) -> bytes:
     )
 
 
-def wav_body(messages: list[dict[str, object]]) -> bytes:
+def wav_body(messages: Sequence[Message]) -> bytes:
     return b"".join(
         message["body"]
         for message in messages
@@ -200,15 +218,13 @@ def wav_body(messages: list[dict[str, object]]) -> bytes:
     )
 
 
-async def speak_once(
-    app: FastAPI, voice: VoiceId = VoiceId.THORSTEN
-) -> list[dict[str, object]]:
+async def speak_once(app: FastAPI, voice: VoiceId = VoiceId.THORSTEN) -> list[Message]:
     """One full, undisturbed request through the raw ASGI boundary."""
-    messages: list[dict[str, object]] = []
+    messages: list[Message] = []
     sent = False
     no_disconnect = asyncio.Event()  # never set: this request is never disturbed
 
-    async def receive() -> dict[str, object]:
+    async def receive() -> Message:
         nonlocal sent
         if not sent:
             sent = True
@@ -220,7 +236,7 @@ async def speak_once(
         await no_disconnect.wait()
         return {"type": "http.disconnect"}
 
-    async def send(message: dict[str, object]) -> None:
+    async def send(message: Message) -> None:
         messages.append(message)
 
     await asyncio.wait_for(
@@ -236,7 +252,7 @@ class SpeakCall:
         self,
         app: FastAPI,
         body: bytes | None = None,
-        scope: dict[str, object] | None = None,
+        scope: Scope | None = None,
         *,
         held_back: bytes | None = None,
     ) -> None:
@@ -245,7 +261,7 @@ class SpeakCall:
         With `held_back` the body is sent in two parts: `body` now, `held_back` once
         `finish_upload` is called.
         """
-        self.messages: list[dict[str, object]] = []
+        self.messages: list[Message] = []
         self.began = time.monotonic()
         self.started_after = 0.0
         self.status_code = 0
@@ -278,13 +294,13 @@ class SpeakCall:
         self,
         app: FastAPI,
         body: bytes,
-        scope: dict[str, object],
+        scope: Scope,
         held_back: bytes | None,
     ) -> None:
         sent = False
         rest_sent = held_back is None
 
-        async def receive() -> dict[str, object]:
+        async def receive() -> Message:
             nonlocal sent, rest_sent
             self._receiving.set()
             if not sent:
@@ -309,7 +325,7 @@ class SpeakCall:
             await self._disconnect.wait()
             return {"type": "http.disconnect"}
 
-        async def send(message: dict[str, object]) -> None:
+        async def send(message: Message) -> None:
             self.messages.append(message)
             if message["type"] == "http.response.start":
                 self.started_after = time.monotonic() - self.began
@@ -350,7 +366,7 @@ def speaking_runtime(
     return runtime
 
 
-def app_over(runtime: Runtime, **settings: float) -> FastAPI:
+def app_over(runtime: Runtime, **settings: Unpack[WireSettings]) -> FastAPI:
     """The private app over `runtime` with the wire settings a test sets."""
     return create_control_app(Settings(**settings), runtime, valid_callers())
 
@@ -448,7 +464,7 @@ def assert_unavailable(response: ClientResponse) -> None:
     )
 
 
-def status_of(messages: list[dict[str, object]]) -> int:
+def status_of(messages: Sequence[Message]) -> int:
     """The status of an ASGI response sent as `messages`."""
     return next(
         int(message["status"])
@@ -474,7 +490,7 @@ class FailingSpeaking(FakeSpeaking):
 
     def pcm_chunks(
         self, text: str, language: str, instructions: str | None = None
-    ) -> Iterator[bytes]:
+    ) -> Generator[bytes]:
         """Yield the tone, or fail once."""
         if self.failed:
             yield from super().pcm_chunks(text, language, instructions)
@@ -510,7 +526,7 @@ class DisconnectingReceive:
         """Let the waiting receive hand back `http.disconnect`."""
         self._disconnect.set()
 
-    async def __call__(self) -> dict[str, object]:
+    async def __call__(self) -> Message:
         """The next ASGI receive message."""
         if not self._sent_body:
             self._sent_body = True
@@ -525,13 +541,13 @@ class HoldingSend:
 
     def __init__(self, *, hold_after_first_chunk: bool = False) -> None:
         """Hold after the first body chunk only when `hold_after_first_chunk`."""
-        self.messages: list[dict[str, object]] = []
+        self.messages: list[Message] = []
         self.entered_hold = asyncio.Event()
         self._holds = hold_after_first_chunk
         self._held_once = False
         self._release = asyncio.Event()
 
-    async def __call__(self, message: dict[str, object]) -> None:
+    async def __call__(self, message: Message) -> None:
         """Record the message; pause once when armed."""
         self.messages.append(message)
         if (
