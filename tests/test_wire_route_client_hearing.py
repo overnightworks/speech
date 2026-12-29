@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Unpack
 
 import pytest
 
@@ -31,18 +31,19 @@ from tests.support.transcription_support import hear_runtime
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
 
-    from speech_client.hearing import HearingOutcome
+    from speech_client.hearing import HearingOutcome, Reconnected
     from speech_client.realtime_wire import ServerEvent
+    from tests.support.app_hop_support import SessionOptions
 
 NOT_A_TOKEN = "no"
 
 
 @asynccontextmanager
 async def _serving_session(
-    **options: CallerTokens | float | str,
-) -> AsyncIterator[HearingSession]:
+    **options: Unpack[SessionOptions],
+) -> AsyncGenerator[HearingSession]:
     """A session open against the real service over TCP."""
     async with (
         serving_over_tcp(hear_runtime(FakeHearing())) as server,
@@ -51,8 +52,8 @@ async def _serving_session(
         yield session
 
 
-async def _until_completed(session: HearingSession) -> list[ServerEvent]:
-    seen: list[ServerEvent] = []
+async def _until_completed(session: HearingSession) -> list[ServerEvent | Reconnected]:
+    seen: list[ServerEvent | Reconnected] = []
     async for event in session.events():
         seen.append(event)
         if isinstance(event, TranscriptCompleted):
@@ -69,7 +70,7 @@ async def _ended(session: HearingSession) -> HearingOutcome | None:
 def test_audio_sent_before_the_connection_is_open_is_heard_in_one_turn() -> None:
     """WIRE-48, WIRE-65: held audio reaches the service and a turn comes back."""
 
-    async def scenario() -> list[ServerEvent]:
+    async def scenario() -> list[ServerEvent | Reconnected]:
         async with _serving_session() as session:
             session.send(tone_pcm(0.5))
             session.send(tone_pcm(1.0, level=0))
@@ -78,13 +79,14 @@ def test_audio_sent_before_the_connection_is_open_is_heard_in_one_turn() -> None
     events = asyncio.run(scenario())
 
     assert isinstance(events[0], SessionCreated)
+    assert isinstance(events[-1], TranscriptCompleted)
     assert events[-1].transcript == HEARD_TEXT
 
 
 def test_a_session_of_one_language_sends_the_set_and_hears_that_language() -> None:
     """WIRE-57, WIRE-136: the client always sends `languages`; completed names one."""
 
-    async def scenario() -> list[ServerEvent]:
+    async def scenario() -> list[ServerEvent | Reconnected]:
         async with _serving_session() as session:
             session.send(tone_pcm(0.5))
             session.send(tone_pcm(1.0, level=0))
@@ -104,7 +106,7 @@ def test_a_heard_turn_comes_back_with_a_trace_of_its_own_beside_the_callers() ->
     callers_trace_id = "4bf92f3577b34da6a3ce929d0e0e4736"
     callers = f"00-{callers_trace_id}-00f067aa0ba902b7-01"
 
-    async def scenario() -> list[ServerEvent]:
+    async def scenario() -> list[ServerEvent | Reconnected]:
         async with (
             serving_over_tcp(hear_runtime(FakeHearing())) as server,
             hearing_session(server.base_url, traceparent=callers) as session,
@@ -130,7 +132,7 @@ def test_leaving_the_context_ends_the_session_closed() -> None:
 
 
 def test_audio_exactly_the_held_limit_is_held_and_the_session_goes_on() -> None:
-    async def scenario() -> ServerEvent:
+    async def scenario() -> ServerEvent | Reconnected:
         async with _serving_session(held_limit_bytes=4) as session:
             session.send(b"\0\0\0\0")
             return await asyncio.wait_for(anext(session.events()), 10)

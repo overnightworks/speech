@@ -37,7 +37,7 @@ async def _send_from_page(stage: Stage, message: str) -> dict[str, object]:
 def test_texts_from_the_page_reach_on_text_exact_and_in_order_while_frames_stream(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[CaptureSeen, AppSide, list[object]]:
+    async def scenario() -> tuple[CaptureSeen, AppSide, list[dict[str, object]]]:
         async with capture_stage(tmp_path) as stage:
             await stage.switch_on_until_streaming(source="tone", **MESSAGING)
             answers = [
@@ -72,7 +72,7 @@ def test_a_text_sent_while_the_hop_connects_is_not_sent_and_not_queued(
 
 
 def test_a_text_sent_after_the_capture_ended_is_not_sent(tmp_path: Path) -> None:
-    async def scenario() -> tuple[CaptureSeen, CaptureSeen, AppSide]:
+    async def scenario() -> tuple[dict[str, object], CaptureSeen, AppSide]:
         async with capture_stage(tmp_path) as stage:
             await stage.switch_on_until_streaming(source="tone", **MESSAGING)
             await stage.switch_off()

@@ -42,11 +42,14 @@ from tests.support.browser_player_support import (
     edge_peaks,
     ends,
     fed,
+    held_seconds,
     hold_point_of,
     largest_step,
     last_ramp_end,
     peaks_between,
+    played_seconds_of,
     quantum_seconds,
+    resolved_result,
     result_of,
     start_of,
     starts,
@@ -55,7 +58,7 @@ from tests.support.browser_player_support import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable, Mapping
     from pathlib import Path
 
     from tests.support.browser_player_support import SteppedStage
@@ -173,7 +176,7 @@ def test_a_position_that_has_passed_holds_the_sound_at_once(
     assert result_of(seen) == held_at(pytest.approx(hold_point_of(seen)))
     assert thrown < last_ramp_end(seen, 0) <= thrown + EDGE_SECONDS
     assert silent_from(seen, last_ramp_end(seen, 0))
-    assert seen["playedNow"][0] == result_of(seen)["playedSeconds"]
+    assert seen["playedNow"][0] == held_seconds(seen)
 
 
 ENDS: dict[str, Callable[[], float]] = {
@@ -308,7 +311,7 @@ def test_stop_after_a_hold_drops_the_waiting_sounds_and_the_pause_stays(
 
     stopped, waiting = asyncio.run(scenario())
 
-    assert result_of(stopped)["kind"] == hold
+    assert resolved_result(stopped)["kind"] == hold
     assert ends(stopped)[1] == "stopped"
     if hold == "held":
         assert ends(stopped)[0] == "stopped"
@@ -418,7 +421,7 @@ def test_the_read_during_a_stops_edge_never_passes_the_edges_end(
 
     seen = asyncio.run(scenario())
 
-    assert seen["readPastStop"] == pytest.approx(hold_point_of(seen))
+    assert seen.get("readPastStop") == pytest.approx(hold_point_of(seen))
     assert seen["sounds"][0]["playedSeconds"] == pytest.approx(hold_point_of(seen))
 
 
@@ -441,7 +444,7 @@ def test_a_switch_that_ends_the_sound_overtakes_the_waiting_call(
 
     assert result_of(seen) == {"kind": "overtaken"}
     assert ends(seen) == [end_kind]
-    assert seen["sounds"][0]["playedSeconds"] <= HOLD_AT
+    assert played_seconds_of(seen) <= HOLD_AT
 
 
 def test_pause_while_a_call_waits_holds_now_and_the_call_gives_where_it_held(
@@ -460,7 +463,7 @@ def test_pause_while_a_call_waits_holds_now_and_the_call_gives_where_it_held(
 
     [pause_at] = action_times(seen, "pause")
     assert result_of(seen) == held_at(pytest.approx(hold_point_of(seen)))
-    assert result_of(seen)["playedSeconds"] < HOLD_AT / 2
+    assert held_seconds(seen) < HOLD_AT / 2
     assert pause_at < last_ramp_end(seen, 0) <= pause_at + EDGE_SECONDS
     assert silent_from(seen, last_ramp_end(seen, 0))
 
@@ -483,7 +486,7 @@ def test_a_stop_while_a_call_waits_ends_the_sound_at_todays_edge_not_at_the_posi
     assert result_of(seen) == {"kind": "overtaken"}
     assert ends(seen) == ["stopped"]
     assert stop_at < last_ramp_end(seen, 0) <= stop_at + EDGE_SECONDS
-    assert seen["sounds"][0]["playedSeconds"] < HOLD_AT / 2
+    assert played_seconds_of(seen) < HOLD_AT / 2
 
 
 def test_resume_while_a_call_waits_cancels_the_fade_and_the_sound_plays_on(
@@ -555,10 +558,10 @@ def test_a_call_for_the_held_sound_while_paused_or_pausing_gives_the_hold_points
 
     assert result_of(seen) == held_at(pytest.approx(hold_point_of(seen)))
     assert seen["playedNow"][0] == pytest.approx(hold_point_of(seen))
-    assert result_of(seen)["playedSeconds"] < HOLD_AT / 2
+    assert held_seconds(seen) < HOLD_AT / 2
 
 
-async def hear_second(stage: SteppedStage, *sounds: dict[str, str | int]) -> None:
+async def hear_second(stage: SteppedStage, *sounds: Mapping[str, str | int]) -> None:
     """Hand the sounds over and step until the second is heard."""
     await stage.hand_over(*sounds)
     await stage.until("s.sounds[1].startedValue === 'playing'")
@@ -599,7 +602,7 @@ ENDED_ON_ITS_OWN = {
     "arrange", ENDED_ON_ITS_OWN.values(), ids=ENDED_ON_ITS_OWN.keys()
 )
 def test_a_target_that_ended_on_its_own_holds_the_sound_that_plays_now(
-    tmp_path: Path, arrange: Callable[[SteppedStage], object]
+    tmp_path: Path, arrange: Callable[[SteppedStage], Awaitable[None]]
 ) -> None:
     async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:

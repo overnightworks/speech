@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from fastapi.testclient import TestClient
-from starlette.responses import StreamingResponse
+from starlette.responses import Response, StreamingResponse
 from starlette.status import (
     HTTP_200_OK,
     HTTP_400_BAD_REQUEST,
@@ -59,6 +59,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
     from fastapi import FastAPI
+    from starlette.types import Message
 
     from speech_service.service import Runtime
 
@@ -265,11 +266,19 @@ def _over_the_limit_app() -> tuple[FastAPI, int]:
     return speak_app(settings=Settings(max_body_bytes=limit)), limit
 
 
+def _no_json_over(limit: int) -> bytes:
+    return b"x" * (limit + 1)
+
+
+def _speak_body_over(limit: int) -> bytes:
+    return speak_body(text="a" * limit)
+
+
 @pytest.mark.parametrize(
     "excess_body",
     [
-        pytest.param(lambda limit: b"x" * (limit + 1), id="not-json"),
-        pytest.param(lambda limit: speak_body(text="a" * limit), id="valid-json"),
+        pytest.param(_no_json_over, id="not-json"),
+        pytest.param(_speak_body_over, id="valid-json"),
     ],
 )
 def test_a_body_over_the_limit_is_too_large_whatever_it_holds(
@@ -317,9 +326,9 @@ def test_an_over_limit_chunked_body_is_refused_and_reading_stops_at_the_limit(
     chunks_to_pass_the_limit = 2
     app = speak_app(settings=Settings(max_body_bytes=limit))
     chunks_read = 0
-    messages: list[dict[str, object]] = []
+    messages: list[Message] = []
 
-    async def receive() -> dict[str, object]:
+    async def receive() -> Message:
         nonlocal chunks_read
         chunks_read += 1
         return {
@@ -328,7 +337,7 @@ def test_an_over_limit_chunked_body_is_refused_and_reading_stops_at_the_limit(
             "more_body": chunks_read < chunk_count,
         }
 
-    async def send(message: dict[str, object]) -> None:
+    async def send(message: Message) -> None:
         messages.append(message)
 
     scope = speak_scope({**valid_headers(), **length_header})
@@ -424,7 +433,7 @@ def test_speak_streams_a_full_response_through_the_raw_asgi_boundary() -> None:
 def test_speak_disconnect_between_chunks_frees_the_voice_for_the_next_request() -> None:
     """WIRE-132: ASGI2.3 cancels the send-side task while `send()` holds a chunk."""
 
-    async def scenario() -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    async def scenario() -> tuple[list[Message], list[Message]]:
         voice = GatedSpeaking()
         app = speak_app(voice)
         receive = DisconnectingReceive()
@@ -454,7 +463,7 @@ def test_speak_disconnect_between_chunks_frees_the_voice_for_the_next_request() 
 def test_speak_disconnect_during_synthesis_frees_the_voice() -> None:
     """WIRE-132: ASGI2.3 defers cancellation until the in-flight `next()` returns."""
 
-    async def scenario() -> list[dict[str, object]]:
+    async def scenario() -> list[Message]:
         voice = GatedSpeaking()
         app = speak_app(voice)
         receive = DisconnectingReceive()
@@ -545,16 +554,16 @@ def test_speak_close_paths_free_the_gate_for_shutdown(close_path: str) -> None:
     _assert_gate_free_and_shutdown_closes_once(runtime, closed)
 
 
-async def _interrupt(response: StreamingResponse, close_path: str) -> None:
+async def _interrupt(response: Response, close_path: str) -> None:
     disconnect = asyncio.Event()
 
-    async def receive() -> dict[str, object]:
+    async def receive() -> Message:
         if close_path == "pre-body":
             return {"type": "http.disconnect"}
         await disconnect.wait()
         return {"type": "http.disconnect"}
 
-    async def send(message: dict[str, object]) -> None:
+    async def send(message: Message) -> None:
         if close_path == "send-failure":
             raise _ResponseBoundaryError
         if close_path == "between-chunks" and message["type"] == "http.response.body":
@@ -567,14 +576,14 @@ async def _interrupt(response: StreamingResponse, close_path: str) -> None:
     )
 
 
-async def _deliver(response: StreamingResponse) -> None:
+async def _deliver(response: Response) -> None:
     never = asyncio.Event()
 
-    async def receive() -> dict[str, object]:
+    async def receive() -> Message:
         await never.wait()
         return {"type": "http.disconnect"}
 
-    async def send(_message: dict[str, object]) -> None:
+    async def send(_message: Message) -> None:
         return None
 
     await response(

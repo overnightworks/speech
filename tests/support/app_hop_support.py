@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 from fastapi import FastAPI, WebSocket
 
@@ -46,6 +46,15 @@ def hearing_bounds(
         deadline_seconds=deadline_seconds,
         held_limit_bytes=held_limit_bytes,
     )
+
+
+class SessionOptions(TypedDict, total=False):
+    """What a test gives `hearing_session` beside the service's address."""
+
+    tokens: CallerTokens | None
+    deadline_seconds: float
+    held_limit_bytes: int
+    traceparent: str | None
 
 
 def hearing_session(

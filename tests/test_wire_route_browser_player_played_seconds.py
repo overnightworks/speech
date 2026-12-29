@@ -33,6 +33,7 @@ from tests.support.browser_player_support import (
     onset_after_start_frames,
     quantum_seconds,
     ramp_end,
+    sound_start,
     start_of,
     stepped,
     url,
@@ -90,8 +91,9 @@ def test_a_cut_sound_reports_the_seconds_the_context_clock_passed_since_it_start
     seen = asyncio.run(scenario())
 
     cut_sound, waiting = seen["sounds"]
-    start = cut_sound["start"]["contextTime"]
+    start = start_of(seen)
     if cut == "mute":
+        assert seen["contextAtAction"] is not None
         assert cut_sound["playedSeconds"] == pytest.approx(
             seen["contextAtAction"] - start
         )
@@ -128,7 +130,7 @@ def test_the_start_a_sound_hands_over_is_the_context_time_its_first_sample_is_he
 
     seen = asyncio.run(scenario())
 
-    assert seen["sounds"][0]["start"]["onThePlayersContext"]
+    assert sound_start(seen)["onThePlayersContext"]
     assert onset_after_start_frames(seen) == FIRST_SAMPLE_SILENT_FRAMES
 
 

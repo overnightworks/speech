@@ -48,6 +48,7 @@ from tests.support.identity_support import (
     valid_headers,
     valid_tokens,
 )
+from tests.support.log_support import log_field
 from tests.support.speak_support import (
     app_over,
     assert_call_refusal,
@@ -75,7 +76,7 @@ if TYPE_CHECKING:
 
     from speech_service.admission_gate import Lease
     from speech_service.service import Runtime
-    from tests.support.speak_support import WireSettings
+    from tests.support.speak_support import SpeakCall, WireSettings
 
 SHORT_WAIT_SECONDS = 0.2
 UNREADABLE_FORM = "the form cannot be read"
@@ -266,7 +267,7 @@ def test_a_refused_transcription_writes_a_line_with_its_reason(
     post_recording(client, multipart_body(), headers=headers)
 
     (line,) = (r for r in caplog.records if r.getMessage() == "transcription.refused")
-    assert line.reason == reason.value
+    assert log_field(line, "reason", str) == reason.value
 
 
 def test_a_person_outside_the_service_group_is_forbidden() -> None:
@@ -275,7 +276,7 @@ def test_a_person_outside_the_service_group_is_forbidden() -> None:
     headers = token_headers(
         replace(
             tokens,
-            person_token=altered(tokens.person_token, groups=[MINTING.app_group]),
+            person_token=altered(tokens.person_token, {"groups": [MINTING.app_group]}),
         )
     )
 
@@ -363,7 +364,7 @@ def test_a_request_that_finds_the_decode_taken_waits_then_is_told_to_retry_after
 def test_a_request_beyond_the_waiting_places_is_told_busy_at_once() -> None:
     """WIRE-43, WIRE-102: a request beyond the waiting places is told busy at once."""
 
-    async def scenario() -> tuple[FakeHearing, object, float]:
+    async def scenario() -> tuple[FakeHearing, SpeakCall, float]:
         engine = FakeHearing(hold=True)
         app = app_over(
             hear_runtime(engine),
@@ -480,21 +481,16 @@ def test_a_held_decode_does_not_refuse_speaking() -> None:
 
 
 @pytest.mark.parametrize(
-    "arrange",
+    "fail_transcription",
     [
-        pytest.param(
-            lambda engine: setattr(engine, "fail_transcription", True),
-            id="failed-decode",
-        ),
-        pytest.param(lambda _engine: None, id="served"),
+        pytest.param(True, id="failed-decode"),
+        pytest.param(False, id="served"),
     ],
 )
-def test_a_finished_request_leaves_the_decode_free(
-    arrange: Callable[[FakeHearing], None],
-) -> None:
+def test_a_finished_request_leaves_the_decode_free(*, fail_transcription: bool) -> None:
     """WIRE-44: a finished request leaves the decode free."""
     engine = FakeHearing()
-    arrange(engine)
+    engine.fail_transcription = fail_transcription
     runtime = hear_runtime(engine)
 
     post_recording(TestClient(app_over(runtime)), _valid())

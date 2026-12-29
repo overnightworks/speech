@@ -43,7 +43,7 @@ from tests.support.browser_support import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
     from pathlib import Path
 
     from tests.support.browser_capture_support import CaptureSeen
@@ -91,7 +91,9 @@ def _write_layout(path: Path, quiet_seconds: float, speech_seconds: float) -> No
 
 
 def _pcm(frames: list[bytes | str]) -> list[np.ndarray]:
-    return [np.frombuffer(frame, dtype="<i2").astype(float) for frame in frames]
+    audio = [frame for frame in frames if isinstance(frame, bytes)]
+    assert audio == frames, "a frame of the capture is text"
+    return [np.frombuffer(frame, dtype="<i2").astype(float) for frame in audio]
 
 
 def _decibels(ratio: float) -> float:
@@ -139,7 +141,7 @@ async def _play(tmp_path: Path, quiet: float, speech: float) -> tuple[AppSide, f
 
 
 @asynccontextmanager
-async def _service_taken(stage: Stage) -> AsyncIterator[None]:
+async def _service_taken(stage: Stage) -> AsyncGenerator[None]:
     """Another session holds the service's one hearing."""
     other = AppSide.new()
     taking = HearingSession(
@@ -228,6 +230,7 @@ def test_the_tracks_ended_event_stops_capture_after_the_last_partial_frame(
     assert seen["errors"] == []
     assert seen["trackState"] == "live"
     assert [len(frame) for frame in frames] == seen["sentBytes"]
+    assert seen["sentBeforeEnd"] is not None
     assert len(frames) > seen["sentBeforeEnd"]
     assert 0 < len(frames[-1]) <= HOP_FRAME_BYTES
 
@@ -318,6 +321,7 @@ def test_stop_closes_the_socket_and_the_packages_context_within_a_second(
 ) -> None:
     streamed = asyncio.run(_stream_and_stop(tmp_path, "tone"))
 
+    assert streamed.seen["stopToEndedMs"] is not None
     assert streamed.seen["stopToEndedMs"] < STOP_BOUND_MS
     assert streamed.seen["socketStatesAtEnd"] == [CLOSED]
     assert streamed.seen["contextStatesAtEnd"] == ["closed"]
@@ -330,6 +334,9 @@ def test_started_resolves_after_the_hop_opened_and_before_the_first_frame(
     seen = asyncio.run(_stream_and_stop(tmp_path, "tone")).seen
 
     assert seen["started"] == "streaming"
+    assert seen["openedAt"] is not None
+    assert seen["startedAt"] is not None
+    assert seen["firstSendAt"] is not None
     assert seen["openedAt"] <= seen["startedAt"] < seen["firstSendAt"]
 
 
@@ -458,8 +465,12 @@ def test_the_first_audio_track_of_two_is_the_one_streamed(tmp_path: Path) -> Non
     assert _amplitude_at(samples, first) > 10 * _amplitude_at(samples, second)
 
 
-def _texts(seen: CaptureSeen) -> list[object]:
-    return [message["text"] for message in seen["messages"]]
+def _texts(seen: CaptureSeen) -> list[str]:
+    texts: list[str] = []
+    for message in seen["messages"]:
+        assert "text" in message, f"a {message['kind']} message carries no text"
+        texts.append(message["text"])
+    return texts
 
 
 def _numbered(count: int) -> list[str]:

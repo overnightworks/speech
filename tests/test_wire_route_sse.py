@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 from http import HTTPStatus
+from typing import TYPE_CHECKING
 
 import pytest
 from fastapi.testclient import TestClient
@@ -38,6 +39,9 @@ from tests.support.speak_support import (
     sse_events,
 )
 from wav_audio import pcm_from_wav
+
+if TYPE_CHECKING:
+    from starlette.types import Message
 
 pytestmark = pytest.mark.integration
 
@@ -165,13 +169,13 @@ def test_the_marks_of_a_sentence_leave_before_the_next_sentence_is_made() -> Non
 
 def test_a_stream_that_fails_is_cut_before_any_done() -> None:
     """WIRE-90: a stream without `done` failed; the body never ends."""
-    messages: list[dict[str, object]] = []
+    messages: list[Message] = []
 
     async def scenario() -> BaseException | None:
         sent = False
         never = asyncio.Event()
 
-        async def receive() -> dict[str, object]:
+        async def receive() -> Message:
             nonlocal sent
             if not sent:
                 sent = True
@@ -180,7 +184,7 @@ def test_a_stream_that_fails_is_cut_before_any_done() -> None:
             await never.wait()
             return {"type": "http.disconnect"}
 
-        async def send(message: dict[str, object]) -> None:
+        async def send(message: Message) -> None:
             messages.append(message)
 
         app = speak_app(FailingSpeaking(chunks_before_failing=1))
@@ -200,9 +204,10 @@ def test_a_stream_that_fails_is_cut_before_any_done() -> None:
         if message["type"] == "http.response.body"
     )
     assert isinstance(failure, SpeakingFailedError)
-    assert all(
-        AudioEventType.DONE not in event["type"] for event in sse_events(sent_body)
-    )
+    for event in sse_events(sent_body):
+        event_type = event["type"]
+        assert isinstance(event_type, str)
+        assert AudioEventType.DONE not in event_type
     assert all(
         message.get("more_body") is True
         for message in messages

@@ -32,6 +32,7 @@ from tests.support.browser_player_support import (
     last_ramp_end,
     peaks_between,
     quantum_seconds,
+    resolved_result,
     result_of,
     start_of,
     stepped,
@@ -94,7 +95,7 @@ def test_a_call_thrown_as_the_resume_fades_in_fades_out_from_where_the_volume_is
     seen = asyncio.run(scenario())
 
     [resumed_at] = action_times(seen, "resume")
-    assert result_of(seen)["kind"] == "held"
+    assert resolved_result(seen)["kind"] == "held"
     assert (
         largest_step(
             peaks_between(

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import astuple
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 import pytest
 from webauth.policies import default_content_security_policy
@@ -70,6 +70,7 @@ from tests.support.browser_support import (
 from tests.support.speak_support import info_comment_before_data
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from tests.support.player_snapshot_support import PlayerSnapshot
@@ -168,7 +169,7 @@ def test_an_answer_the_player_does_not_stream_is_read_whole_decoded_and_heard(
 def test_stop_ends_waiting_sounds_at_once_the_playing_one_after_its_edge_and_aborts(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[PlayerSnapshot, list[str | None]]:
+    async def scenario() -> tuple[PlayerSnapshot, list[str | None] | None]:
         async with stepped(tmp_path) as stage:
             await stage.hear(url(LONG), url(HELD), url(SHORT))
             await stage.side.arrival(HELD)
@@ -438,13 +439,31 @@ def test_a_streamed_wav_that_breaks_off_stops_playing_where_it_broke_and_fails(
     assert ends(seen) == ["failed", "played"]
 
 
+class _ExposingPage(Protocol):
+    """A page's `expose_function`, typed: Playwright leaves its callback open."""
+
+    async def expose_function(
+        self, name: str, callback: Callable[[object], None]
+    ) -> object: ...
+
+
+async def _note_ends(page: _ExposingPage, ended: asyncio.Event) -> None:
+    """Set `ended` whenever the page calls `window.noteEnded`."""
+
+    def note_ended(_sound: object) -> None:
+        ended.set()
+
+    await page.expose_function("noteEnded", note_ended)
+
+
 def test_a_sound_handed_over_without_a_click_is_refused_and_plays_after_one(
     tmp_path: Path,
 ) -> None:
     async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with unactivated(tmp_path) as stage:
             ended = asyncio.Event()
-            await stage.page.expose_function("noteEnded", lambda _sound: ended.set())
+
+            await _note_ends(stage.page, ended)
             await stage.open(handOver=SHORT)
             await asyncio.wait_for(ended.wait(), WAIT_SECONDS)
             refused = await stage.snapshot()
@@ -543,6 +562,7 @@ def test_an_analyser_on_the_tap_reads_energy_while_a_sentence_plays_and_none_aft
     while_playing, after = asyncio.run(scenario())
 
     assert while_playing["sounds"][0]["peakTapRms"] > AUDIBLE_RMS
+    assert after["tapRms"] is not None
     assert after["tapRms"] < SILENT_RMS
 
 
@@ -595,7 +615,7 @@ def test_the_player_runs_under_webauths_default_policy(tmp_path: Path) -> None:
 def test_close_ends_every_sound_closes_the_context_and_later_sounds_end_stopped(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> PlayerSnapshot:
+    async def scenario() -> tuple[PlayerSnapshot, list[str | None] | None]:
         async with stepped(tmp_path) as stage:
             await stage.hand_over(url(LONG), url(SHORT))
             await stage.until(STARTED)
@@ -604,11 +624,11 @@ def test_close_ends_every_sound_closes_the_context_and_later_sounds_end_stopped(
             await stage.hand_over(url(SHORT))
             await stage.act("close")
             seen = await stage.finish()
-            return {**seen, "atClose": at_close["endedAtAction"]}
+            return seen, at_close["endedAtAction"]
 
-    seen = asyncio.run(scenario())
+    seen, at_close = asyncio.run(scenario())
 
-    assert seen["atClose"] == ["stopped", "stopped"]
+    assert at_close == ["stopped", "stopped"]
     assert ends(seen) == ["stopped"] * 3
     assert starts(seen) == ["playing", "ended", "ended"]
     assert seen["contextStates"] == [CLOSED]
@@ -710,7 +730,9 @@ def test_a_switch_while_the_head_is_held_leaves_it_ended_and_the_new_sound_plays
     ids=["pause_resume", "unheard_heard", "heard_unheard"],
 )
 def test_a_reversal_inside_an_edge_puts_no_sample_outside_its_neighbours(
-    tmp_path: Path, first: tuple[object, ...], second: tuple[object, ...]
+    tmp_path: Path,
+    first: tuple[str, *tuple[bool, ...]],
+    second: tuple[str, *tuple[bool, ...]],
 ) -> None:
     async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:

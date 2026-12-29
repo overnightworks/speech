@@ -18,17 +18,18 @@ from tests.support.browser_player_support import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
 
     from tests.support.browser_player_support import SteppedStage
-    from tests.support.player_snapshot_support import PauseAtResult, PlayerSnapshot
+    from tests.support.player_snapshot_support import PlayerSnapshot
 
 # A position well inside the long sound and past the first chunk of its streamed form.
 HOLD_AT = 2.0
 LONG_SECONDS = SOUND_SECONDS["long.wav"]
 
 
-def held_at(position: float) -> PauseAtResult:
+def held_at(position: object) -> dict[str, object]:
+    """A held call's result at `position`, a number or `pytest.approx` of one."""
     return {"kind": "held", "playedSeconds": position}
 
 
@@ -66,7 +67,7 @@ async def mute_during_the_fade(stage: SteppedStage) -> None:
 
 
 # The switch the app throws while a call waits, and how the sound it ends reads.
-SWITCHES: dict[str, tuple[Callable[[SteppedStage], object], str]] = {
+SWITCHES: dict[str, tuple[Callable[[SteppedStage], Awaitable[None]], str]] = {
     "stop": (lambda stage: stage.act("stop"), "stopped"),
     "mute": (mute, "muted"),
     "mute_during_the_fade": (mute_during_the_fade, "muted"),

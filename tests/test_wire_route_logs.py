@@ -18,6 +18,7 @@ from speech_service.control import create_control_app
 from speech_service.failures import SpeakingFailedError
 from tests.support.fakes_support import FakeMarkingSpeaking, FakeSpeaking
 from tests.support.identity_support import valid_callers, valid_headers
+from tests.support.log_support import log_field
 from tests.support.speak_support import (
     ASGI_TIMEOUT_SECONDS,
     DisconnectingReceive,
@@ -41,10 +42,13 @@ if TYPE_CHECKING:
     from collections.abc import Generator, Iterator
 
     from fastapi import FastAPI
+    from starlette.datastructures import Headers
     from starlette.types import Message
+    from webauth.service_callers import PersonCaller
 
     from speech_service.callers import SpeechCallers
     from speech_service.service import Runtime
+    from speech_service.speaking import SpeakingEngine
 
 
 def _wrong_voice_body() -> bytes:
@@ -89,6 +93,7 @@ def _assert_failure_logged_without_text(
 ) -> None:
     (failure,) = (r for r in caplog.records if r.getMessage() == "speaking.failed")
     assert not hasattr(failure, "failure_chain")
+    assert failure.exc_info is not None
     exception = logging.Formatter().formatException(failure.exc_info)
     assert "_SentenceCarryingError" in exception
     assert "KeyError" in exception
@@ -99,13 +104,13 @@ def _assert_failure_logged_without_text(
 
 def _speak_collecting(
     app: FastAPI,
-) -> tuple[list[dict[str, object]], BaseException | None]:
-    async def scenario() -> tuple[list[dict[str, object]], BaseException | None]:
-        messages: list[dict[str, object]] = []
+) -> tuple[list[Message], BaseException | None]:
+    async def scenario() -> tuple[list[Message], BaseException | None]:
+        messages: list[Message] = []
         sent = False
         never = asyncio.Event()
 
-        async def receive() -> dict[str, object]:
+        async def receive() -> Message:
             nonlocal sent
             if not sent:
                 sent = True
@@ -117,7 +122,7 @@ def _speak_collecting(
             await never.wait()
             return {"type": "http.disconnect"}
 
-        async def send(message: dict[str, object]) -> None:
+        async def send(message: Message) -> None:
             messages.append(message)
 
         try:
@@ -227,9 +232,10 @@ def test_a_spoken_request_writes_one_speak_line_with_its_voice_and_first_audio(
 
     assert response.status_code == HTTP_200_OK
     (line,) = _speak_lines(caplog)
-    assert line.outcome == "ok"
-    assert line.voice == VoiceId.THORSTEN.value
-    assert 0 <= line.first_output_ms <= line.duration_ms
+    assert log_field(line, "outcome", str) == "ok"
+    assert log_field(line, "voice", str) == VoiceId.THORSTEN.value
+    first_output_ms = log_field(line, "first_output_ms", float)
+    assert 0 <= first_output_ms <= log_field(line, "duration_ms", float)
     assert _SPOKEN not in f"{caplog.text} {vars(line)}"
 
 
@@ -278,7 +284,11 @@ def test_a_speak_line_counts_the_words_and_sounds_it_marked_and_never_names_them
 
     assert response.status_code == HTTP_200_OK
     (line,) = _speak_lines(caplog)
-    assert (line.stream_format, line.marks_words, line.marks_sounds) == (
+    assert (
+        log_field(line, "stream_format", str),
+        log_field(line, "marks_words", int),
+        log_field(line, "marks_sounds", int),
+    ) == (
         stream_format,
         marked_words,
         marked_sounds,
@@ -302,7 +312,7 @@ def test_a_request_refused_before_its_voice_is_known_writes_a_speak_line_without
     post_speech(client, body)
 
     (line,) = _speak_lines(caplog)
-    assert (line.outcome, line.reason) == (
+    assert (log_field(line, "outcome", str), log_field(line, "reason", str)) == (
         "refused",
         RefusalCode.INVALID_REQUEST.value,
     )
@@ -319,8 +329,11 @@ def test_a_request_refused_before_streaming_writes_a_speak_line_with_its_reason(
     post_speech(TestClient(app_over(runtime)), speak_body())
 
     (line,) = _speak_lines(caplog)
-    assert (line.outcome, line.reason) == ("refused", RefusalCode.UNAVAILABLE.value)
-    assert line.voice == VoiceId.THORSTEN.value
+    assert (log_field(line, "outcome", str), log_field(line, "reason", str)) == (
+        "refused",
+        RefusalCode.UNAVAILABLE.value,
+    )
+    assert log_field(line, "voice", str) == VoiceId.THORSTEN.value
     assert not hasattr(line, "first_output_ms")
 
 
@@ -332,7 +345,10 @@ def test_a_failed_speaking_writes_a_speak_line_with_the_error_type(
     _speak_collecting(speak_app(_FailingOnceSpeaking()))
 
     (line,) = _speak_lines(caplog)
-    assert (line.outcome, line.error_type) == ("failed", "SpeakingFailedError")
+    assert (log_field(line, "outcome", str), log_field(line, "error_type", str)) == (
+        "failed",
+        "SpeakingFailedError",
+    )
 
 
 def test_a_refused_unauthenticated_request_writes_a_speak_line_with_its_reason(
@@ -343,7 +359,10 @@ def test_a_refused_unauthenticated_request_writes_a_speak_line_with_its_reason(
     post_speech(TestClient(speak_app()), speak_body(), headers={})
 
     (line,) = _speak_lines(caplog)
-    assert (line.outcome, line.reason) == ("refused", RefusalCode.UNAUTHORIZED.value)
+    assert (log_field(line, "outcome", str), log_field(line, "reason", str)) == (
+        "refused",
+        RefusalCode.UNAUTHORIZED.value,
+    )
 
 
 def test_a_failed_speaking_writes_one_error_line_the_speak_line(
@@ -368,7 +387,7 @@ def test_a_client_that_leaves_before_the_first_chunk_writes_its_speak_line_as_ca
         started = asyncio.Event()
         never = asyncio.Event()
 
-        async def send(message: dict[str, object]) -> None:
+        async def send(message: Message) -> None:
             if message["type"] == "http.response.start":
                 started.set()
                 await never.wait()
@@ -381,7 +400,7 @@ def test_a_client_that_leaves_before_the_first_chunk_writes_its_speak_line_as_ca
     asyncio.run(scenario())
 
     (line,) = _speak_lines(caplog)
-    assert line.outcome == "cancelled"
+    assert log_field(line, "outcome", str) == "cancelled"
     assert not hasattr(line, "first_output_ms")
 
 
@@ -391,15 +410,18 @@ async def _held_at(
     """Make a request wait at `await_point` for `blocked`; set once it is there."""
     reached = asyncio.Event()
     if await_point == "caller-check":
+        admitting = callers.admit
 
-        async def admit(_headers: object) -> object:
+        async def admit(headers: Headers) -> PersonCaller | RefusalCode:
             reached.set()
             await blocked.wait()
+            return await admitting(headers)
 
         callers.admit = admit
     if await_point == "load":
 
-        def never_loaded(_voice: VoiceId) -> Future[None]:
+        def never_loaded(voice: VoiceId) -> Future[SpeakingEngine | None]:
+            del voice
             reached.set()
             return Future()
 
@@ -428,7 +450,7 @@ def test_a_request_cancelled_at_any_await_writes_one_speak_line_as_cancelled(
         )
         sent = False
 
-        async def receive() -> dict[str, object]:
+        async def receive() -> Message:
             nonlocal sent
             if await_point == "body":
                 reached.set()
@@ -441,7 +463,7 @@ def test_a_request_cancelled_at_any_await_writes_one_speak_line_as_cancelled(
                 "more_body": False,
             }
 
-        async def send(_message: dict[str, object]) -> None:
+        async def send(_message: Message) -> None:
             await blocked.wait()
 
         app = create_control_app(Settings(), runtime, callers)
@@ -456,7 +478,7 @@ def test_a_request_cancelled_at_any_await_writes_one_speak_line_as_cancelled(
     asyncio.run(scenario())
 
     (line,) = _speak_lines(caplog)
-    assert line.outcome == "cancelled"
+    assert log_field(line, "outcome", str) == "cancelled"
 
 
 def test_the_speak_line_and_the_request_line_carry_the_trace_of_the_callers_traceparent(

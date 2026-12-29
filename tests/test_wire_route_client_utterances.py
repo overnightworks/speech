@@ -40,7 +40,7 @@ from tests.support.tcp_server_support import close_code
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
 
     from fastapi import WebSocket
     from websockets.asyncio.client import ClientConnection
@@ -57,22 +57,25 @@ ODD_FRAME_BYTES = 1002
 VOICE_FRAMES = 30
 
 
+type _Call = (
+    SpeechStart
+    | SpeechStop
+    | SustainedVoice
+    | SustainedFrom
+    | Partial
+    | Utterance
+    | TurnEnd
+)
+
+
 @dataclass
 class _Hop:
     """What the app side of one hearing saw."""
 
-    utterances: list[Utterance] = field(default_factory=list)
-    calls: list[
-        SpeechStart
-        | SpeechStop
-        | SustainedVoice
-        | SustainedFrom
-        | Partial
-        | Utterance
-        | TurnEnd
-    ] = field(default_factory=list)
+    utterances: list[Utterance] = field(default_factory=list[Utterance])
+    calls: list[_Call] = field(default_factory=list["_Call"])
     started: asyncio.Event = field(default_factory=asyncio.Event)
-    turn_ends: asyncio.Queue[TurnEnd] = field(default_factory=asyncio.Queue)
+    turn_ends: asyncio.Queue[TurnEnd] = field(default_factory=asyncio.Queue[TurnEnd])
     outcome: asyncio.Future[UtteranceOutcome] = field(
         default_factory=lambda: asyncio.get_running_loop().create_future()
     )
@@ -142,7 +145,7 @@ async def _browser_at_service(
     *,
     sustained: bool = False,
     moments: SustainMoments | None = None,
-) -> AsyncIterator[tuple[_Hop, str, str]]:
+) -> AsyncGenerator[tuple[_Hop, str, str]]:
     """The real service, an app hearing through it, and the app's hop."""
     hop = _Hop()
     async with app_hop(
@@ -211,9 +214,7 @@ def test_the_apps_end_signal_ends_the_hearing_and_frees_the_service() -> None:
 def test_speech_started_reaches_the_app_before_the_items_partials_and_utterance() -> (
     None
 ):
-    async def scenario() -> list[
-        SpeechStart | SpeechStop | Partial | Utterance | TurnEnd
-    ]:
+    async def scenario() -> list[_Call]:
         async with (
             _browser_at_service(FakeHearing("Good day everyone")) as (hop, url, _),
             connect(url) as browser,
@@ -235,9 +236,7 @@ def test_speech_started_reaches_the_app_before_the_items_partials_and_utterance(
 
 
 def test_sustained_speech_reaches_the_app_once_before_the_utterance() -> None:
-    async def scenario() -> list[
-        SpeechStart | SpeechStop | SustainedVoice | Partial | Utterance | TurnEnd
-    ]:
+    async def scenario() -> list[_Call]:
         async with (
             _browser_at_service(FakeHearing("Good day everyone"), sustained=True) as (
                 hop,
@@ -266,9 +265,7 @@ def test_turn_ended_reaches_the_app_for_a_turn_with_words_and_for_an_empty_one()
 ):
     engine = FakeHearing("Good day everyone")
 
-    async def scenario() -> list[
-        SpeechStart | SpeechStop | Partial | Utterance | TurnEnd
-    ]:
+    async def scenario() -> list[_Call]:
         async with (
             _browser_at_service(engine) as (hop, url, _),
             connect(url) as browser,
@@ -295,10 +292,7 @@ def test_turn_ended_reaches_the_app_for_a_turn_with_words_and_for_an_empty_one()
 def test_speech_stopped_reaches_the_app_with_the_audio_end_before_the_utterance() -> (
     None
 ):
-    async def scenario() -> tuple[
-        list[SpeechStart | SpeechStop | Partial | Utterance | TurnEnd],
-        list[Utterance],
-    ]:
+    async def scenario() -> tuple[list[_Call], list[Utterance]]:
         async with (
             _browser_at_service(FakeHearing("Good day everyone")) as (hop, url, _),
             connect(url) as browser,
@@ -335,7 +329,7 @@ def test_a_moment_gets_its_event_once_counted_from_the_position_now_returned(
     """WIRE-176 to WIRE-178: the library's position is a moment the service accepts."""
     moments = SustainMoments()
 
-    async def scenario() -> tuple[list[int | None], list[object]]:
+    async def scenario() -> tuple[list[int | None], list[_Call]]:
         async with (
             _browser_at_service(
                 FakeHearing("Good day everyone"), sustained=True, moments=moments
