@@ -80,20 +80,7 @@ testpaths = ["tests", "packages/client/tests"]
 typeCheckingMode = "strict"
 stubPath = "quality/stubs"
 include = [
-    "packages/client/src",
-    "packages/client/tests/support/elapsed_support.py",
-    "packages/client/tests/support/http_support.py",
-    "packages/client/tests/support/reconnect_support.py",
-    "packages/client/tests/test_hearing_loggers.py",
-    "packages/client/tests/test_hearing_moments.py",
-    "packages/client/tests/test_hearing_opening.py",
-    "packages/client/tests/test_hearing_reconnect.py",
-    "packages/client/tests/test_hearing_token_source.py",
-    "packages/client/tests/test_origin.py",
-    "packages/client/tests/test_outcomes.py",
-    "packages/client/tests/test_realtime_wire.py",
-    "packages/client/tests/test_utterances_trace.py",
-    "packages/client/tests/test_wav_head.py",
+    "packages/client",
     "providers/provider-contract",
     "quality/stubs",
     "scripts/contract_client.py",

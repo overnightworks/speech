@@ -12,6 +12,7 @@ import socket
 import struct
 import time
 from contextlib import nullcontext
+from dataclasses import replace
 from itertools import repeat
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -21,6 +22,7 @@ from logline import current_traceparent, unit_trace
 from logline.testing import configured
 from pydantic import ValidationError
 
+from packages.client.tests.support.chunk_support import spoken
 from packages.client.tests.support.elapsed_support import well_before
 from packages.client.tests.support.http_support import chunk, head
 from packages.client.tests.support.kernel_support import (
@@ -169,7 +171,7 @@ def test_a_port_nothing_listens_on_is_unreachable(refused_url: str) -> None:
     ids=str,
 )
 def test_a_defect_of_the_caller_raises(options: dict[str, float]) -> None:
-    bounds = _bounds("http://127.0.0.1:1", **options)
+    bounds = replace(_bounds("http://127.0.0.1:1"), **options)
     (name,) = options
 
     with pytest.raises(ValueError, match=rf"{name} must be above 0"):
@@ -728,6 +730,10 @@ def _stream_spoken(base_url: str, traceparent: str | None) -> object:
     )
 
 
+def _speak_sent(base_url: str, traceparent: str | None) -> object:
+    return _speak(_bounds(base_url), traceparent=traceparent)
+
+
 def _sent_header_values(request: bytes, header: str) -> list[str]:
     head, _, _ = request.partition(b"\r\n\r\n")
     pairs = (line.partition(": ") for line in head.decode().split("\r\n")[1:])
@@ -737,7 +743,7 @@ def _sent_header_values(request: bytes, header: str) -> list[str]:
 @pytest.mark.parametrize(
     "call",
     [
-        lambda url, traceparent: _speak(_bounds(url), traceparent=traceparent),
+        _speak_sent,
         _stream_spoken,
     ],
     ids=["speak", "speak-stream"],
@@ -811,12 +817,14 @@ def test_the_chunks_hold_the_body_and_its_audio_whatever_the_chunking(
         fake.answer_speech(AudioAnswer(Sentence(parts)))
         *chunks, end = _streamed_from(fake.origin)
 
-    assert b"".join(chunk.wav for chunk in chunks) == wav
-    assert b"".join(chunk.pcm for chunk in chunks) == pcm[:-1]
-    assert chunks[0].wav.startswith(header)
-    assert {chunk.sample_rate for chunk in chunks} == {rate}
+    heard = spoken(chunks)
+    assert b"".join(chunk.wav for chunk in heard) == wav
+    assert b"".join(chunk.pcm for chunk in heard) == pcm[:-1]
+    assert heard[0].wav.startswith(header)
+    assert {chunk.sample_rate for chunk in heard} == {rate}
     assert end == Finished(len(pcm) // 2 / rate)
-    assert sum(chunk.seconds for chunk in chunks) == pytest.approx(end.seconds)
+    assert isinstance(end, Finished)
+    assert sum(chunk.seconds for chunk in heard) == pytest.approx(end.seconds)
 
 
 @pytest.mark.parametrize(
@@ -850,7 +858,9 @@ def test_each_chunk_holds_its_bytes_and_the_samples_they_complete(
         *chunks, end = _streamed_from(fake.origin)
 
     assert chunks == list(map(SpokenChunk, parts, completed, repeat(SAMPLE_RATE)))
-    assert [chunk.seconds for chunk in chunks] == [n / SAMPLE_RATE for n in samples]
+    assert [chunk.seconds for chunk in spoken(chunks)] == [
+        n / SAMPLE_RATE for n in samples
+    ]
     assert end == Finished(sum(samples) / SAMPLE_RATE)
 
 
@@ -872,7 +882,7 @@ def test_a_format_chunk_after_another_chunk_still_gives_the_exact_seconds() -> N
         fake.answer_speech(AudioAnswer(Sentence(parts)))
         *chunks, end = _streamed_from(fake.origin)
 
-    assert b"".join(chunk.wav for chunk in chunks) == wav
+    assert b"".join(chunk.wav for chunk in spoken(chunks)) == wav
     assert end == Finished(len(pcm) // 2 / SAMPLE_RATE)
 
 

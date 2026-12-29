@@ -20,6 +20,7 @@ from speech_client.realtime_wire import (
     TranscriptFailed,
     TranscriptionSession,
     TranscriptLanguage,
+    UserMessageItem,
     error_event,
     item_failure,
 )
@@ -35,7 +36,7 @@ def each_server_event() -> list[ServerEvent]:
         TranscriptDelta(item_id="item", delta="Wie"),
         SpeechStopped(item_id="item", audio_end_ms=900),
         AudioCommitted(item_id="item", previous_item_id=None),
-        ItemCreated(previous_item_id=None, item={"id": "item"}),
+        ItemCreated(previous_item_id=None, item=UserMessageItem(id="item")),
         TranscriptCompleted(
             item_id="item",
             transcript="Wie spät",

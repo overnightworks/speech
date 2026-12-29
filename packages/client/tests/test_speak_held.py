@@ -42,10 +42,14 @@ def _bounds(origin: str, deadline_seconds: float = 30.0) -> SpeakingBounds:
     return SpeakingBounds(origin, deadline_seconds, CAP_BYTES)
 
 
+def _never_released(_: FakeSpeechService) -> None:
+    pass
+
+
 @pytest.mark.parametrize(
     "beforehand",
     [
-        pytest.param(lambda _fake: None, id="never-released"),
+        pytest.param(_never_released, id="never-released"),
         pytest.param(FakeSpeechService.release, id="released-before-the-request-came"),
     ],
 )

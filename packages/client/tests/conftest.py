@@ -13,7 +13,7 @@ from packages.client.tests.support.reconnect_support import BOUND
 from speech_client import hearing
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator, Iterator
 
     from support.listener_support import Answer, RawListener
 
@@ -52,7 +52,7 @@ def _sending(answer: Answer | bytes) -> Answer:
 @contextmanager
 def _raw_listener(
     answer: Answer | bytes, *later: Answer | bytes
-) -> Iterator[tuple[str, list[bytes]]]:
+) -> Generator[tuple[str, list[bytes]]]:
     """Answer one connection per answer, in order: calling it, or sending the bytes.
 
     Yield the base URL and the requests.

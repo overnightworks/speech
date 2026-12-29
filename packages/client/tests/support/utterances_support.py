@@ -20,13 +20,16 @@ from packages.client.tests.support.hearing_support import (
     serving,
     silent_peer,
 )
+from speech_client.hearing import Reconnected
 from speech_client.realtime_wire import (
+    SessionUpdate,
     SoundDetected,
     SoundName,
     SpeechStarted,
     SpeechStopped,
     SpeechSustained,
     TranscriptDelta,
+    parse_client_event,
 )
 from speech_client.relay import HOP_FRAME_BYTES
 from speech_client.testing import Close, Say, SessionAnswer
@@ -47,11 +50,11 @@ from speech_client.utterances import (
 from speech_client.wire import Language
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Mapping
+    from collections.abc import AsyncGenerator, Callable, Mapping
 
-    from speech_client.hearing import Reconnected, TokenSource
+    from speech_client.hearing import TokenSource
     from speech_client.moments import SustainMoments
-    from speech_client.realtime_wire import ServerEvent
+    from speech_client.realtime_wire import ServerEvent, SessionInput
     from speech_client.testing import FakeSpeechService, UpgradeAnswer
     from speech_client.utterances import UtteranceOutcome
 
@@ -181,9 +184,19 @@ class Recorder:
         | SpeechStop
         | SustainedVoice
         | SustainedFrom
-    ] = field(default_factory=list)
-    turn_ends: list[TurnEnd] = field(default_factory=list)
-    reconnected: list[Reconnected] = field(default_factory=list)
+    ] = field(
+        default_factory=list[
+            Utterance
+            | Partial
+            | HeardSound
+            | SpeechStart
+            | SpeechStop
+            | SustainedVoice
+            | SustainedFrom
+        ]
+    )
+    turn_ends: list[TurnEnd] = field(default_factory=list[TurnEnd])
+    reconnected: list[Reconnected] = field(default_factory=list[Reconnected])
 
     async def on_reconnected(self, reconnected: Reconnected) -> None:
         """Note a reconnection."""
@@ -250,7 +263,7 @@ class Bounds:
 @contextlib.asynccontextmanager
 async def service_answering(
     *answers: UpgradeAnswer,
-) -> AsyncIterator[str]:
+) -> AsyncGenerator[str]:
     """The fake, answering the upgrades with `answers`, as a service to hear."""
     with serving(*answers) as fake:
         yield fake.origin
@@ -260,16 +273,23 @@ def on_fake(fake: FakeSpeechService) -> Peer:
     """The peer of a fake the test entered itself, to read what it was asked."""
 
     @contextlib.asynccontextmanager
-    async def peer() -> AsyncIterator[str]:
+    async def peer() -> AsyncGenerator[str]:
         yield fake.origin
 
     return peer
 
 
 @contextlib.asynccontextmanager
-async def service_not_answering() -> AsyncIterator[str]:
+async def service_not_answering() -> AsyncGenerator[str]:
     async with await asyncio.start_server(silent_peer, LOOPBACK, 0) as server:
         yield origin_on(server.sockets[0].getsockname()[1])
+
+
+def asked_input(frame: str) -> SessionInput:
+    """The input side of the session the `session.update` in `frame` asks for."""
+    update = parse_client_event(frame)
+    assert isinstance(update, SessionUpdate)
+    return update.session.audio.input
 
 
 @dataclass(frozen=True)
