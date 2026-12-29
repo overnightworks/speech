@@ -5,6 +5,7 @@
 Run each in its project's own directory (the root, or `providers/qwen`).
 
 - `uv run --locked ruff check` and `uv run --locked ruff format --check`: lint and format.
+- `uv run --locked pyright`: strict types over the files `[tool.pyright]` `include` lists; `include` only grows.
 - `uv run --locked pytest -q <named tests>`: targeted tests. The default run deselects the `keycloak` and `browser` markers.
 - `uv run --locked python scripts/generate_browser_wire.py`: rewrite `packages/browser/src/hop.ts` from `PcmFormat`, `speech_client.relay` and `speech_client.wav_framing`; `--check` fails on a drifted or missing module.
 - In `packages/browser`: `pnpm install --frozen-lockfile`, `pnpm run check`, `pnpm run build` and `pnpm run test:coverage`.
