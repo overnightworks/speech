@@ -89,7 +89,7 @@ class WhisperModel:
         language: str | None = None,
         *,
         beam_size: int = 5,
-        temperature: float = 0.0,
+        temperature: float | list[float] | tuple[float, ...] = ...,
         vad_filter: bool = False,
         without_timestamps: bool = False,
         condition_on_previous_text: bool = True,
