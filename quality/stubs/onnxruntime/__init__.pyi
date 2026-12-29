@@ -17,6 +17,9 @@ class SessionOptions:
     enable_cpu_mem_arena: bool
     log_severity_level: int
 
+class RunOptions: ...
+class SparseTensor: ...
+
 class InferenceSession:
     def __init__(
         self,
@@ -26,10 +29,11 @@ class InferenceSession:
     ) -> None: ...
     def get_inputs(self) -> Sequence[NodeArg]: ...
     def get_outputs(self) -> Sequence[NodeArg]: ...
-    # Every model the service runs answers dense float32 tensors.
     def run(
         self,
         output_names: Sequence[str] | None,
         input_feed: Mapping[str, npt.NDArray[np.generic]],
-        run_options: None = None,
-    ) -> Sequence[npt.NDArray[np.float32]]: ...
+        run_options: RunOptions | None = None,
+    ) -> Sequence[
+        npt.NDArray[np.generic] | SparseTensor | list[object] | dict[object, object]
+    ]: ...
