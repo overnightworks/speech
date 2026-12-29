@@ -1,0 +1,8 @@
+claim_id = "33635c210b1e47868af72d62fdb0d7c6"
+agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
+role = "builder"
+base = "b86d6a05c2dc95d6b337a7169d263dc70d79dc2e"
+branch = "claude/issue-1045-late-imports-and-compared-numbers-need-n"
+scope = ["packages/client/tests/test_hearing_reconnect.py", "packages/client/tests/test_hearing_token_source.py", "packages/client/tests/test_relay.py", "pyproject.toml", "scripts/build_sound_model.py", "src/speech_service/voice_activity.py", "src/speech_service/whisper_hearing.py", "tests/support/balancer_support.py"]
+opened_commit = "25bd12243b138542e9564e03cbe41a679e08fc6f"
+whole_reason = "Two rules, seventeen comments, one day; the setting and the comments it replaces must change together, or ruff turns red."
