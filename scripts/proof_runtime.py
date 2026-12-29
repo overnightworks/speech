@@ -678,7 +678,8 @@ def enter_proof(
     """Parse the command line; run `reexec` outside `probe-run`, `prove` inside it."""
     arguments = sys.argv[1:]
     parsed = parse(arguments)
-    cast("TextIOWrapper", sys.stdout).reconfigure(line_buffering=True)
+    stdout: TextIOWrapper = cast("TextIOWrapper", sys.stdout)
+    stdout.reconfigure(line_buffering=True)
     if UNDER_PROBE_RUN_ENV not in os.environ:
         raise SystemExit(reexec(arguments))
     prove_under_probe_run(functools.partial(prove, parsed))
