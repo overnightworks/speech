@@ -8,7 +8,9 @@ import socketserver
 import threading
 from enum import Enum, auto
 from http import HTTPStatus
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING
+
+from support.quiet_handler import QuietRequestHandler
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -35,12 +37,8 @@ class ScriptedSpeechServer:
         self.socket_path = socket_path
         scripted = self
 
-        class Handler(http.server.BaseHTTPRequestHandler):
+        class Handler(QuietRequestHandler, http.server.BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
-
-            @override
-            def log_message(self, format: str, *args: object) -> None:
-                """Keep the test output free of access logs."""
 
             def do_POST(self) -> None:
                 length = int(self.headers["Content-Length"])

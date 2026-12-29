@@ -9,7 +9,8 @@ import socketserver
 import subprocess
 import sys
 from pathlib import Path
-from typing import override
+
+from quiet_handler import QuietRequestHandler
 
 parser = argparse.ArgumentParser()
 parser.add_argument("mode", choices=["healthy", "unhealthy", "exits", "stages"])
@@ -58,12 +59,8 @@ if arguments.mode == "stages":
     start_stage()
 
 
-class Handler(http.server.BaseHTTPRequestHandler):
+class Handler(QuietRequestHandler, http.server.BaseHTTPRequestHandler):
     """Answers /health, and /noise and /quit for the tests."""
-
-    @override
-    def log_message(self, format: str, *args: object) -> None:
-        """Keep the output free of access logs."""
 
     def do_GET(self) -> None:
         """Answer by the server's mode."""
