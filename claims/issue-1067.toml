@@ -1,0 +1,8 @@
+claim_id = "f50a96e0044340cfbf21d868c1f551f7"
+agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
+role = "builder"
+base = "6283389491cd1ef9601331487a4784f7e2e6a44f"
+branch = "claude/issue-1067-the-gpu-voice-states-its-cache-size-so-i"
+scope = ["README.md", "providers/qwen/src/speech_qwen/model.py", "providers/qwen/tests"]
+opened_commit = "4b338ba05435a55181bc48befa112c793da651ef"
+whole_reason = "One setting, its test and the sentence that names it."
