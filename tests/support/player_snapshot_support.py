@@ -1,8 +1,9 @@
 """What the player's page reports, checked where the test reads it.
 
 `window.playerPage.snapshot()` and `step()` of `tests/fixtures/browser/player_page.js`
-answer these shapes. A missing or mistyped key fails the read; a key the page adds is
-kept, so the record of a failed cell holds all the page said.
+answer these shapes, `play()` the sounds' ids and a cell's condition on a snapshot a
+bool. A missing or mistyped value fails the read; a key the page adds is kept, so the
+record of a failed cell holds all the page said.
 """
 
 from __future__ import annotations
@@ -12,6 +13,8 @@ from typing import TYPE_CHECKING, Annotated, NotRequired, TypedDict
 from pydantic import ConfigDict, Strict, TypeAdapter, with_config
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from playwright.async_api import Page
 
 # Strict: a mistyped value fails the read instead of being converted.
@@ -174,6 +177,8 @@ class StepReply(TypedDict):
 
 _SNAPSHOT = TypeAdapter(PlayerSnapshot)
 _STEP_REPLY = TypeAdapter(StepReply)
+_SOUND_IDS = TypeAdapter(list[int])
+_HOLDS = TypeAdapter(bool)
 
 
 async def snapshot_answer(page: Page) -> object:
@@ -196,3 +201,20 @@ async def read_step(page: Page, quanta: int) -> StepReply:
     return _STEP_REPLY.validate_python(
         await page.evaluate("quanta => window.playerPage.step(quanta)", quanta)
     )
+
+
+async def play_sounds(
+    page: Page, sounds: tuple[Mapping[str, str | int], ...]
+) -> list[int]:
+    """Hand the sounds to the player in one task; their ids on the page."""
+    return _SOUND_IDS.validate_python(
+        await page.evaluate(
+            "sounds => window.playerPage.play(...sounds)", list(sounds)
+        ),
+        strict=True,
+    )
+
+
+async def read_condition(page: Page, function: str) -> bool:
+    """What the page function `function` answers now."""
+    return _HOLDS.validate_python(await page.evaluate(function), strict=True)

@@ -55,6 +55,8 @@ from tests.support.fakes_support import (
 )
 from tests.support.player_snapshot_support import (
     parse_snapshot,
+    play_sounds,
+    read_condition,
     read_snapshot,
     read_step,
     snapshot_answer,
@@ -262,9 +264,7 @@ class Stage:
 
     async def hand_over(self, *sounds: Mapping[str, str | int]) -> list[int]:
         """Hand the sounds to the player in one task; their ids on the page."""
-        return await self.page.evaluate(
-            "sounds => window.playerPage.play(...sounds)", list(sounds)
-        )
+        return await play_sounds(self.page, sounds)
 
     async def act(self, action: str, *arguments: object) -> None:
         """Do the app's switch `action` of the page and wait until its task is over."""
@@ -406,7 +406,7 @@ class SteppedStage(Stage):
         page schedules at that time starts one frame later.
         """
         rate, size = self.stepping.sample_rate, self.stepping.quantum_frames
-        now = await self.page.evaluate("window.playerPage.snapshot().contextNow")
+        now = (await read_snapshot(self.page))["contextNow"]
         here = round(now * rate)
         frame = here + (quanta + 1) * size
         while (frame / rate) * rate <= frame:
@@ -418,7 +418,7 @@ class SteppedStage(Stage):
 
         A paused or closed context renders nothing, whatever the stage steps.
         """
-        before = await self.page.evaluate("window.playerPage.snapshot().contextNow")
+        before = (await read_snapshot(self.page))["contextNow"]
         frames = await self.step_for(seconds)
         assert frames == round(before * self.stepping.sample_rate), (
             f"the context ran on from {before} s to {frames} frames"
@@ -426,7 +426,7 @@ class SteppedStage(Stage):
 
     async def holds(self, condition: str) -> bool:
         """Whether `condition` holds on `s`, what the page saw, now."""
-        return await self.page.evaluate(_on_snapshot(condition))
+        return await read_condition(self.page, _on_snapshot(condition))
 
     async def hear(
         self, *sounds: Mapping[str, str | int], for_seconds: float = HEARD_FOR_SECONDS
@@ -452,9 +452,7 @@ class SteppedStage(Stage):
         The decode is the page's own work and needs no page time, so the player holds
         the decoded sound when the call returns, wherever the stage steps next.
         """
-        decoded = await self.page.evaluate(
-            "window.playerPage.snapshot().decodesSettled"
-        )
+        decoded = (await read_snapshot(self.page))["decodesSettled"]
         await self.prepare_bytes(route, route)
         [sound] = await self.hand_over(bytes_of(route))
         await self.until(f"s.decodesSettled > {decoded}")
