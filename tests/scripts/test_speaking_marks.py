@@ -12,10 +12,17 @@ import pytest
 import speaking_marks as marks
 from shipped_catalogue import PIPER_VOICES
 from speech_client.wav_head import wav_header
-from speech_client.wire import AudioEventType, GivesMarks, Language, ResponseFormat
+from speech_client.wire import (
+    AudioEventType,
+    GivesMarks,
+    Language,
+    ResponseFormat,
+    VoiceId,
+)
 from speech_service.ogg_opus import ogg_opus_chunks
 from tests.support.fakes_support import SPEAK_SAMPLE_RATE, FakeMarkingSpeaking
 from tests.support.identity_support import callers_trusting
+from tests.support.record_support import sequence
 from tests.support.speak_support import speaking_runtime
 from tests.support.speaking_health_support import health_of
 from tests.support.tcp_server_support import serving_over_tcp
@@ -28,10 +35,9 @@ if TYPE_CHECKING:
 
     from proof_identity import ProofIdentity
     from proof_minting import Minting
-    from speech_client.wire import VoiceId
 
-GERMAN_VOICE = "de_DE-thorsten-medium"
-ENGLISH_VOICE = "en_US-norman-medium"
+GERMAN_VOICE = VoiceId("de_DE-thorsten-medium")
+ENGLISH_VOICE = VoiceId("en_US-norman-medium")
 TEXT = "Ja gern. Nein danke."
 SENTENCE_SECONDS = 0.5
 WORDS = [
@@ -81,7 +87,9 @@ def sentence_marks(index: int) -> dict[str, object]:
     }
 
 
-DONE = {"type": AudioEventType.DONE}
+DONE: dict[str, object] = {"type": AudioEventType.DONE}
+
+type Change = Callable[[list[dict[str, object]]], list[dict[str, object]]]
 
 
 def framed(events: list[dict[str, object]]) -> bytes:
@@ -130,19 +138,17 @@ def test_an_opus_answer_with_marks_in_order_is_judged_by_its_figures() -> None:
     assert (figures.marks, figures.words, figures.sounds) == (2, 4, 10)
 
 
-def replaced(index: int, event: dict[str, object]) -> Callable[[list], list]:
+def replaced(index: int, event: dict[str, object]) -> Change:
     def change(events: list[dict[str, object]]) -> list[dict[str, object]]:
         return [*events[:index], event, *events[index + 1 :]]
 
     return change
 
 
-def with_sound(
-    index: int, position: int, entry: tuple[str, float, float]
-) -> Callable[[list], list]:
+def with_sound(index: int, position: int, entry: tuple[str, float, float]) -> Change:
     def change(events: list[dict[str, object]]) -> list[dict[str, object]]:
         marked = dict(events[index])
-        listed = list(marked["sounds"])
+        listed = sequence(marked, "sounds")
         listed[position] = sound(entry)
         marked["sounds"] = listed
         return replaced(index, marked)(events)
@@ -152,10 +158,10 @@ def with_sound(
 
 def with_word(
     index: int, position: int, entry: tuple[str, int, int, float, float]
-) -> Callable[[list], list]:
+) -> Change:
     def change(events: list[dict[str, object]]) -> list[dict[str, object]]:
         marked = dict(events[index])
-        listed = list(marked["words"])
+        listed = sequence(marked, "words")
         listed[position] = word(entry)
         marked["words"] = listed
         return replaced(index, marked)(events)
@@ -169,7 +175,7 @@ NO_SOUND_IN_TIME = "sound times do not increase within the audio"
 NOT_PLAIN_IPA = "not NFC text without a stress mark"
 WORD_TIMES = "word times do not increase within the audio"
 WORD_SPANS = "word spans do not follow each other in the input"
-BAD_ANSWERS: dict[str, tuple[Callable[[list], list], str]] = {
+BAD_ANSWERS: dict[str, tuple[Change, str]] = {
     "no done": (lambda events: events[:-1], ONE_DONE),
     "done twice": (lambda events: [*events, DONE], ONE_DONE),
     "done carries usage": (replaced(4, {**DONE, "usage": {}}), BARE_DONE),
@@ -278,7 +284,7 @@ BAD_ANSWERS: dict[str, tuple[Callable[[list], list], str]] = {
     ("change", "failure"), list(BAD_ANSWERS.values()), ids=list(BAD_ANSWERS)
 )
 def test_an_answer_that_breaks_a_ruled_sentence_fails_the_proof(
-    change: Callable[[list], list], failure: str
+    change: Change, failure: str
 ) -> None:
     """WIRE-185: among the breaks, a word of no length and two words with one end."""
     events = change(wav_events())

@@ -13,6 +13,7 @@ import wav_audio
 from shipped_catalogue import PIPER_VOICES, first_language
 from speech_client.realtime_wire import PcmFormat
 from speech_client.wire import Language
+from tests.support.record_support import entry, mapping
 from wav_audio import SILENCE_RMS
 
 if TYPE_CHECKING:
@@ -94,7 +95,7 @@ def test_a_repetition_that_is_silent_short_or_late_fails_the_voice(
 ) -> None:
     with pytest.raises(SystemExit, match=failure):
         figures.prove_each_voice(
-            lambda *_: spoken, PIPER_VOICES, SENTENCES, limit=LIMIT_SECONDS
+            lambda _text, _voice: spoken, PIPER_VOICES, SENTENCES, limit=LIMIT_SECONDS
         )
 
 
@@ -106,7 +107,7 @@ def amplitude_at(level_against_threshold: float) -> int:
 
 def prove_speak(heard: tuple[bytes, float, float]) -> figures.VoiceFigures:
     return figures.prove_speak_medians(
-        lambda *_: heard,
+        lambda _text, _voice: heard,
         "text",
         PIPER_VOICES[0],
         limit=LIMIT_SECONDS,
@@ -138,7 +139,7 @@ def test_the_medians_of_a_voice_are_those_of_its_repetitions() -> None:
     firsts = iter([0.1, 0.5, 0.2, 0.4, 0.3])
 
     medians = figures.prove_speak_medians(
-        lambda *_: answer(first=next(firsts)),
+        lambda _text, _voice: answer(first=next(firsts)),
         "text",
         PIPER_VOICES[0],
         limit=LIMIT_SECONDS,
@@ -165,7 +166,8 @@ def test_two_voices_report_their_times_beside_their_own_single_runs() -> None:
         "together": {"first_audio_seconds": 0.4, "total_seconds": 1.5},
     }
     assert (
-        record[english.value]["together"]["first_audio_seconds"] == first_audio[english]
+        entry(record, english.value, "together", "first_audio_seconds")
+        == first_audio[english]
     )
 
 
@@ -184,7 +186,9 @@ def test_an_answer_beside_another_voice_that_is_silent_or_cut_short_fails(
     measured_alone = singles()
 
     with pytest.raises(SystemExit, match=failure):
-        figures.prove_two_voices(lambda *_: beside, voices, SENTENCES, measured_alone)
+        figures.prove_two_voices(
+            lambda _text, _voice: beside, voices, SENTENCES, measured_alone
+        )
 
 
 EXTRA_WAIT_SECONDS = 2.0
@@ -330,8 +334,12 @@ def test_hearing_beside_speaking_reports_both_latencies() -> None:
     )
 
     assert record["alone"] == {"seconds": 2.5, "word_error_rate": 0.0}
-    assert record["beside_speaking"]["seconds"] == record["alone"]["seconds"]
-    assert record["beside_speaking"]["speaks_completed"] >= 1
+    assert entry(record, "beside_speaking", "seconds") == entry(
+        record, "alone", "seconds"
+    )
+    completed = entry(record, "beside_speaking", "speaks_completed")
+    assert isinstance(completed, int)
+    assert completed >= 1
 
 
 def test_a_wrong_transcript_beside_speaking_fails_the_proof() -> None:
@@ -354,6 +362,6 @@ def test_the_record_carries_the_device_and_each_voices_figures() -> None:
     record = figures.speaking_record("cpu", singles(), {"two": 1}, None)
 
     assert record["device"] == "cpu"
-    assert set(record["voices"]) == {voice.value for voice in PIPER_VOICES}
+    assert set(mapping(record, "voices")) == {voice.value for voice in PIPER_VOICES}
     assert record["two_voices"] == {"two": 1}
     assert record["hearing"] is None

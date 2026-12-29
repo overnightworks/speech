@@ -71,7 +71,7 @@ def refusing_port() -> Iterator[int]:
         listener.close()
 
 
-def specification(port: int, body: bytes) -> dict[str, str]:
+def specification(port: int, body: bytes) -> dict[str, object]:
     return {
         "url": f"http://{_LOOPBACK}:{port}/v1/audio/transcriptions",
         "method": "POST",

@@ -18,6 +18,7 @@ from speech_service.voice_windows import (
     START_WINDOWS,
     WIRE_WINDOW_BYTES,
 )
+from tests.support.record_support import entry, mapping
 from tests.support.transcription_support import NEIN_DANKE
 from wav_audio import pcm_from_wav, wav_of
 
@@ -315,18 +316,16 @@ def test_no_sample_gives_no_peak() -> None:
 
 
 def taken(**changes: object) -> list[str]:
-    held = {
-        "speaking_ready": True,
-        "hearing_ready": False,
-        "file_status": 503,
-        "file_code": RefusalCode.UNAVAILABLE.value,
-        "live_status": 503,
-        "live_code": RefusalCode.UNAVAILABLE.value,
-        "spoke_bytes": 4096,
-    }
-    return figures.taken_card_failures(
-        figures.TakenCardObservation(**{**held, **changes})
+    held = figures.TakenCardObservation(
+        speaking_ready=True,
+        hearing_ready=False,
+        file_status=503,
+        file_code=RefusalCode.UNAVAILABLE.value,
+        live_status=503,
+        live_code=RefusalCode.UNAVAILABLE.value,
+        spoke_bytes=4096,
     )
+    return figures.taken_card_failures(replace(held, **changes))
 
 
 @pytest.mark.parametrize(
@@ -455,16 +454,16 @@ def test_the_long_turn_takes_medians_and_reports_its_step_with_spread() -> None:
 
     record = figures.long_turn_record("wort", single, two, (0.5, "wort"))
 
-    step = record["two_languages"]
+    step = mapping(record, "two_languages")
     assert step["added_seconds"] == pytest.approx(0.5)
     assert "above_limit" not in step
     assert step["single_final_lowest_after_end"] == pytest.approx(2.0)
     assert step["single_final_highest_after_end"] == pytest.approx(6.0)
     assert step["two_final_lowest_after_end"] == pytest.approx(2.5)
     assert step["two_final_highest_after_end"] == pytest.approx(6.5)
-    assert record["live"]["timing"]["final_after_end"] == pytest.approx(4.0)
-    assert record["live"]["growing_deltas"] == len(deltas)
-    assert record["live"]["word_errors"]["errors"] == 0
+    assert entry(record, "live", "timing", "final_after_end") == pytest.approx(4.0)
+    assert entry(record, "live", "growing_deltas") == len(deltas)
+    assert entry(record, "live", "word_errors", "errors") == 0
 
 
 def test_an_empty_heard_text_is_not_measured() -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 from dataclasses import replace
 from http import HTTPStatus
 from typing import TYPE_CHECKING
@@ -138,7 +139,7 @@ def test_an_admitted_speak_that_is_refused_fails_naming_its_status() -> None:
     [
         pytest.param(
             # The error fires before the clip is judged: the length is any value.
-            lambda outcome: judged.require_one_laughter(outcome, 3000),
+            functools.partial(judged.require_one_laughter, clip_ms=3000),
             id="asked",
         ),
         pytest.param(judged.require_no_sounds, id="not asked"),
