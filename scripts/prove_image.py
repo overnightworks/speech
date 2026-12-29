@@ -384,8 +384,9 @@ def cell_hearing_refusals(session: Session, wav: bytes) -> None:
         service_group=f"{session.config.identity.service_group}-outside",
     )
     pair = session.pair(outside)
+    no_headers: dict[str, str] = {}
     cases = [
-        ("no token", dict[str, str](), HEARING_LANGUAGE, RefusalCode.UNAUTHORIZED),
+        ("no token", no_headers, HEARING_LANGUAGE, RefusalCode.UNAUTHORIZED),
         (
             "a token outside the group",
             speech_request_headers(pair),
