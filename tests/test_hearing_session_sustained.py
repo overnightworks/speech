@@ -56,7 +56,7 @@ def _heard(
     windows: str,
     sustained_ms: int | None = FOUR_TENTHS_MS,
     **session_settings: float,
-) -> list[SpeechStart | SpeechSustain | TurnEnd]:
+) -> list[SchedulerEvent]:
     """Every event of a session that is fed `windows` and asked for `sustained_ms`."""
     session = _sustained_session(windows, sustained_ms, **session_settings)
     return session.add(quiet(len(windows)))
@@ -193,8 +193,10 @@ def test_the_pre_roll_windows_count_under_the_same_rule(
     if reached_at is None:
         assert [type(event) for event in events] == [SpeechStart]
     else:
+        start = events[0]
+        assert isinstance(start, SpeechStart)
         assert events == [
-            SpeechStart(audio_ms=events[0].audio_ms),
+            SpeechStart(audio_ms=start.audio_ms),
             SpeechSustain(audio_ms=end_of_window(reached_at)),
         ]
 

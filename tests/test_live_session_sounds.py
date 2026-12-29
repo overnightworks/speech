@@ -89,7 +89,9 @@ def test_a_session_that_asks_is_echoed_the_ask_and_gets_one_event_per_sound(
     socket = asyncio.run(scenario())
 
     (echo,) = socket.of_type(SessionUpdated)
-    assert echo.session.audio.input.sound_detection.model_dump() == ASK_FOR_SOUNDS
+    detection = echo.session.audio.input.sound_detection
+    assert detection is not None
+    assert detection.model_dump() == ASK_FOR_SOUNDS
     (heard,) = _sound_events(socket)
     assert heard.sound == SoundName.LAUGHTER
     assert (heard.audio_start_ms, heard.audio_end_ms) == (0, 2000)

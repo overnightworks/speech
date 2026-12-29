@@ -60,6 +60,18 @@ class WhisperModel:
         cpu_threads: int = 0,
         local_files_only: bool = False,
     ) -> None: ...
+    # `self` takes anything: the method reads only attributes of its model.
+    def transcribe(
+        self: object,
+        audio: npt.NDArray[np.float32],
+        language: str | None = None,
+        *,
+        beam_size: int = 5,
+        temperature: float = 0.0,
+        vad_filter: bool = False,
+        without_timestamps: bool = False,
+        condition_on_previous_text: bool = True,
+    ) -> tuple[Iterable[Segment], object]: ...
     def encode(self, features: npt.NDArray[np.float32]) -> ctranslate2.StorageView: ...
     def generate_segments(
         self,

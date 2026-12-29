@@ -56,7 +56,7 @@ def test_at_most_a_tenth_of_a_second_of_a_sentence_follows_its_marks(
     chunks = [piece for _ in range(sentences) for piece in (sentence, marks)]
 
     sent = b""
-    shortfalls = []
+    shortfalls: list[float] = []
     for item in ogg_opus_chunks(chunks, rate, marked=True):
         if isinstance(item, SentenceMarks):
             spoken = (len(shortfalls) + 1) * sentence_seconds
@@ -70,11 +70,7 @@ def test_at_most_a_tenth_of_a_second_of_a_sentence_follows_its_marks(
 
 def test_the_default_answer_keeps_pages_as_long_as_the_limit_after_marks() -> None:
     rate = 22_050
-    ogg = b"".join(
-        item
-        for item in ogg_opus_chunks([sine_pcm(1.0, rate)], rate)
-        if isinstance(item, bytes)
-    )
+    ogg = b"".join(ogg_opus_chunks([sine_pcm(1.0, rate)], rate))
 
     positions = list(_granule_positions(ogg))
     spans = [later - earlier for earlier, later in pairwise(positions[1:-1])]

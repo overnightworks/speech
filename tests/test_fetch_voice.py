@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
+from pydantic import TypeAdapter
 from speech_provider_contract import (
     QWEN_ARTIFACTS,
     QWEN_MODEL_ID,
@@ -36,6 +37,9 @@ def sha256(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
+_PATTERNS = TypeAdapter(list[str])
+
+
 @dataclass
 class Scenario:
     """The pinned Piper voices of scenario bytes, and a downloader that serves them."""
@@ -45,8 +49,8 @@ class Scenario:
     revision: str
     model_bytes: bytes
     metadata_bytes: bytes
-    calls: list[dict[str, object]] = field(default_factory=list)
-    served: dict[str, bytes] = field(default_factory=dict)
+    calls: list[dict[str, object]] = field(default_factory=list[dict[str, object]])
+    served: dict[str, bytes] = field(default_factory=dict[str, bytes])
 
     def __post_init__(self) -> None:
         """Serve both files of every voice."""
@@ -62,7 +66,9 @@ class Scenario:
     @property
     def entry(self) -> PiperEntry:
         """The catalogue entry of the first of the voices."""
-        return self.catalogue[self.voice]
+        entry = self.catalogue[self.voice]
+        assert isinstance(entry, PiperEntry)
+        return entry
 
     def tamper(self, filename: str, content: bytes) -> None:
         """Serve `content` for the voice file `filename` instead."""
@@ -231,7 +237,7 @@ def test_an_empty_offer_fetches_nothing_and_says_nothing(
 class SnapshotScenario:
     """A Hub snapshot downloader that writes the files it is asked for."""
 
-    calls: list[dict[str, object]] = field(default_factory=list)
+    calls: list[dict[str, object]] = field(default_factory=list[dict[str, object]])
 
     def __call__(self, repo_id: str, **options: object) -> str:
         """Note the call, then write the snapshot as the Hub cache keeps it."""
@@ -240,7 +246,7 @@ class SnapshotScenario:
             repo_id,
             revision=str(options["revision"]),
             cache_dir=Path(str(options["cache_dir"])),
-            allow_patterns=list(options["allow_patterns"]),
+            allow_patterns=_PATTERNS.validate_python(options["allow_patterns"]),
         )
 
 

@@ -16,7 +16,12 @@ from speech_client.wire import (
 )
 from speech_service.catalogue import Engine
 from speech_service.config import Settings
-from speech_service.espeak_marks import EspeakEvent, EventKind, SentencePass
+from speech_service.espeak_marks import (
+    EspeakEvent,
+    EspeakEvents,
+    EventKind,
+    SentencePass,
+)
 from speech_service.speaking import (
     PiperSpeaking,
     gives_marks,
@@ -53,22 +58,21 @@ def test_every_qwen_voice_constructs_the_complete_waveform_voice(
     assert engine.sample_rate == QWEN_SAMPLE_RATE
 
 
-def test_piper_load_requires_local_onnx_and_metadata(tmp_path: Path) -> None:
+def test_piper_load_requires_local_onnx_and_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     loaded: list[Path] = []
 
     class LocalVoice:
         config = SimpleNamespace(sample_rate=SAMPLE_RATE)
 
-    def load_voice(onnx: Path) -> LocalVoice:
+    def load(onnx: Path, *, include_alignments: bool) -> LocalVoice:
+        del include_alignments
         loaded.append(onnx)
         return LocalVoice()
 
-    engine = PiperSpeaking(
-        "local-voice",
-        tmp_path,
-        load_voice=load_voice,
-        load_events=lambda _voice: None,
-    )
+    install_fake_piper(monkeypatch, load)
+    engine = PiperSpeaking("local-voice", tmp_path, load_events=lambda _voice: None)
 
     with pytest.raises(FileNotFoundError):
         engine.load()
@@ -132,8 +136,11 @@ class StubVoice:
         return [a_chunk(["j", "a", "."]), a_chunk(["j", "a", "."])]
 
 
-class StubEvents:
+class StubEvents(EspeakEvents):
     """The passes espeak would give for `Ja. Ja.`."""
+
+    def __init__(self) -> None:
+        """Need no bridge: the passes are written here."""
 
     def read(self, text: str, espeak_voice: str, start: int) -> SentencePass:
         """The pass of the sentence at `start`."""
@@ -146,27 +153,30 @@ class StubEvents:
 
 
 def a_loaded_engine(
-    tmp_path: Path, events: StubEvents | None
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, events: StubEvents | None
 ) -> tuple[PiperSpeaking, StubVoice]:
     voice = StubVoice()
     (tmp_path / "local-voice.onnx").touch()
     (tmp_path / "local-voice.onnx.json").touch()
-    engine = PiperSpeaking(
-        "local-voice",
-        tmp_path,
-        load_voice=lambda _onnx: voice,
-        load_events=lambda _voice: events,
-    )
+
+    def load(_onnx: Path, *, include_alignments: bool) -> StubVoice:
+        del include_alignments
+        return voice
+
+    install_fake_piper(monkeypatch, load)
+    engine = PiperSpeaking("local-voice", tmp_path, load_events=lambda _voice: events)
     engine.load()
     return engine, voice
 
 
 @pytest.mark.parametrize("passes", [True, False])
 def test_a_piper_voice_gives_marks_exactly_when_its_load_check_passed(
-    tmp_path: Path, *, passes: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, passes: bool
 ) -> None:
     """WIRE-122, WIRE-156: `gives_marks` is true only after the load check."""
-    engine, _voice = a_loaded_engine(tmp_path, StubEvents() if passes else None)
+    engine, _voice = a_loaded_engine(
+        tmp_path, monkeypatch, StubEvents() if passes else None
+    )
 
     assert gives_marks(engine).words is passes
     assert gives_marks(engine).sounds is passes
@@ -180,15 +190,18 @@ def test_a_voice_that_is_not_loaded_gives_no_marks() -> None:
 
 def test_a_piper_sentence_is_its_audio_then_its_marks_on_one_clock(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """WIRE-153: each sentence's marks follow its audio; times continue."""
-    engine, _voice = a_loaded_engine(tmp_path, StubEvents())
+    engine, _voice = a_loaded_engine(tmp_path, monkeypatch, StubEvents())
 
     items = list(engine.marked_chunks("Ja. Ja.", "de"))
 
     audio_first, marks_first, audio_second, marks_second = items
     assert isinstance(audio_first, bytes)
     assert isinstance(audio_second, bytes)
+    assert isinstance(marks_first, SentenceMarks)
+    assert isinstance(marks_second, SentenceMarks)
     assert [mark.words for mark in (marks_first, marks_second)] == [
         (Word(text="Ja", start_char=0, end_char=2, start=0.1, end=0.3),),
         (Word(text="Ja", start_char=4, end_char=6, start=0.5, end=0.7),),
@@ -201,9 +214,10 @@ def test_a_piper_sentence_is_its_audio_then_its_marks_on_one_clock(
 
 def test_a_piper_voice_whose_words_are_off_still_marks_each_sentence_as_null(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """WIRE-152: one marks event per sentence; a kind not given is `null`."""
-    engine, _voice = a_loaded_engine(tmp_path, None)
+    engine, _voice = a_loaded_engine(tmp_path, monkeypatch, None)
 
     items = list(engine.marked_chunks("Ja. Ja.", "de"))
 
@@ -211,9 +225,11 @@ def test_a_piper_voice_whose_words_are_off_still_marks_each_sentence_as_null(
     assert items[1] == items[3] == SentenceMarks()
 
 
-def test_the_plain_audio_asks_piper_for_no_alignment(tmp_path: Path) -> None:
+def test_the_plain_audio_asks_piper_for_no_alignment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The audio path pays nothing for marks: no alignment, no espeak pass."""
-    engine, voice = a_loaded_engine(tmp_path, StubEvents())
+    engine, voice = a_loaded_engine(tmp_path, monkeypatch, StubEvents())
 
     list(engine.pcm_chunks("Ja. Ja.", "de"))
     list(engine.marked_chunks("Ja. Ja.", "de"))

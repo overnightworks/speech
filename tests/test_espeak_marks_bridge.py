@@ -12,7 +12,6 @@ import subprocess
 import sys
 from functools import partial
 from pathlib import Path
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
@@ -28,6 +27,8 @@ from speech_service.espeak_marks import (
     WordsOffReason,
     load_espeak_events,
 )
+from speech_service.voice_activity import open_shipped_model
+from tests.support.log_support import log_field
 
 pytestmark = pytest.mark.integration
 
@@ -60,8 +61,18 @@ SELF_TEST_PASSES: list[ScriptedEvents] = [
 
 def a_voice(espeak_voice: str, *, outputs: int = OUTPUTS_WITH_ALIGNMENT) -> PiperVoice:
     """A Piper voice that phonemizes with espeak and has no model to run."""
+    from onnxruntime import InferenceSession, NodeArg
     from piper_tts import PiperVoice
     from piper_tts.config import PhonemeType, PiperConfig
+
+    shipped_output = open_shipped_model().get_outputs()[0]
+
+    class SessionOfOutputs(InferenceSession):
+        def __init__(self) -> None:
+            pass
+
+        def get_outputs(self) -> list[NodeArg]:
+            return [shipped_output] * outputs
 
     config = PiperConfig(
         num_symbols=0,
@@ -71,8 +82,7 @@ def a_voice(espeak_voice: str, *, outputs: int = OUTPUTS_WITH_ALIGNMENT) -> Pipe
         phoneme_id_map={},
         phoneme_type=PhonemeType.ESPEAK,
     )
-    session = SimpleNamespace(get_outputs=lambda: [object()] * outputs)
-    return PiperVoice(session=session, config=config)
+    return PiperVoice(session=SessionOfOutputs(), config=config)
 
 
 def words_of(
@@ -209,7 +219,7 @@ def test_the_words_of_real_sentences_are_the_spans_of_the_input(
 
 def words_off_reasons(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [
-        record.reason
+        log_field(record, "reason", str)
         for record in caplog.records
         if record.name == espeak_marks.logger.name
     ]
