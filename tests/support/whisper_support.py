@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from types import SimpleNamespace
 from typing import TYPE_CHECKING, Self
 
 from faster_whisper.feature_extractor import FeatureExtractor
+from tokenizers import Tokenizer as Vocabulary
+from tokenizers.models import WordLevel
 
 from speech_service.voice_activity import SileroDetectors, open_shipped_model
 from speech_service.whisper_hearing import HearingLibraries
@@ -16,6 +17,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     import numpy as np
+    import numpy.typing as npt
     from faster_whisper.tokenizer import Tokenizer
     from faster_whisper.transcribe import TranscriptionOptions
 
@@ -44,7 +46,7 @@ class EncoderOutput:
 class Decode:
     """The arguments of one `generate_segments` call."""
 
-    features: np.ndarray
+    features: npt.NDArray[np.float32]
     tokenizer: Tokenizer
     options: TranscriptionOptions
     log_progress: object
@@ -56,16 +58,23 @@ class Decode:
         return self.tokenizer.language_code
 
 
-class _Tokens:
-    def __init__(self) -> None:
-        self._ids: dict[str, int] = {}
-
-    def token_to_id(self, token: str) -> int:
-        return self._ids.setdefault(token, len(self._ids) + 1)
-
-    def encode(self, text: str, *, add_special_tokens: bool) -> SimpleNamespace:
-        assert not add_special_tokens
-        return SimpleNamespace(ids=[ord(text[-1])])
+def _vocabulary() -> Vocabulary:
+    """The tokens a decode's prompt names; every other text is the unknown token."""
+    tokens = [
+        "<unk>",
+        "<|endoftext|>",
+        "<|startoftranscript|>",
+        "<|transcribe|>",
+        "<|translate|>",
+        "<|startoflm|>",
+        "<|startofprev|>",
+        "<|nospeech|>",
+        "<|notimestamps|>",
+        "<|de|>",
+        "<|en|>",
+    ]
+    ids = {token: number for number, token in enumerate(tokens)}
+    return Vocabulary(WordLevel(ids, unk_token=tokens[0]))
 
 
 class StandInWhisper:
@@ -84,17 +93,17 @@ class StandInWhisper:
         self.detectors: DetectorSource = SileroDetectors(open_shipped_model)
         self.probabilities = dict(DEFAULT_PROBABILITIES)
         self.segments = [Segment(" Guten"), Segment(" Tag ")]
-        self.encodes: list[np.ndarray] = []
+        self.encodes: list[npt.NDArray[np.float32]] = []
         self.detections: list[EncoderOutput] = []
         self.decodes: list[Decode] = []
         self.logger = logging.getLogger("faster_whisper")
         self.feature_extractor = FeatureExtractor()
-        self.hf_tokenizer = _Tokens()
+        self.hf_tokenizer = _vocabulary()
         self.model = self
 
     def libraries(
         self, cuda_devices: int = 0, cuda_library_dirs: list[Path] | None = None
-    ) -> HearingLibraries:
+    ) -> HearingLibraries[EncoderOutput]:
         """The library entry points, with this stand-in as the model factory."""
         return HearingLibraries(
             self, lambda: cuda_devices, lambda: cuda_library_dirs or [], self.detectors
@@ -107,7 +116,7 @@ class StandInWhisper:
         self.built.append({"path": path, **options})
         return self
 
-    def encode(self, features: np.ndarray) -> EncoderOutput:
+    def encode(self, features: npt.NDArray[np.float32]) -> EncoderOutput:
         """Count the encoder pass and hand back its numbered output."""
         self.encodes.append(features)
         return EncoderOutput(len(self.encodes))
@@ -122,7 +131,7 @@ class StandInWhisper:
 
     def generate_segments(
         self,
-        features: np.ndarray,
+        features: npt.NDArray[np.float32],
         tokenizer: Tokenizer,
         options: TranscriptionOptions,
         log_progress: object,

@@ -1,6 +1,8 @@
-# What the service and the card holder call of CTranslate2.
+# What the service, its faster_whisper stubs and the card holder call of CTranslate2.
 import numpy as np
 import numpy.typing as npt
+
+from . import models as models
 
 def get_cuda_device_count() -> int: ...
 

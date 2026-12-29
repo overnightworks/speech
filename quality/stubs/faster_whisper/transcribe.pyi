@@ -1,6 +1,12 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+import ctranslate2
+import numpy as np
+import numpy.typing as npt
+import tokenizers
+
+from .feature_extractor import FeatureExtractor
 from .tokenizer import Tokenizer
 
 class Segment:
@@ -42,6 +48,9 @@ def get_suppressed_tokens(
 ) -> list[int] | None: ...
 
 class WhisperModel:
+    model: ctranslate2.models.Whisper
+    feature_extractor: FeatureExtractor
+    hf_tokenizer: tokenizers.Tokenizer
     def __init__(
         self,
         model_size_or_path: str,
@@ -51,3 +60,12 @@ class WhisperModel:
         cpu_threads: int = 0,
         local_files_only: bool = False,
     ) -> None: ...
+    def encode(self, features: npt.NDArray[np.float32]) -> ctranslate2.StorageView: ...
+    def generate_segments(
+        self,
+        features: npt.NDArray[np.float32],
+        tokenizer: Tokenizer,
+        options: TranscriptionOptions,
+        log_progress: bool,
+        encoder_output: ctranslate2.StorageView | None = None,
+    ) -> Iterable[Segment]: ...

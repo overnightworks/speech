@@ -13,7 +13,7 @@ import threading
 import time
 from concurrent.futures import Future
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, Final
 
 import uvicorn
 from logline import configure
@@ -57,10 +57,9 @@ class _ServiceServer(uvicorn.Server):
         yield
 
 
-def build_server(app: object) -> uvicorn.Server:
+def build_server(app: ASGIApp) -> uvicorn.Server:
     """Build the uvicorn server for the control application."""
-    application: ASGIApp = cast("ASGIApp", app)
-    return _ServiceServer(uvicorn.Config(application, log_config=None))
+    return _ServiceServer(uvicorn.Config(app, log_config=None))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -77,7 +76,7 @@ class StopPolicy:
     install_signals: Callable[[asyncio.Event], None] = install_stop_signals
     grace_seconds: float = _CLOSE_GRACE_SECONDS
     abort: Callable[[int], object] = os._exit
-    make_server: Callable[[object], uvicorn.Server] = build_server
+    make_server: Callable[[ASGIApp], uvicorn.Server] = build_server
 
 
 def main() -> None:
