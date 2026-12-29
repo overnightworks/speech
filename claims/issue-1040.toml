@@ -1,8 +1,0 @@
-claim_id = "39577f1bed6d45af80537cbe2913e082"
-agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
-role = "builder"
-base = "07f1277400d22e6add5a93f23bafe86aed72cd85"
-branch = "claude/issue-1040-the-client-package-is-strict-and-its-pub"
-scope = [".github/workflows/ci.yml", "AGENTS.md", "packages/client/src/speech_client", "pyproject.toml"]
-opened_commit = "a07d30fac00847312c2c9971e73f854fb831c377"
-whole_reason = "The strict check and the completeness check judge the same types of one package; cleaning for one without the other would touch each signature twice."
