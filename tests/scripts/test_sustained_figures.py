@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from typing import TYPE_CHECKING, TypedDict
 
 import pytest
 
@@ -36,6 +37,15 @@ from sustained_figures import (
 from tests.support.clock_support import FakeClock
 from tests.support.detector_support import ScriptedDetector
 from tests.support.detector_support import pattern_probabilities as windows
+
+if TYPE_CHECKING:
+
+    class FateOptions(TypedDict, total=False):
+        """The options of `fate_of` a case sets."""
+
+        inside: tuple[float, float]
+        max_windows: int
+
 
 pytestmark = pytest.mark.integration
 
@@ -161,7 +171,7 @@ def test_the_ruled_cell_sustains_where_the_services_defaults_do(pause: str) -> N
     ],
 )
 def test_an_excerpt_is_heard_not_heard_or_dropped_for_its_first_reason(
-    pattern: str, options: dict[str, object], fate: Fate
+    pattern: str, options: FateOptions, fate: Fate
 ) -> None:
     assert figures.fate_of(windows(pattern), **options) is fate
 

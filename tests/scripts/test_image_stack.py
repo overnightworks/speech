@@ -87,7 +87,7 @@ def fake_docker(
 @pytest.mark.parametrize(
     ("failing", "failed", "commands", "left"),
     [
-        pytest.param(set(), False, ["down", "image"], [], id="clean"),
+        pytest.param(set[str](), False, ["down", "image"], [], id="clean"),
         pytest.param(
             {"down"},
             False,
@@ -110,7 +110,11 @@ def fake_docker(
             id="both",
         ),
         pytest.param(
-            set(), True, ["logs", "down", "image"], [], id="a failed proof logs first"
+            set[str](),
+            True,
+            ["logs", "down", "image"],
+            [],
+            id="a failed proof logs first",
         ),
     ],
 )
@@ -154,7 +158,7 @@ def test_a_recording_form_carries_the_language_it_is_given_even_a_foreign_one() 
 class RecordingCompose(image_stack.Compose):
     """The process boundary of a caller container: it records what it was sent."""
 
-    specifications: list[dict[str, str]] = field(default_factory=list)
+    specifications: list[dict[str, str]] = field(default_factory=list[dict[str, str]])
 
     def run(
         self, *_: str, stdin: str | None = None, **__: object
@@ -162,7 +166,7 @@ class RecordingCompose(image_stack.Compose):
         """Keep the request specification and answer with an empty 200."""
         assert stdin is not None
         self.specifications.append(json.loads(stdin))
-        answer = {"status": 200, "body": "", "headers": {}}
+        answer: dict[str, object] = {"status": 200, "body": "", "headers": {}}
         return subprocess.CompletedProcess([], 0, json.dumps(answer), "")
 
 

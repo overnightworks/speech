@@ -14,6 +14,10 @@ from unittest.mock import Mock
 
 import pytest
 
+import proof_runtime
+import prove_hearing
+import prove_speech
+import voice_lines
 from shipped_catalogue import ON_DEMAND_VOICES, PIPER_VOICES, first_language
 from speech_client.outcomes import Unreachable
 from speech_client.wire import Health, VoiceId
@@ -22,7 +26,6 @@ from speech_service.hearing_models import HearingModel
 from speech_service.onnxruntime_telemetry import ONNXRUNTIME_TELEMETRY_SWITCH
 from tests.support.clock_support import FakeClock
 from tests.support.poll_support import wait_until
-from tests.support.script_support import script_module
 from tests.support.speaking_health_support import health_of
 
 pytestmark = pytest.mark.integration
@@ -36,10 +39,6 @@ if TYPE_CHECKING:
     from proof_identity import ProofIdentity
     from speech_client.health import HealthOutcome
 
-PROVE = script_module("prove_speech")
-RUNTIME = script_module("proof_runtime")
-HEARING = script_module("prove_hearing")
-LINES = script_module("voice_lines")
 PIPE_BYTES = 65536
 SERVICE_START_SECONDS = 60
 
@@ -55,7 +54,7 @@ SERVICE_START_SECONDS = 60
 def test_the_log_check_reports_only_the_texts_the_log_holds(
     log: str, texts: list[str], leaked: list[str]
 ) -> None:
-    assert RUNTIME.spoken_in_log(log, texts) == leaked
+    assert proof_runtime.spoken_in_log(log, texts) == leaked
 
 
 FLEET_BUDGET_SECONDS = 1830
@@ -73,7 +72,7 @@ def restored_terminate_handler() -> Iterator[None]:
 def terminate_handler() -> Iterator[None]:
     """Install the proof's TERM handler for one test and put the old one back."""
     previous = signal.getsignal(signal.SIGTERM)
-    RUNTIME.exit_on_terminate()
+    proof_runtime.exit_on_terminate()
     yield
     signal.signal(signal.SIGTERM, previous)
 
@@ -104,13 +103,13 @@ def run_returning(
 def test_a_script_runs_under_the_fleets_probe_run_with_its_own_cap() -> None:
     script = Path("/scripts/other_proof.py")
 
-    command = RUNTIME.fleet_command(["--device", "cpu"], script)
+    command = proof_runtime.fleet_command(["--device", "cpu"], script)
 
     assert command == [
-        RUNTIME.PROBE_RUN,
+        proof_runtime.PROBE_RUN,
         "-k",
-        str(RUNTIME.KILL_GRACE_SECONDS),
-        str(RUNTIME.CAP_SECONDS),
+        str(proof_runtime.KILL_GRACE_SECONDS),
+        str(proof_runtime.CAP_SECONDS),
         sys.executable,
         str(script),
         "--device",
@@ -119,7 +118,10 @@ def test_a_script_runs_under_the_fleets_probe_run_with_its_own_cap() -> None:
 
 
 def test_the_cap_and_kill_grace_fit_the_fleet_budget() -> None:
-    assert RUNTIME.CAP_SECONDS + RUNTIME.KILL_GRACE_SECONDS <= FLEET_BUDGET_SECONDS
+    assert (
+        proof_runtime.CAP_SECONDS + proof_runtime.KILL_GRACE_SECONDS
+        <= FLEET_BUDGET_SECONDS
+    )
 
 
 def test_a_run_outside_probe_run_hands_over_to_the_fleet_form() -> None:
@@ -136,7 +138,7 @@ def test_a_run_outside_probe_run_hands_over_to_the_fleet_form() -> None:
 
     other = Path("/scripts/other_proof.py")
 
-    status = RUNTIME.run_under_probe_run(
+    status = proof_runtime.run_under_probe_run(
         ["--help"],
         run,
         which=lambda _: "/bin/probe-run",
@@ -145,8 +147,8 @@ def test_a_run_outside_probe_run_hands_over_to_the_fleet_form() -> None:
     )
 
     assert status == 0
-    assert started == [RUNTIME.fleet_command(["--help"], other)]
-    assert RUNTIME.UNDER_PROBE_RUN_ENV in environments[0]
+    assert started == [proof_runtime.fleet_command(["--help"], other)]
+    assert proof_runtime.UNDER_PROBE_RUN_ENV in environments[0]
     assert environments[0]["X"] == "1"
 
 
@@ -154,21 +156,21 @@ def test_a_missing_probe_run_fails_the_run_naming_it() -> None:
     run = run_returning(0)
 
     with pytest.raises(SystemExit) as failure:
-        RUNTIME.run_under_probe_run(
+        proof_runtime.run_under_probe_run(
             [],
             run,
             which=lambda _: None,
             script=Path("/scripts/other_proof.py"),
         )
 
-    assert RUNTIME.PROBE_RUN in str(failure.value)
+    assert proof_runtime.PROBE_RUN in str(failure.value)
 
 
 def test_a_failed_proof_under_probe_run_keeps_its_own_exit_status() -> None:
     status = 3
 
     assert (
-        RUNTIME.run_under_probe_run(
+        proof_runtime.run_under_probe_run(
             [],
             run_returning(status),
             which=lambda _: "/bin/probe-run",
@@ -185,12 +187,12 @@ def wait_with(
     ready: Callable[[Health], Health | None] | None = None,
 ) -> Health:
     clock = clock or FakeClock()
-    return RUNTIME.wait_for_health(
+    return proof_runtime.wait_for_health(
         "http://127.0.0.1:1",
         exit_status,
         ready or (lambda health: health if health.speaking.ready else None),
         "the wait",
-        RUNTIME.HealthReads(lambda *_: next(answers), clock.now, clock.jump),
+        proof_runtime.HealthReads(lambda _: next(answers), clock.now, clock.jump),
     )
 
 
@@ -212,10 +214,10 @@ def test_the_speaking_wait_ends_with_the_first_health_that_shows_speaking_ready(
     answers = iter([health_of(speaking=False), health_of()])
     clock = FakeClock()
 
-    health = RUNTIME.wait_for_speaking_ready(
+    health = proof_runtime.wait_for_speaking_ready(
         "http://127.0.0.1:1",
         lambda: None,
-        fetch=lambda *_: next(answers),
+        fetch=lambda _: next(answers),
         clock=clock.now,
         sleep=clock.jump,
     )
@@ -233,7 +235,7 @@ def test_a_wait_ends_at_once_with_the_last_health_when_the_server_exited() -> No
         wait_with(answers, lambda: next(polls), clock)
 
     assert str(never_ready) in str(failure.value)
-    assert clock.now() < RUNTIME.READY_TIMEOUT_SECONDS
+    assert clock.now() < proof_runtime.READY_TIMEOUT_SECONDS
 
 
 def test_a_wait_with_slow_health_answers_still_ends_at_its_time_limit() -> None:
@@ -249,7 +251,7 @@ def test_a_wait_with_slow_health_answers_still_ends_at_its_time_limit() -> None:
     with pytest.raises(SystemExit, match="the wait within"):
         wait_with(answers, clock=clock)
 
-    assert clock.now() < RUNTIME.READY_TIMEOUT_SECONDS + slow_seconds + 1
+    assert clock.now() < proof_runtime.READY_TIMEOUT_SECONDS + slow_seconds + 1
 
 
 @pytest.mark.parametrize(
@@ -264,10 +266,10 @@ def test_a_wait_with_slow_health_answers_still_ends_at_its_time_limit() -> None:
     ],
 )
 def test_a_reporting_fetch_reports_only_the_health_it_reads(
-    answer: object, reported: list[str]
+    answer: HealthOutcome, reported: list[str]
 ) -> None:
     lines: list[str] = []
-    fetch = RUNTIME.reporting_health(lines.append, lambda *_: answer)
+    fetch = proof_runtime.reporting_health(lines.append, lambda _: answer)
 
     assert fetch("http://127.0.0.1:1") is answer
     assert lines == reported
@@ -285,10 +287,10 @@ def a_server_whose_log_holds(text: str) -> Callable[..., Mock]:
 
 
 def speech_server_logging(tmp_path: Path, text: str) -> AbstractContextManager[object]:
-    return RUNTIME.speech_server(
+    return proof_runtime.speech_server(
         {},
         tmp_path,
-        wait_ready=lambda *_: health_of(),
+        wait_ready=lambda _: health_of(),
         report=print,
         start=a_server_whose_log_holds(text),
     )
@@ -297,7 +299,7 @@ def speech_server_logging(tmp_path: Path, text: str) -> AbstractContextManager[o
 def test_a_passed_proof_whose_service_log_holds_a_spoken_text_fails(
     tmp_path: Path,
 ) -> None:
-    running = speech_server_logging(tmp_path, RUNTIME.SENTENCE)
+    running = speech_server_logging(tmp_path, proof_runtime.SENTENCE)
 
     with pytest.raises(SystemExit, match="holds 1 spoken text"), running:
         pass
@@ -311,7 +313,7 @@ def raise_the_proofs_own_error() -> None:
 def test_a_failed_proof_reports_a_spoken_text_in_the_log_without_hiding_its_error(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    running = speech_server_logging(tmp_path, RUNTIME.SENTENCE)
+    running = speech_server_logging(tmp_path, proof_runtime.SENTENCE)
 
     with pytest.raises(RuntimeError, match="the proof's own error"), running:
         raise_the_proofs_own_error()
@@ -327,10 +329,11 @@ def test_a_child_that_ignores_term_is_killed_after_the_grace() -> None:
     child = subprocess.Popen(
         [sys.executable, "-c", ignores_term], stdout=subprocess.PIPE, text=True
     )
+    assert child.stdout is not None
     try:
         assert child.stdout.readline().strip() == "armed"
 
-        RUNTIME.stop_process(child, grace_seconds=0.2)
+        proof_runtime.stop_process(child, grace_seconds=0.2)
 
         assert child.returncode == -signal.SIGKILL
     finally:
@@ -345,15 +348,15 @@ def test_the_default_wait_ends_at_once_when_the_server_exited(tmp_path: Path) ->
 
     server = Mock(stdout=None, returncode=3)
     server.poll.return_value = 3
-    running = RUNTIME.speech_server(
+    running = proof_runtime.speech_server(
         {},
         tmp_path,
         start=lambda *_, **__: server,
         report=print,
         wait_ready=functools.partial(
-            RUNTIME.wait_for_speaking_ready,
+            proof_runtime.wait_for_speaking_ready,
             "http://127.0.0.1:1",
-            fetch=lambda *_: health_of(speaking=False),
+            fetch=lambda _: health_of(speaking=False),
             sleep=never_waits,
         ),
     )
@@ -365,11 +368,11 @@ def test_the_default_wait_ends_at_once_when_the_server_exited(tmp_path: Path) ->
 @pytest.mark.usefixtures("terminate_handler")
 def test_term_stops_the_speech_server_through_its_teardown(tmp_path: Path) -> None:
     server = Mock(stdout=None, returncode=0)
-    running = RUNTIME.speech_server(
+    running = proof_runtime.speech_server(
         {},
         tmp_path,
         start=lambda *_, **__: server,
-        wait_ready=lambda *_: health_of(),
+        wait_ready=lambda _: health_of(),
         report=print,
     )
 
@@ -394,7 +397,7 @@ def test_term_during_the_proof_under_probe_run_runs_its_teardown() -> None:
             torn_down.append(True)
 
     with pytest.raises(SystemExit):
-        RUNTIME.prove_under_probe_run(proof_body)
+        proof_runtime.prove_under_probe_run(proof_body)
 
     assert torn_down == [True]
 
@@ -414,7 +417,7 @@ def test_the_proof_body_runs_with_onnxruntime_telemetry_off_unless_named(
         monkeypatch.setenv(ONNXRUNTIME_TELEMETRY_SWITCH, before)
     seen: list[str | None] = []
 
-    RUNTIME.prove_under_probe_run(
+    proof_runtime.prove_under_probe_run(
         lambda: seen.append(os.environ.get(ONNXRUNTIME_TELEMETRY_SWITCH))
     )
 
@@ -425,12 +428,14 @@ def test_an_entry_outside_probe_run_exits_with_the_status_of_its_reexec(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(sys, "argv", ["proof"])
-    monkeypatch.delenv(RUNTIME.UNDER_PROBE_RUN_ENV, raising=False)
+    monkeypatch.delenv(proof_runtime.UNDER_PROBE_RUN_ENV, raising=False)
     status = 7
     proved: list[bool] = []
 
     with pytest.raises(SystemExit) as exit_request:
-        RUNTIME.enter_proof(lambda _: status, lambda _arguments: proved.append(True))
+        proof_runtime.enter_proof(
+            lambda _: status, lambda _arguments: proved.append(True)
+        )
 
     assert exit_request.value.code == status
     assert proved == []
@@ -449,17 +454,17 @@ def fake_probe_run(
     script = (
         f'#!/bin/sh\nprintf "%s\\n" "$@" > "{record}"\nexit {FAKE_PROBE_RUN_STATUS}\n'
     )
-    install_tool(RUNTIME.PROBE_RUN, script, bin_directory)
-    monkeypatch.delenv(RUNTIME.UNDER_PROBE_RUN_ENV, raising=False)
+    install_tool(proof_runtime.PROBE_RUN, script, bin_directory)
+    monkeypatch.delenv(proof_runtime.UNDER_PROBE_RUN_ENV, raising=False)
     return record
 
 
 @pytest.mark.parametrize(
     ("script", "arguments"),
     [
-        pytest.param(PROVE, [], id="prove_speech"),
+        pytest.param(prove_speech, [], id="prove_speech"),
         pytest.param(
-            HEARING,
+            prove_hearing,
             [
                 "--device",
                 "cpu",
@@ -471,7 +476,7 @@ def fake_probe_run(
             id="prove_hearing",
         ),
         pytest.param(
-            LINES,
+            voice_lines,
             ["--voice", VOICE, "--hearing-model", HEARING_MODEL, "--device", "cpu"],
             id="voice_lines",
         ),
@@ -483,6 +488,7 @@ def test_an_entry_outside_probe_run_reexecutes_its_own_script_with_its_arguments
     script: ModuleType,
     arguments: list[str],
 ) -> None:
+    assert script.__file__ is not None
     monkeypatch.setattr(sys, "argv", [script.__file__, *arguments])
 
     with pytest.raises(SystemExit) as exit_request:
@@ -502,10 +508,10 @@ def test_an_entry_inside_probe_run_runs_the_proof_not_the_reexec(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(sys, "argv", ["proof"])
-    monkeypatch.setenv(RUNTIME.UNDER_PROBE_RUN_ENV, "1")
+    monkeypatch.setenv(proof_runtime.UNDER_PROBE_RUN_ENV, "1")
     proved: list[bool] = []
 
-    RUNTIME.enter_proof(
+    proof_runtime.enter_proof(
         Mock(side_effect=AssertionError), lambda _arguments: proved.append(True)
     )
 
@@ -517,18 +523,20 @@ def test_a_service_ends_when_the_thread_that_started_it_ends() -> None:
     started: list[subprocess.Popen[str]] = []
 
     def start_and_wait_until_up() -> None:
-        child = RUNTIME.start_with_parent_death(
+        child = proof_runtime.start_with_parent_death(
             [sys.executable, "-c", sleeps_until_told],
             stdout=subprocess.PIPE,
             text=True,
         )
         started.append(child)
+        assert child.stdout is not None
         child.stdout.readline()
 
     thread = threading.Thread(target=start_and_wait_until_up)
     thread.start()
     thread.join()
     child = started[0]
+    assert child.stdout is not None
     try:
         assert child.wait(timeout=30) == -signal.SIGTERM
     finally:
@@ -565,15 +573,15 @@ def test_the_default_start_never_blocks_a_service_that_logs_past_the_pipe(
         "SERVICE_LOGGED_FILE": str(logged),
     }
 
-    def wait_until_logged(*_: object) -> dict[str, object]:
+    def wait_until_logged(_exit_status: Callable[[], int | None]) -> Health:
         wait_until(
             lambda: logged.exists() and logged.read_text() == "done",
             within=SERVICE_START_SECONDS,
             waited_for=f"the fake service to write {logged.name} after its last line",
         )
-        return {}
+        return health_of()
 
-    with RUNTIME.speech_server(
+    with proof_runtime.speech_server(
         env, tmp_path, wait_ready=wait_until_logged, report=print
     ):
         pass
@@ -610,7 +618,7 @@ def test_a_child_whose_parent_is_not_its_starter_never_runs(
 ) -> None:
     marker = tmp_path / "ran"
 
-    child = RUNTIME.start_with_parent_death(
+    child = proof_runtime.start_with_parent_death(
         [sys.executable, "-c", f"open({str(marker)!r}, 'w')"],
         parent_pid=1,
     )
@@ -620,11 +628,15 @@ def test_a_child_whose_parent_is_not_its_starter_never_runs(
 
 
 def test_every_piper_voice_has_a_proof_sentence_in_its_language() -> None:
-    assert all(first_language(voice) in RUNTIME.SENTENCES for voice in PIPER_VOICES)
+    assert all(
+        first_language(voice) in proof_runtime.SENTENCES for voice in PIPER_VOICES
+    )
 
 
 def test_every_piper_voice_has_a_marks_text_in_its_language() -> None:
-    assert all(first_language(voice) in RUNTIME.MARKED_TEXTS for voice in PIPER_VOICES)
+    assert all(
+        first_language(voice) in proof_runtime.MARKED_TEXTS for voice in PIPER_VOICES
+    )
 
 
 @pytest.mark.parametrize(
@@ -635,7 +647,7 @@ def test_every_piper_voice_has_a_marks_text_in_its_language() -> None:
 def test_the_offer_the_proof_sets_is_the_offer_the_service_reads(
     offered: set[VoiceId], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("SPEECH_VOICES", RUNTIME.offer_setting(offered))
+    monkeypatch.setenv("SPEECH_VOICES", proof_runtime.offer_setting(offered))
 
     assert Settings().voices == offered
 
@@ -645,7 +657,7 @@ def test_prove_points_the_service_at_the_repository_provider_environments(
 ) -> None:
     monkeypatch.delenv("SPEECH_PROVIDER_ROOT", raising=False)
 
-    environment = RUNTIME.speech_environment(8080, PIPER_VOICES, identity)
+    environment = proof_runtime.speech_environment(8080, PIPER_VOICES, identity)
 
     provider_root = Path(environment["SPEECH_PROVIDER_ROOT"])
     assert provider_root.is_absolute()
@@ -666,8 +678,8 @@ def test_prove_speaks_the_gpu_voice_the_offer_names_else_piper(
 ) -> None:
     on_demand = offered - set(PIPER_VOICES)
 
-    assert RUNTIME.proof_voice(offered) is next(
-        iter(on_demand), RUNTIME.PIPER_PROOF_VOICE
+    assert proof_runtime.proof_voice(offered) is next(
+        iter(on_demand), proof_runtime.PIPER_PROOF_VOICE
     )
 
 
@@ -676,7 +688,7 @@ def test_prove_keeps_a_provider_root_the_caller_set(
 ) -> None:
     monkeypatch.setenv("SPEECH_PROVIDER_ROOT", "/elsewhere")
 
-    environment = RUNTIME.speech_environment(8080, PIPER_VOICES, identity)
+    environment = proof_runtime.speech_environment(8080, PIPER_VOICES, identity)
 
     assert environment["SPEECH_PROVIDER_ROOT"] == "/elsewhere"
 
@@ -696,7 +708,7 @@ def test_prove_starts_a_hearing_service_with_sounds_off_unless_exported(
     if exported is not None:
         monkeypatch.setenv("SPEECH_SOUND_EVENTS", exported)
 
-    environment = RUNTIME.speech_environment(
+    environment = proof_runtime.speech_environment(
         8080, PIPER_VOICES, identity, hearing_model="small"
     )
 
@@ -708,7 +720,7 @@ def test_prove_leaves_the_sound_switch_alone_without_a_hearing_model(
 ) -> None:
     monkeypatch.delenv("SPEECH_SOUND_EVENTS", raising=False)
 
-    environment = RUNTIME.speech_environment(8080, PIPER_VOICES, identity)
+    environment = proof_runtime.speech_environment(8080, PIPER_VOICES, identity)
 
     assert "SPEECH_SOUND_EVENTS" not in environment
 
@@ -719,7 +731,7 @@ def test_prove_defaults_to_the_card_proof(
     for name in ("SPEECH_DEVICE", "CUDA_VISIBLE_DEVICES"):
         monkeypatch.delenv(name, raising=False)
 
-    environment = RUNTIME.speech_environment(8080, PIPER_VOICES, identity)
+    environment = proof_runtime.speech_environment(8080, PIPER_VOICES, identity)
 
     assert environment["SPEECH_DEVICE"] == "cuda"
     assert "CUDA_VISIBLE_DEVICES" not in environment
@@ -730,7 +742,7 @@ def test_prove_takes_the_device_and_hides_the_card_on_the_cpu(
 ) -> None:
     monkeypatch.setenv("SPEECH_DEVICE", "cpu")
 
-    environment = RUNTIME.speech_environment(8080, PIPER_VOICES, identity)
+    environment = proof_runtime.speech_environment(8080, PIPER_VOICES, identity)
 
     assert environment["SPEECH_DEVICE"] == "cpu"
     assert environment["CUDA_VISIBLE_DEVICES"] == ""
@@ -741,7 +753,7 @@ def test_prove_exits_before_any_start_on_help_or_an_unknown_argument(
     arguments: list[str],
 ) -> None:
     with pytest.raises(SystemExit) as exit_info:
-        RUNTIME.parse_arguments(arguments)
+        proof_runtime.parse_arguments(arguments)
 
     assert (exit_info.value.code == 0) == (arguments == ["--help"])
 
@@ -749,7 +761,7 @@ def test_prove_exits_before_any_start_on_help_or_an_unknown_argument(
 def test_prove_hands_the_service_its_configuration_and_the_proofs_ca(
     identity: ProofIdentity,
 ) -> None:
-    environment = RUNTIME.speech_environment(8080, PIPER_VOICES, identity)
+    environment = proof_runtime.speech_environment(8080, PIPER_VOICES, identity)
 
     assert environment["SPEECH_CONFIG_FILE"] == str(identity.configuration_path)
     assert environment["SSL_CERT_FILE"] == str(identity.ca_path)
@@ -758,9 +770,9 @@ def test_prove_hands_the_service_its_configuration_and_the_proofs_ca(
 def test_prove_binds_the_service_to_the_loopback_port_it_picked(
     identity: ProofIdentity,
 ) -> None:
-    port = RUNTIME.free_local_port()
+    port = proof_runtime.free_local_port()
 
-    environment = RUNTIME.speech_environment(port, PIPER_VOICES, identity)
+    environment = proof_runtime.speech_environment(port, PIPER_VOICES, identity)
 
     assert environment["SPEECH_HOST"] == "127.0.0.1"
     assert environment["SPEECH_PORT"] == str(port)
@@ -775,7 +787,7 @@ def test_a_tool_runs_with_its_input_environment_and_work_directory(
     work = tmp_path / "work"
     work.mkdir()
 
-    completed = RUNTIME.run_tool(
+    completed = proof_runtime.run_tool(
         "echoing-tool",
         "argument",
         stdin="given",
@@ -791,6 +803,6 @@ def test_a_tool_that_fails_raises_when_it_is_told_to_check(
 ) -> None:
     install_tool("failing-tool", "#!/bin/sh\nexit 3\n")
 
-    assert RUNTIME.run_tool("failing-tool").returncode != 0
+    assert proof_runtime.run_tool("failing-tool").returncode != 0
     with pytest.raises(subprocess.CalledProcessError):
-        RUNTIME.run_tool("failing-tool", check=True)
+        proof_runtime.run_tool("failing-tool", check=True)

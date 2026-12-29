@@ -12,19 +12,19 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+import prove_image
 from speech_service.catalogue import PACKAGED_CATALOGUE
-from tests.support.script_support import script_module
+from tests.support.answer_support import returning
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-PROVE = script_module("prove_image")
-INSPECT_IMAGE = PROVE.FIXTURES / "inspect_image.py"
+INSPECT_IMAGE = prove_image.FIXTURES / "inspect_image.py"
 PRIVATE_KEY = b"-----BEGIN PRIVATE KEY-----"
 
 
 def test_every_job_the_quality_gate_waits_for_is_named_in_its_needs() -> None:
-    workflow = (PROVE.REPOSITORY / ".github" / "workflows" / "ci.yml").read_text()
+    workflow = (prove_image.REPOSITORY / ".github" / "workflows" / "ci.yml").read_text()
     jobs, _, gate = workflow.partition("\n  quality:\n")
     jobs = jobs.partition("\njobs:\n")[2]
     needs = set(re.findall(r"^      - (\S+)$", gate.split("if:")[0], re.MULTILINE))
@@ -33,22 +33,22 @@ def test_every_job_the_quality_gate_waits_for_is_named_in_its_needs() -> None:
 
 
 def test_every_local_workflow_a_job_calls_exists() -> None:
-    workflow = (PROVE.REPOSITORY / ".github" / "workflows" / "ci.yml").read_text()
+    workflow = (prove_image.REPOSITORY / ".github" / "workflows" / "ci.yml").read_text()
     called = re.findall(r"^    uses: \$/(\S+\.ya?ml)$", workflow, re.MULTILINE)
 
     assert called
-    assert all((PROVE.REPOSITORY / path).is_file() for path in called)
+    assert all((prove_image.REPOSITORY / path).is_file() for path in called)
 
 
 def test_no_job_but_the_gate_can_end_skipped() -> None:
-    workflow = (PROVE.REPOSITORY / ".github" / "workflows" / "ci.yml").read_text()
+    workflow = (prove_image.REPOSITORY / ".github" / "workflows" / "ci.yml").read_text()
     jobs = workflow.partition("\njobs:\n")[2]
 
     assert re.findall(r"^    if: (.+)$", jobs, re.MULTILINE) == ["always()"]
 
 
 def test_every_mandatory_job_is_named_as_github_lists_its_check() -> None:
-    workflow = (PROVE.REPOSITORY / ".github" / "workflows" / "ci.yml").read_text()
+    workflow = (prove_image.REPOSITORY / ".github" / "workflows" / "ci.yml").read_text()
     jobs = workflow.partition("\njobs:\n")[2]
     listed = set(re.findall(r'^    name: "?([^"\n]+)"?$', jobs, re.MULTILINE))
     for caller, path in re.findall(
@@ -56,13 +56,15 @@ def test_every_mandatory_job_is_named_as_github_lists_its_check() -> None:
         jobs,
         re.MULTILINE,
     ):
-        called = (PROVE.REPOSITORY / path).read_text()
+        called = (prove_image.REPOSITORY / path).read_text()
         listed.discard(caller)
         listed.update(
             f"{caller} / {name}"
             for name in re.findall(r"^    name: (.+)$", called, re.MULTILINE)
         )
-    config = tomllib.loads((PROVE.REPOSITORY / "quality" / "config.toml").read_text())
+    config = tomllib.loads(
+        (prove_image.REPOSITORY / "quality" / "config.toml").read_text()
+    )
 
     assert set(config["gate"]["mandatory_jobs"]) <= listed
 
@@ -70,10 +72,10 @@ def test_every_mandatory_job_is_named_as_github_lists_its_check() -> None:
 def test_the_build_context_admits_only_files_the_image_copies() -> None:
     admitted = [
         line.removeprefix("!")
-        for line in (PROVE.REPOSITORY / ".dockerignore").read_text().splitlines()
+        for line in (prove_image.REPOSITORY / ".dockerignore").read_text().splitlines()
         if line.startswith("!")
     ]
-    dockerfile = (PROVE.REPOSITORY / "Dockerfile").read_text()
+    dockerfile = (prove_image.REPOSITORY / "Dockerfile").read_text()
     copied = {
         source
         for line in re.findall(r"^COPY (?!--from)(.+)$", dockerfile, re.MULTILINE)
@@ -87,7 +89,7 @@ def test_the_build_context_admits_only_files_the_image_copies() -> None:
 
 
 def dockerignore_lines() -> list[str]:
-    lines = (PROVE.REPOSITORY / ".dockerignore").read_text().splitlines()
+    lines = (prove_image.REPOSITORY / ".dockerignore").read_text().splitlines()
     return [line for line in lines if line and not line.startswith("#")]
 
 
@@ -145,7 +147,7 @@ def test_a_private_key_in_a_python_file_of_the_packages_is_reported(
     voices.mkdir()
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(
-        "sysconfig.get_paths", lambda *_args, **_kwargs: {"purelib": str(site_packages)}
+        "sysconfig.get_paths", returning({"purelib": str(site_packages)})
     )
     monkeypatch.setattr(
         sys, "argv", [str(INSPECT_IMAGE), str(voices), str(tmp_path / "hub"), "small"]
@@ -176,15 +178,17 @@ def test_a_failed_removal_of_the_temporary_files_fails_the_proof_loudly(
     stuck.mkdir(parents=True)
     (stuck / "file").write_text("x")
     stuck.chmod(0o500)
-    monkeypatch.setenv(PROVE.PROJECT_ENV, "a-run")
-    monkeypatch.setattr(PROVE.tempfile, "mkdtemp", lambda **_: str(directory))
-    monkeypatch.setattr(PROVE, "Compose", StoppedCompose)
+    monkeypatch.setenv(prove_image.PROJECT_ENV, "a-run")
+    monkeypatch.setattr(prove_image.tempfile, "mkdtemp", returning(str(directory)))
+    monkeypatch.setattr(prove_image, "Compose", StoppedCompose)
     monkeypatch.setattr(
-        PROVE, "teardown", lambda *_, **__: PROVE.Teardown(tail=None, left=[])
+        prove_image,
+        "teardown",
+        returning(prove_image.Teardown(tail=None, left=[])),
     )
     try:
         with pytest.raises(PermissionError):
-            PROVE.prove()
+            prove_image.prove()
     finally:
         stuck.chmod(0o700)
 
@@ -194,15 +198,17 @@ def test_a_failed_removal_of_the_temporary_files_fails_the_proof_loudly(
 @pytest.mark.parametrize(
     ("outcome", "stdout_starts", "stderr"),
     [
-        pytest.param(PROVE.Teardown(tail=None, left=[]), "torn_down", "", id="clean"),
         pytest.param(
-            PROVE.Teardown(tail="a log line\nan error", left=[]),
+            prove_image.Teardown(tail=None, left=[]), "torn_down", "", id="clean"
+        ),
+        pytest.param(
+            prove_image.Teardown(tail="a log line\nan error", left=[]),
             "a log line\nan error\ntorn_down",
             "",
             id="a failed proof prints its log tail before torn_down",
         ),
         pytest.param(
-            PROVE.Teardown(tail=None, left=["compose down failed: busy"]),
+            prove_image.Teardown(tail=None, left=["compose down failed: busy"]),
             "",
             "teardown left something:\ncompose down failed: busy\n",
             id="a removal that failed is named on stderr",
@@ -211,11 +217,11 @@ def test_a_failed_removal_of_the_temporary_files_fails_the_proof_loudly(
 )
 def test_the_teardown_prints_its_outcome_in_order(
     capsys: pytest.CaptureFixture[str],
-    outcome: object,
+    outcome: prove_image.Teardown,
     stdout_starts: str,
     stderr: str,
 ) -> None:
-    PROVE.print_teardown(outcome, "a-run")
+    prove_image.print_teardown(outcome, "a-run")
 
     captured = capsys.readouterr()
     assert captured.out.startswith(stdout_starts)
@@ -232,7 +238,7 @@ def test_the_image_built_for_a_run_is_removed_when_the_drive_fails() -> None:
         raise SystemExit(message)
 
     with pytest.raises(SystemExit):
-        PROVE.build_then_drive(
+        prove_image.build_then_drive(
             [], built.append, removed.append, refused, lambda _: "/bin/probe-run"
         )
 
@@ -243,8 +249,8 @@ def test_the_image_built_for_a_run_is_removed_when_the_drive_fails() -> None:
 def test_a_host_without_probe_run_refuses_before_building_the_image() -> None:
     built: list[str] = []
 
-    with pytest.raises(SystemExit, match=PROVE.PROBE_RUN):
-        PROVE.build_then_drive(
+    with pytest.raises(SystemExit, match=prove_image.PROBE_RUN):
+        prove_image.build_then_drive(
             [], built.append, lambda _: None, lambda *_, **__: 0, lambda _: None
         )
 
@@ -252,8 +258,8 @@ def test_a_host_without_probe_run_refuses_before_building_the_image() -> None:
 
 
 def test_two_runs_never_share_a_project_name() -> None:
-    first = PROVE.new_project()
-    second = PROVE.new_project()
+    first = prove_image.new_project()
+    second = prove_image.new_project()
 
     assert first != second
 
@@ -264,20 +270,20 @@ def test_the_wait_for_speaking_alone_retries_a_health_that_is_not_up_yet(
     class Session:
         def __init__(self) -> None:
             self.answers = [
-                PROVE.ProofFailureError("down"),
+                prove_image.ProofFailureError("down"),
                 {"speaking": {"ready": True}, "hearing": {"ready": False}},
             ]
 
         def health(self) -> dict[str, dict[str, bool]]:
             answer = self.answers.pop(0)
-            if isinstance(answer, PROVE.ProofFailureError):
+            if isinstance(answer, prove_image.ProofFailureError):
                 raise answer
             return answer
 
-    monkeypatch.setattr(PROVE.time, "sleep", lambda _: None)
+    monkeypatch.setattr(prove_image.time, "sleep", returning(None))
     session = Session()
 
-    PROVE.wait_until_speaking_alone(session)
+    prove_image.wait_until_speaking_alone(session)
 
     assert session.answers == []
 
@@ -287,11 +293,11 @@ def test_a_failed_image_build_ends_the_proof_with_its_message() -> None:
 
     def failing_build(_project: str) -> None:
         message = "docker build failed: no space left"
-        raise PROVE.ProofFailureError(message)
+        raise prove_image.ProofFailureError(message)
 
     with pytest.raises(SystemExit, match="docker build failed: no space left"):
-        PROVE.end_with_failure_message(
-            lambda: PROVE.build_then_drive(
+        prove_image.end_with_failure_message(
+            lambda: prove_image.build_then_drive(
                 [],
                 failing_build,
                 removed.append,
@@ -313,25 +319,25 @@ def test_a_health_that_never_shows_speaking_alone_fails_after_the_wait(
             self.asked += 1
             return {"speaking": {"ready": True}, "hearing": {"ready": True}}
 
-    monkeypatch.setattr(PROVE.time, "sleep", lambda _: None)
+    monkeypatch.setattr(prove_image.time, "sleep", returning(None))
     session = Session()
 
     with pytest.raises(SystemExit, match="never showed speaking ready"):
-        PROVE.wait_until_speaking_alone(session)
+        prove_image.wait_until_speaking_alone(session)
 
-    assert session.asked == PROVE.ANSWER_WAIT_SECONDS
+    assert session.asked == prove_image.ANSWER_WAIT_SECONDS
 
 
 def test_a_public_name_that_does_not_resolve_ends_the_proof_naming_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def unresolvable(*_: object, **__: object) -> None:
-        raise PROVE.socket.gaierror
+        raise prove_image.socket.gaierror
 
-    monkeypatch.setattr(PROVE.socket, "getaddrinfo", unresolvable)
+    monkeypatch.setattr(prove_image.socket, "getaddrinfo", unresolvable)
 
-    with pytest.raises(SystemExit, match=re.escape(PROVE.PUBLIC_NAME)):
-        PROVE.public_addresses()
+    with pytest.raises(SystemExit, match=re.escape(prove_image.PUBLIC_NAME)):
+        prove_image.public_addresses()
 
 
 def test_the_public_addresses_hold_the_host_resolved_address_and_the_name(
@@ -339,12 +345,12 @@ def test_the_public_addresses_hold_the_host_resolved_address_and_the_name(
 ) -> None:
     resolved = "203.0.113.7"
     monkeypatch.setattr(
-        PROVE.socket,
+        prove_image.socket,
         "getaddrinfo",
-        lambda *_, **__: [(PROVE.socket.AF_INET, 1, 6, "", (resolved, 443))],
+        returning([(prove_image.socket.AF_INET, 1, 6, "", (resolved, 443))]),
     )
 
-    assert PROVE.public_addresses() == (
+    assert prove_image.public_addresses() == (
         f"{resolved}:443",
-        f"{PROVE.PUBLIC_NAME}:443",
+        f"{prove_image.PUBLIC_NAME}:443",
     )

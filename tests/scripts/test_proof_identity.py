@@ -17,6 +17,7 @@ import pytest
 
 from proof_identity import fetch_https, proof_identity
 from proof_minting import mint_pair
+from tests.support.record_support import sequence
 
 pytestmark = pytest.mark.integration
 
@@ -38,7 +39,9 @@ def _fetch_key_set(identity: ProofIdentity, context: ssl.SSLContext) -> jwt.PyJW
     return jwt.PyJWK.from_dict(key)
 
 
-def _verify(token: str, key: jwt.PyJWK, minting: Minting, required: list[str]) -> dict:
+def _verify(
+    token: str, key: jwt.PyJWK, minting: Minting, required: list[str]
+) -> dict[str, object]:
     return jwt.decode(
         token,
         key,
@@ -70,9 +73,9 @@ def test_a_minted_pair_verifies_against_the_key_set_served_over_trusted_https(
 
     assert workload["sub"] != person["sub"]
     assert workload["azp"] == person["azp"] == workload["client_id"]
-    assert minting.workload_role in workload["realm_access"]["roles"]
+    assert minting.workload_role in sequence(workload, "realm_access", "roles")
     assert {minting.app_group, minting.service_group} <= set(
-        person[minting.group_claim]
+        sequence(person, minting.group_claim)
     )
 
 

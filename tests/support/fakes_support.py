@@ -17,7 +17,7 @@ from speech_service.voice_slot import RuntimeDependencies
 from tests.support.tone_support import sine_pcm
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterator
+    from collections.abc import Callable, Collection, Generator, Iterator
 
     import pytest
 
@@ -55,7 +55,7 @@ class FakeSpeaking:
 
     def pcm_chunks(
         self, text: str, language: str, instructions: str | None = None
-    ) -> Iterator[bytes]:
+    ) -> Generator[bytes]:
         """Record the request and yield the tone in two chunks."""
         self.heard_text = text
         self.heard_language = language
@@ -123,7 +123,7 @@ class FakeSentenceVoice(FakeSpeaking):
 
     def pcm_chunks(
         self, text: str, language: str, instructions: str | None = None
-    ) -> Iterator[bytes]:
+    ) -> Generator[bytes]:
         """Each sentence's tone."""
         del language, instructions
         self.heard_text = text
@@ -201,7 +201,7 @@ class GatedSpeaking:
 
     def pcm_chunks(
         self, text: str, language: str, instructions: str | None = None
-    ) -> Iterator[bytes]:
+    ) -> Generator[bytes]:
         """Yield the tone in two chunks, gated by the test's events."""
         del text, language, instructions
         with self._lock:

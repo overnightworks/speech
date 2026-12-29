@@ -26,11 +26,11 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Protocol
 
 if TYPE_CHECKING:
     import subprocess
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
 from image_gpu_voice import cell_gpu_voice_not_offered, cell_gpu_voice_offered
 from image_judgement import (
@@ -539,7 +539,15 @@ def cell_hearing_restart(session: Session, wav: bytes) -> None:
     )
 
 
-def wait_until_speaking_alone(session: Session) -> None:
+class ReportsHealth(Protocol):
+    """What reads `/health` of the proof's service."""
+
+    def health(self) -> Mapping[str, Mapping[str, object]]:
+        """`/health` as the service answers it."""
+        ...
+
+
+def wait_until_speaking_alone(session: ReportsHealth) -> None:
     """Wait until the voice is ready and hearing is not, so hearing alone fails."""
     for _ in range(ANSWER_WAIT_SECONDS):
         try:
@@ -769,7 +777,7 @@ def build_then_drive(
         remove(project)
 
 
-def end_with_failure_message(step: Callable[[], None]) -> None:
+def end_with_failure_message(step: Callable[[], object]) -> None:
     """Run a proof step; a failed step ends it with its message, not a traceback."""
     try:
         step()

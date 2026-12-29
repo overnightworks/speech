@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import jwt
@@ -32,6 +33,7 @@ pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
     from proof_minting import Minting
+    from speech_client.wire import RequestField
 
 SAMPLE_RATE = 24_000
 # One phrase holds less voiced speech than any model's floor, this many hold more.
@@ -271,7 +273,7 @@ def clean_report() -> judged.ImageReport:
 def test_an_image_that_differs_from_the_lock_is_named_by_its_fault(
     change: dict[str, object], fault: str
 ) -> None:
-    report = judged.ImageReport(**{**vars(clean_report()), **change})
+    report = replace(clean_report(), **change)
 
     with pytest.raises(SystemExit, match=f"not as locked:.*{fault}"):
         judged.require_image_as_locked(report, {"some-package"}, {"voice.onnx": "abc"})
@@ -369,9 +371,7 @@ def test_a_gpu_voice_down_needs_it_not_ready_beside_ready_speaking_and_hearing(
 def test_an_nvidia_distribution_in_the_image_is_named_even_when_the_lock_lists_it() -> (
     None
 ):
-    report = judged.ImageReport(
-        **{**vars(clean_report()), "distributions": ["Some_Package", "nvidia-nccl"]}
-    )
+    report = replace(clean_report(), distributions=["Some_Package", "nvidia-nccl"])
 
     with pytest.raises(SystemExit, match=r"not as locked: holds nvidia-nccl$"):
         judged.require_image_as_locked(
@@ -430,7 +430,7 @@ def test_a_transcription_with_a_word_of_the_sentence_gives_its_text() -> None:
     )
 
 
-def too_large(param: str | None) -> Reply:
+def too_large(param: RequestField | None) -> Reply:
     body = refusal(RefusalCode.TOO_LARGE, param).model_dump_json().encode()
     return Reply(413, body)
 
