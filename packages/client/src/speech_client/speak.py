@@ -206,7 +206,7 @@ def speak(
                 audio += item.wav
             elif isinstance(item, bytes):
                 audio += item
-            elif not isinstance(item, Finished):
+            elif not isinstance(item, Finished | SentenceMarks):
                 failure = item
                 break
     return Spoken(bytes(audio)) if failure is None else failure

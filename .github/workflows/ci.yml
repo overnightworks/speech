@@ -48,6 +48,9 @@ jobs:
       - name: Check types
         run: uv run --locked pyright
 
+      - name: Check the client's public types are complete
+        run: uv run --locked pyright --verifytypes speech_client --ignoreexternal
+
       - name: Test
         env:
           COVERAGE_FILE: .coverage.unit

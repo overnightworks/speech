@@ -210,7 +210,7 @@ def _delivered(
         yield from _signed(_within_cap(items, cap_bytes), response_format)
 
 
-def _refusal(response: HTTPResponse) -> SpeakOutcome:
+def _refusal(response: HTTPResponse) -> StreamFailure:
     body = read_within(response, _REFUSAL_BODY_LIMIT)
     if body is None:
         return Malformed()

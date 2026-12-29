@@ -81,7 +81,6 @@ from speech_client.wire import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator, Sequence
 
-    from speech_client.health import HealthOutcome
     from speech_client.speak import StreamFailure
 
 __all__ = [
@@ -132,7 +131,9 @@ type PreferenceStreamItem = VoiceChosen | SpokenChunk | Finished | StreamFailure
 type MarkedPreferenceStreamItem = PreferenceStreamItem | SentenceMarks
 
 
-def _unhealthy(health: HealthOutcome) -> StreamFailure:
+def _unhealthy(
+    health: UnexpectedStatus | Malformed | OverCap | PastDeadline | Cut | Unreachable,
+) -> StreamFailure:
     if isinstance(health, UnexpectedStatus | OverCap):
         return Malformed()
     return health

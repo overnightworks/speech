@@ -19,7 +19,7 @@ from speech_client.realtime_wire import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Generator
 
 
 class SustainMoments:
@@ -40,7 +40,7 @@ class SustainMoments:
         return None if self._name is None else self._name()
 
     @contextlib.contextmanager
-    def running(self, name: Callable[[], int | None]) -> Iterator[None]:
+    def running(self, name: Callable[[], int | None]) -> Generator[None]:
         """Name moments through `name` while the hearing runs."""
         self._name = name
         try:
