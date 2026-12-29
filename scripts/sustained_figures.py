@@ -287,7 +287,7 @@ def backchannel_spans(
     it lies alone when every other timed word and vocal sound of the wearer ends
     1.0 s before its start or begins 1.0 s after its end.
     """
-    found = []
+    found: list[Backchannel] = []
     for act in acts:
         words = [item for item in timed[act.start : act.stop] if item.spoken]
         if not 1 <= len(words) <= BACKCHANNEL_MAX_WORDS:
@@ -319,7 +319,7 @@ def speech_onsets(
     missing, which is returned as `minor`.
     """
     act_of = {index: act for act in acts for index in act.words}
-    found = []
+    found: list[Onset] = []
     previous_end = -math.inf
     for index, item in enumerate(timed):
         if (
@@ -540,7 +540,11 @@ class Tally:
 
     def kept(self, group: str) -> int:
         """The excerpts of `group` that are trials."""
-        return sum(n for fate, n in self._fates.get(group, {}).items() if fate.kept)
+        return sum(
+            n
+            for fate, n in self._fates.get(group, Counter[Fate]()).items()
+            if fate.kept
+        )
 
     def missed(self, groups: Iterable[str]) -> list[str]:
         """Those of `groups` below their minimum."""

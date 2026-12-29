@@ -27,7 +27,7 @@ import wave
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 import httpx2
 
@@ -88,7 +88,7 @@ if TYPE_CHECKING:
         Awaitable,
         Callable,
         Collection,
-        Iterator,
+        Generator,
         Mapping,
         Sequence,
     )
@@ -227,7 +227,7 @@ def hearing_service(
     hearing_model: str,
     voice: VoiceId,
     serve: Callable[[Start], AbstractContextManager[Started]] = started_speech,
-) -> Iterator[Service]:
+) -> Generator[Service]:
     """Run the service on `device` with the model, speaking `voice`, on its own."""
     start = Start(
         {PIPER_PROOF_VOICE, voice},
@@ -268,7 +268,7 @@ def german_clip(service: Service, text: str) -> bytes:
     Each sentence is its own synthesis with its edge silence cut, so the
     sentences join without the pause the route puts between them.
     """
-    sentences = []
+    sentences: list[bytes] = []
     for sentence in SENTENCE_BOUNDARY.split(text):
         wav, _, _ = speak_measured(
             service.base_url,
@@ -639,7 +639,7 @@ def write_record(path: Path, record: dict[str, object]) -> None:
 
 def recorded_failures(stages: Mapping[str, dict[str, object]]) -> list[str]:
     """The failures the taken-card stage has written into the record so far."""
-    return stages["taken_card"].get("failures", [])
+    return cast("list[str]", stages["taken_card"].get("failures", []))
 
 
 def record_writer(
@@ -647,8 +647,8 @@ def record_writer(
     record: dict[str, object],
 ) -> Callable[[], None]:
     """A save that recomputes `not_measured` and `complete` before each write."""
-    models = record["models"]
-    stages = {name: record[name] for name in CARD_STAGES}
+    models = cast("dict[str, object]", record["models"])
+    stages = {name: cast("dict[str, object]", record[name]) for name in CARD_STAGES}
 
     def save() -> None:
         unmeasured = figures.not_measured(required_models(arguments), models, stages)
@@ -705,7 +705,7 @@ def prove(arguments: argparse.Namespace) -> None:
         print("gpu_released", card_line(arguments.device))
     if failures := recorded_failures(stages):
         raise SystemExit("the taken card differs from cell 30: " + "; ".join(failures))
-    if unmeasured := record["not_measured"]:
+    if unmeasured := cast("list[str]", record["not_measured"]):
         raise SystemExit("not measured: " + "; ".join(unmeasured))
     print("PROOF_OK")
 

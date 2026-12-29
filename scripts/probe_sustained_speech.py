@@ -30,7 +30,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Literal, cast
 
 import numpy as np
 from defusedxml import ElementTree as DefusedET
@@ -56,7 +56,7 @@ from wav_audio import FLOAT_TAG, PCM_TAG, format_and_pcm_from_wav
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
-    from typing import TextIO
+    from typing import IO, TextIO
     from xml.etree.ElementTree import Element
 
 MISSED_EXIT: Final = 3
@@ -363,8 +363,8 @@ class Collection:
 
     probabilities: Callable[[bytes], list[float]]
     tally: Tally = field(default_factory=Tally)
-    hold_trials: list[HoldTrial] = field(default_factory=list)
-    delay_trials: list[DelayTrial] = field(default_factory=list)
+    hold_trials: list[HoldTrial] = field(default_factory=list[HoldTrial])
+    delay_trials: list[DelayTrial] = field(default_factory=list[DelayTrial])
     pairable: dict[Sound, list[tuple[str, HeardClip]]] = field(
         default_factory=lambda: defaultdict(list)
     )
@@ -492,7 +492,8 @@ def ami_annotation(
         for leaf in kind
     }
     acts = parse_xml(archive.read(f"dialogueActs/{meeting}.{speaker}.dialog-act.xml"))
-    backchannels, found = [], []
+    backchannels: list[range] = []
+    found: list[figures.Act] = []
     for act in acts:
         types = {
             p.get("href", "").partition("#id(")[2].removesuffix(")")
@@ -512,9 +513,9 @@ def ami_segments(archive: zipfile.ZipFile, meeting: str, speaker: str) -> list[S
     """The stretches in which the speaker talks."""
     root = parse_xml(archive.read(f"segments/{meeting}.{speaker}.segments.xml"))
     return [
-        Segment(float(s.get("transcriber_start")), float(s.get("transcriber_end")))
+        Segment(float(start), float(end))
         for s in root
-        if s.get("transcriber_start") and s.get("transcriber_end")
+        if (start := s.get("transcriber_start")) and (end := s.get("transcriber_end"))
     ]
 
 
@@ -522,7 +523,7 @@ def ami_speakers(archive: zipfile.ZipFile, meeting: str) -> dict[int, str]:
     """The speaker letter of each headset channel of the meeting."""
     meetings = parse_xml(archive.read("corpusResources/meetings.xml"))
     return {
-        int(speaker.get("channel")): speaker.get("nxt_agent")
+        int(speaker.attrib["channel"]): speaker.attrib["nxt_agent"]
         for observed in meetings
         if observed.get("observation") == meeting
         for speaker in observed
@@ -623,13 +624,15 @@ def _until_met[T](
         yield item
 
 
-def tar_members(content: bytes, mode: str) -> Iterator[tuple[str, bytes]]:
+def tar_members(
+    content: bytes, mode: Literal["r:", "r:gz"]
+) -> Iterator[tuple[str, bytes]]:
     """The regular files of a tar held in memory, never written out."""
     with tarfile.open(fileobj=io.BytesIO(content), mode=mode) as archive:
         for member in archive:
             if member.isfile():
                 tarfile.data_filter(member, "")
-                yield member.name, archive.extractfile(member).read()
+                yield member.name, cast("IO[bytes]", archive.extractfile(member)).read()
 
 
 def collect_vocalsound(collection: Collection, cache: Path, sources: Sources) -> None:
@@ -777,10 +780,10 @@ def probe(
     output: TextIO | None = None,
 ) -> None:
     """Collect the trials and print the table; exit 3 when a minimum is missed."""
-    output = output or sys.stdout
+    stream: TextIO = output or sys.stdout
     table = document(collect(arguments.cache, sources, probabilities))
-    json.dump(table, output)
-    output.write("\n")
+    json.dump(table, stream)
+    stream.write("\n")
     if table["missed"]:
         raise SystemExit(MISSED_EXIT)
 

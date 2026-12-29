@@ -96,7 +96,7 @@ def _release_directories(root: Path) -> list[str]:
 
 def release_rows(root: Path) -> list[DistributionRow]:
     """One row per distribution of the release set."""
-    rows = []
+    rows: list[DistributionRow] = []
     for directory in _release_directories(root):
         project = _read_project(root, directory)
         wheel = project["tool"]["hatch"]["build"]["targets"]["wheel"]
