@@ -150,7 +150,8 @@ def a_stub_voice() -> tuple[PiperVoice, list[bool]]:
             include_alignments: bool = False,
         ) -> list[AudioChunk]:
             """Two sentences, `Ja` each."""
-            del text, syn_config
+            del text
+            assert syn_config is None
             asked_for_alignments.append(include_alignments)
             return [a_chunk(["j", "a", "."]), a_chunk(["j", "a", "."])]
 
