@@ -173,20 +173,17 @@ class _Collector:
         while events[index].type != _LIST_TERMINATED:
             event = events[index]
             index += 1
-            match event.type:
-                case EventKind.SENTENCE if self._saw_word:
-                    self.next_start = event.text_position
-                    return _ABORT
-                case EventKind.WORD:
-                    self._saw_word = True
-                    self.events.append(EspeakEvent(EventKind.WORD, event.text_position))
-                case EventKind.PHONEME:
-                    name = event.id.name.decode("utf-8")
-                    self.events.append(
-                        EspeakEvent(EventKind.PHONEME, event.text_position, name)
-                    )
-                case _:
-                    pass
+            if event.type == EventKind.SENTENCE and self._saw_word:
+                self.next_start = event.text_position
+                return _ABORT
+            if event.type == EventKind.WORD:
+                self._saw_word = True
+                self.events.append(EspeakEvent(EventKind.WORD, event.text_position))
+            elif event.type == EventKind.PHONEME:
+                name = event.id.name.decode("utf-8")
+                self.events.append(
+                    EspeakEvent(EventKind.PHONEME, event.text_position, name)
+                )
         return _CONTINUE
 
 
