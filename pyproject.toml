@@ -213,10 +213,9 @@ banned-module-level-imports = ["ctranslate2", "faster_whisper", "models", "onnxr
 convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
-# A script or a test that needs a heavy library may load it at its start, and a
-# stub never runs. Files are named one by one: where TID253 is off, ruff also
-# refuses the import of a listed library inside a function (PLC0415).
-"quality/stubs/**" = ["TID253"]
+# A script or a test that needs a heavy library may load it at its start. Files
+# are named one by one: where TID253 is off, ruff also refuses the import of a
+# listed library inside a function (PLC0415).
 "scripts/hold_card.py" = ["TID253"]
 "tests/support/whisper_support.py" = ["TID253"]
 "tests/test_service_hearing.py" = ["TID253"]
