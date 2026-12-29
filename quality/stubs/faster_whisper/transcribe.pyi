@@ -1,5 +1,7 @@
+import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Protocol
 
 import ctranslate2
 import numpy as np
@@ -47,7 +49,28 @@ def get_suppressed_tokens(
     tokenizer: Tokenizer, suppress_tokens: tuple[int]
 ) -> list[int] | None: ...
 
+class _Multilingual(Protocol):
+    @property
+    def is_multilingual(self) -> bool: ...
+
+# What `transcribe` reads of its model when it is told the language.
+class _Transcribing(Protocol):
+    logger: logging.Logger
+    feature_extractor: FeatureExtractor
+    hf_tokenizer: tokenizers.Tokenizer
+    @property
+    def model(self) -> _Multilingual: ...
+    def generate_segments(
+        self,
+        features: npt.NDArray[np.float32],
+        tokenizer: Tokenizer,
+        options: TranscriptionOptions,
+        log_progress: bool,
+        encoder_output: None = None,
+    ) -> Iterable[object]: ...
+
 class WhisperModel:
+    logger: logging.Logger
     model: ctranslate2.models.Whisper
     feature_extractor: FeatureExtractor
     hf_tokenizer: tokenizers.Tokenizer
@@ -60,9 +83,8 @@ class WhisperModel:
         cpu_threads: int = 0,
         local_files_only: bool = False,
     ) -> None: ...
-    # `self` takes anything: the method reads only attributes of its model.
     def transcribe(
-        self: object,
+        self: _Transcribing,
         audio: npt.NDArray[np.float32],
         language: str | None = None,
         *,
