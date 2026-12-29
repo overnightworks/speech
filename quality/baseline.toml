@@ -14,7 +14,6 @@
 "tests/scripts/test_image_judgement.py" = { helpers = 1 }
 "tests/scripts/test_probe_sustained_speech.py" = { helpers = 1 }
 "tests/scripts/test_prove_hearing.py" = { helpers = 1 }
-"tests/scripts/test_prove_image.py" = { helpers = 1 }
 "tests/support/elapsed_support.py" = { helpers = 1 }
 "tests/support/gpu_voice_support.py" = { helpers = 1 }
 "tests/support/hear_support.py" = { helpers = 1 }
