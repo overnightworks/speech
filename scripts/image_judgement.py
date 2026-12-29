@@ -121,6 +121,9 @@ def proof_caller(config: CallerConfig, app: str) -> ProofCaller:
     Only the key set's address comes from the table; the voice is the first Piper voice.
     """
     key_set = urlsplit(config.identity.jwks_url)
+    if key_set.hostname is None:
+        message = "identity.jwks_url names no host"
+        raise SystemExit(message)
     return ProofCaller(
         app=app,
         voice=PIPER_VOICES[0],
@@ -264,7 +267,7 @@ def locked_distributions(export: str, project_name: Callable[[str], str]) -> set
 
     `project_name` reads an editable entry's path.
     """
-    names = set()
+    names: set[str] = set()
     for line in export.splitlines():
         requirement, _, marker = line.partition(";")
         if marker.strip() and not Marker(marker.strip()).evaluate():
@@ -412,7 +415,7 @@ def require_limit_answer(reply: Reply, *, busy_allowed: bool = False) -> None:
 
 def require_tmp_clean(before: TmpUsage, after: TmpUsage, recording_bytes: int) -> None:
     """Fail unless /tmp could hold a recording at the limit and is back to `before`."""
-    faults = []
+    faults: list[str] = []
     if after.size_bytes < recording_bytes:
         faults.append("the tmpfs is smaller than one recording at the limit")
     if after.used_bytes > before.used_bytes:
