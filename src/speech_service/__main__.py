@@ -59,7 +59,8 @@ class _ServiceServer(uvicorn.Server):
 
 def build_server(app: object) -> uvicorn.Server:
     """Build the uvicorn server for the control application."""
-    return _ServiceServer(uvicorn.Config(cast("ASGIApp", app), log_config=None))
+    application: ASGIApp = cast("ASGIApp", app)
+    return _ServiceServer(uvicorn.Config(application, log_config=None))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
