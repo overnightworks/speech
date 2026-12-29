@@ -15,7 +15,7 @@ import time
 import traceback
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
-from typing import TYPE_CHECKING, NoReturn, cast
+from typing import TYPE_CHECKING, NoReturn
 
 import pytest
 from websockets.asyncio.client import connect
@@ -567,7 +567,7 @@ def test_a_cancel_during_the_close_of_a_service_ignoring_it_ends_the_connection(
 
 def _fails_the_writer(session: HearingSession) -> None:
     # A str is the one input through the public surface that the writer cannot encode.
-    session.send(cast("bytes", "x"))
+    session.send(json.loads('"x"'))
 
 
 @pytest.mark.parametrize(
