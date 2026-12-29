@@ -21,7 +21,7 @@ import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Literal, TypedDict, Unpack, cast
 from urllib.parse import urlsplit, urlunsplit
 
 from speech_provider_contract.process import with_parent_death
@@ -56,11 +56,13 @@ if TYPE_CHECKING:
     from collections.abc import (
         Callable,
         Collection,
+        Generator,
         Iterable,
         Iterator,
         Mapping,
         Sequence,
     )
+    from io import TextIOWrapper
     from types import FrameType
     from typing import IO
 
@@ -282,7 +284,7 @@ def measured_on(
         pair = mint_pair(minting)
         address = urlsplit(base_url)
         connection = http.client.HTTPConnection(
-            address.hostname, address.port, timeout=SPEAK_TIMEOUT_SECONDS
+            address.netloc, timeout=SPEAK_TIMEOUT_SECONDS
         )
         try:
             start = clock()
@@ -407,7 +409,7 @@ class RunningSpeech:
     pid: int
     health: Health
     ready_seconds: float
-    spoken_texts: list[str] = field(default_factory=list)
+    spoken_texts: list[str] = field(default_factory=list[str])
 
     def peak_rss_mib(self) -> float:
         """The service process's peak resident set in MiB."""
@@ -415,8 +417,21 @@ class RunningSpeech:
         return peak_rss_mib(status.read_text(encoding="utf-8"))
 
 
+class StartOptions(TypedDict, total=False):
+    """Where a started process runs and where its text goes."""
+
+    cwd: Path
+    env: Mapping[str, str]
+    stdout: int | IO[str]
+    stderr: int
+
+
 def start_with_parent_death(
-    command: list[str], *, parent_pid: int | None = None, **options: object
+    command: list[str],
+    *,
+    parent_pid: int | None = None,
+    text: Literal[True] = True,
+    **options: Unpack[StartOptions],
 ) -> subprocess.Popen[str]:
     """Start `command` under `setpriv` so the kernel sends it TERM with its parent.
 
@@ -430,6 +445,7 @@ def start_with_parent_death(
             os.getpid() if parent_pid is None else parent_pid,
             signal.SIGTERM,
         ),
+        text=text,
         **options,
     )
 
@@ -441,7 +457,7 @@ def speech_server(
     wait_ready: WaitReady,
     report: Callable[[str], None],
     start: Callable[..., subprocess.Popen[str]] = start_with_parent_death,
-) -> Iterator[RunningSpeech]:
+) -> Generator[RunningSpeech]:
     """Start speech, wait until it is ready, and stop it on the way out.
 
     The log tail and the exit status go to `report`.
@@ -618,7 +634,7 @@ class Started:
 
 
 @contextlib.contextmanager
-def started_speech(start: Start) -> Iterator[Started]:
+def started_speech(start: Start) -> Generator[Started]:
     """Start the service on its own port and identity; end it and its files on exit."""
     work_directory = Path(tempfile.mkdtemp(prefix="speech-"))
     port = free_local_port()
@@ -662,7 +678,8 @@ def enter_proof(
     """Parse the command line; run `reexec` outside `probe-run`, `prove` inside it."""
     arguments = sys.argv[1:]
     parsed = parse(arguments)
-    sys.stdout.reconfigure(line_buffering=True)
+    stdout: TextIOWrapper = cast("TextIOWrapper", sys.stdout)
+    stdout.reconfigure(line_buffering=True)
     if UNDER_PROBE_RUN_ENV not in os.environ:
         raise SystemExit(reexec(arguments))
     prove_under_probe_run(functools.partial(prove, parsed))

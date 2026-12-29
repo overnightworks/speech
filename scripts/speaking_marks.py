@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 from urllib.parse import urlsplit
 
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from proof_minting import mint_pair
 from shipped_catalogue import CATALOGUE, first_language
@@ -54,6 +54,8 @@ _STRESS_MARKS: Final = "\u02c8\u02cc"
 _SOUND_FIELDS: Final = {"ipa", "start", "end"}
 _EVENT_SEPARATOR: Final = "\n\n"
 _DATA_PREFIX: Final = "data: "
+_EVENT: Final = TypeAdapter(dict[str, object])
+_RAW_SOUNDS: Final = TypeAdapter(list[dict[str, object]] | None)
 
 
 @dataclass(frozen=True)
@@ -90,7 +92,7 @@ def speak_sse(
     )
     address = urlsplit(base_url)
     connection = http.client.HTTPConnection(
-        address.hostname, address.port, timeout=SPEAK_TIMEOUT_SECONDS
+        address.netloc, timeout=SPEAK_TIMEOUT_SECONDS
     )
     try:
         connection.request(
@@ -133,7 +135,7 @@ def read_events(body: bytes) -> list[dict[str, object]]:
         if not frame.startswith(_DATA_PREFIX) or not isinstance(event, dict):
             message = "sse body holds a frame that is no `data:` JSON object"
             raise SystemExit(message)
-        events.append(event)
+        events.append(_EVENT.validate_python(event))
     return events
 
 
@@ -250,7 +252,8 @@ def _marks_of(event: dict[str, object]) -> SentenceMarks:
     except ValidationError:
         message = "sse marks event is not words and sounds"
         raise SystemExit(message) from None
-    if any(set(entry) != _SOUND_FIELDS for entry in fields["sounds"] or ()):  # type: ignore[attr-defined]
+    entries = _RAW_SOUNDS.validate_python(fields["sounds"]) or []
+    if any(set(entry) != _SOUND_FIELDS for entry in entries):
         message = "sse sound does not hold exactly ipa, start and end"
         raise SystemExit(message)
     return marks

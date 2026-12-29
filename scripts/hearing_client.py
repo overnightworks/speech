@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from proof_runtime import (
         RunningSpeech,
     )
-    from speech_client.hearing import HearingOutcome
+    from speech_client.hearing import HearingOutcome, Reconnected
     from speech_client.realtime_wire import ServerEvent
 
 
@@ -92,7 +92,9 @@ def hear_file(service: Service, language: Language, pcm: bytes) -> tuple[float, 
 
 
 async def receive_turn(
-    events: AsyncIterator[ServerEvent], question_seconds: float, started: float
+    events: AsyncIterator[ServerEvent | Reconnected],
+    question_seconds: float,
+    started: float,
 ) -> LiveTurn | None:
     """Read server events until the turn completes; `None` if they end first."""
     delta_seconds: list[float] = []

@@ -18,19 +18,19 @@ import threading
 import urllib.request
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, override
 
-import jwt
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import NameOID
+from jwt.algorithms import RSAAlgorithm
 
 from proof_minting import ALGORITHM, Minting
 from speech_service.config import app_group
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
     from pathlib import Path
 
 KEY_BITS: Final = 2048
@@ -199,11 +199,13 @@ def _key_server(
             self.end_headers()
             self.wfile.write(key_set)
 
-        def log_message(self, *_: object) -> None:
+        @override
+        def log_message(self, format: str, *args: object) -> None:
             """Log nothing."""
 
     class QuietServer(http.server.ThreadingHTTPServer):
-        def handle_error(self, *_: object) -> None:
+        @override
+        def handle_error(self, request: object, client_address: object) -> None:
             """Report nothing: a client rejecting the certificate is expected."""
 
     server = QuietServer(("127.0.0.1", 0), Handler)
@@ -249,7 +251,7 @@ def _configuration_text(minting: Minting, jwks_url: str) -> str:
 
 
 @contextmanager
-def proof_identity(directory: Path) -> Iterator[ProofIdentity]:
+def proof_identity(directory: Path) -> Generator[ProofIdentity]:
     """Serve a throwaway key set over local HTTPS and write the files that use it.
 
     Everything lands in a private subdirectory of `directory`. The key server
@@ -266,9 +268,11 @@ def proof_identity(directory: Path) -> Iterator[ProofIdentity]:
     tls_path = identity_directory / "tls-key.pem"
     _write_private(ca_path, certificate_pem)
     _write_private(tls_path, _private_pem(tls_key))
-    public_jwk = json.loads(
-        jwt.algorithms.RSAAlgorithm.to_jwk(signing_key.public_key())
-    ) | {"kid": KEY_IDENTIFIER, "use": "sig", "alg": ALGORITHM}
+    public_jwk = json.loads(RSAAlgorithm.to_jwk(signing_key.public_key())) | {
+        "kid": KEY_IDENTIFIER,
+        "use": "sig",
+        "alg": ALGORITHM,
+    }
     server = _key_server(json.dumps({"keys": [public_jwk]}).encode(), ca_path, tls_path)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

@@ -20,7 +20,7 @@ from proof_runtime import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Callable, Generator, Iterable
     from types import TracebackType
 
 
@@ -114,7 +114,7 @@ def _await_held_mib(holder: subprocess.Popen[str], wait_seconds: float) -> int:
 
 
 @contextlib.contextmanager
-def held_card(wait_seconds: float = HELD_WAIT_SECONDS) -> Iterator[int]:
+def held_card(wait_seconds: float = HELD_WAIT_SECONDS) -> Generator[int]:
     """Hold the card's memory in a second process; always end that process.
 
     The holder asks the kernel for TERM when the thread that entered this ends, so

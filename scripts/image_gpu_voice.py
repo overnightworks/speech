@@ -55,7 +55,7 @@ def health_of(session: Session) -> Health:
 
 def cell_gpu_voice_not_offered(session: Session) -> None:
     """Cell 22: by default each app's GPU voice is refused and not offered."""
-    refused = []
+    refused: list[str] = []
     for app in sorted(session.config.apps):
         caller = session.as_app(app)
         voice = first_gpu_voice()

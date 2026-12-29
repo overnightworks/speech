@@ -13,7 +13,7 @@ import statistics
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 import numpy as np
 
@@ -254,10 +254,12 @@ def _turns(pcm: bytes) -> list[TurnEnd]:
         lambda: 0.0, _silero().open(), DEFAULT_LIVE_SILENCE_SECONDS
     )
     resampler = Resampler()
-    events = []
-    for frame in frames_with_closing_silence(pcm):
-        events += session.add(resampler.feed(frame))
-    return [event for event in events if isinstance(event, TurnEnd)]
+    return [
+        event
+        for frame in frames_with_closing_silence(pcm)
+        for event in session.add(resampler.feed(frame))
+        if isinstance(event, TurnEnd)
+    ]
 
 
 def voiced_seconds(pcm: bytes, rate: int) -> float:
@@ -401,8 +403,14 @@ def open_stage(device: str, applies_on: str) -> dict[str, object]:
     return {"status": StageStatus.UNFINISHED}
 
 
+def _record_of(value: object) -> dict[str, object] | None:
+    """`value` as a part of the record, if it is one; the record's keys are texts."""
+    return cast("dict[str, object]", value) if isinstance(value, dict) else None
+
+
 def _is_finished(entry: object) -> bool:
-    return isinstance(entry, dict) and entry.get("status") in (
+    record = _record_of(entry)
+    return record is not None and record.get("status") in (
         StageStatus.MEASURED,
         StageStatus.NOT_APPLICABLE,
     )
@@ -411,7 +419,9 @@ def _is_finished(entry: object) -> bool:
 def _heard_nothing(heard: object) -> bool:
     """True for a heard text, or a list of them, that holds a blank text."""
     texts = [heard] if isinstance(heard, str) else heard
-    return isinstance(texts, list) and any(not text.strip() for text in texts)
+    return isinstance(texts, list) and any(
+        not text.strip() for text in cast("list[str]", texts)
+    )
 
 
 def _null_figures(
@@ -441,17 +451,19 @@ def _unmeasured_figures(entry: object, path: tuple[str, ...] = ()) -> Iterator[s
     `MIN_GROWING_DELTAS` growing deltas, and a `heard` text that is empty, which
     would score a word error rate of 1.0 yet prove no hearing.
     """
-    if not isinstance(entry, dict):
+    record = _record_of(entry)
+    if record is None:
         return
-    for key, value in entry.items():
-        if key in ("median", "timing") and isinstance(value, dict):
-            optional = PARTIAL_FIGURES if key == "median" else frozenset()
-            yield from _null_figures(value, path, optional)
+    for key, value in record.items():
+        figures = _record_of(value) if key in ("median", "timing") else None
+        if figures is not None:
+            optional = PARTIAL_FIGURES if key == "median" else frozenset[str]()
+            yield from _null_figures(figures, path, optional)
         elif key in ("growing_deltas", "heard"):
             if _measures_nothing(key, value):
                 yield " ".join((*path, key))
         else:
-            yield from _unmeasured_figures(value, (*path, str(key)))
+            yield from _unmeasured_figures(value, (*path, key))
 
 
 def not_measured(

@@ -11,7 +11,6 @@ import asyncio
 import json
 import time
 from dataclasses import dataclass, field
-from functools import partial
 from typing import TYPE_CHECKING, Final
 
 import jwt
@@ -77,7 +76,11 @@ def mint_pair(minting: Minting, clock: Callable[[], float] = time.time) -> Calle
 
 def minted_tokens(minting: Minting) -> TokenSource:
     """A hearing's token source: tokens minted fresh at every opening, off the loop."""
-    return partial(asyncio.to_thread, mint_pair, minting)
+
+    async def tokens() -> CallerTokens:
+        return await asyncio.to_thread(mint_pair, minting)
+
+    return tokens
 
 
 def load_minting(path: Path) -> Minting:
