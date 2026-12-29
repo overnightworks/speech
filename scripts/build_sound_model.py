@@ -45,6 +45,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import http.client
+import importlib
 import json
 import os
 import runpy
@@ -62,17 +63,19 @@ import numpy as np
 
 # onnxruntime reads the switch at import: set after it, its telemetry still connects.
 os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
-# Loaded at the start, so a broken install fails before any download. An import
-# statement is refused here: TID253 stays on for the function imports of torch
-# and models (PLC0415).
-onnxruntime = importlib.import_module("onnxruntime")
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     import numpy.typing as npt
+    import onnxruntime
     import torch
     from models.prediction_wrapper import PredictionsWrapper
+else:
+    # Loaded at the start, so a broken install fails before any download. An import
+    # statement is refused here: TID253 stays on for the function imports of torch
+    # and models (PLC0415).
+    onnxruntime = importlib.import_module("onnxruntime")
 
 type Samples = npt.NDArray[np.float32]
 
