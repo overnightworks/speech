@@ -1,8 +1,0 @@
-claim_id = "8da04c9d73304603b7c934a105d73533"
-agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
-role = "builder"
-base = "5dbd4efcc5dbd0bb6c200eebed1637915e5f06a7"
-branch = "claude/issue-1051-the-client-s-and-the-voice-provider-s-te"
-scope = ["packages/client", "providers/qwen/pyproject.toml", "providers/qwen/tests", "pyproject.toml"]
-opened_commit = "32e84336d308dcdbd306ec44848fef19ad38a896"
-whole_reason = "Both directories hold the same kind of finding and share no file with another slice; their shared fakes move findings in the tests that use them."
