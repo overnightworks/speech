@@ -1,7 +1,0 @@
-claim_id = "912018937ca54b599af5609204b45685"
-agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
-role = "builder"
-base = "5dbd4efcc5dbd0bb6c200eebed1637915e5f06a7"
-branch = "claude/issue-1053-the-provenance-term-of-the-wire-needs-no"
-scope = ["packages/client/src/speech_client/wire.py"]
-opened_commit = "20de50fa2c50e5c9733b18083a38717c41fad549"
