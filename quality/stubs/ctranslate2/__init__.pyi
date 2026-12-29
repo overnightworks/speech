@@ -1,2 +1,6 @@
 # What the service calls of CTranslate2.
+from . import models as models
+
+class StorageView: ...
+
 def get_cuda_device_count() -> int: ...

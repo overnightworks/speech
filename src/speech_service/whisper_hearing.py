@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import gc
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Final, Protocol
+from typing import TYPE_CHECKING, Final, Protocol
 
 import numpy as np
 
@@ -29,7 +29,12 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
     from pathlib import Path
 
-    from faster_whisper.transcribe import Segment, TranscriptionOptions
+    import numpy.typing as npt
+    import tokenizers
+    from ctranslate2 import StorageView
+    from faster_whisper.feature_extractor import FeatureExtractor
+    from faster_whisper.tokenizer import Tokenizer
+    from faster_whisper.transcribe import TranscriptionOptions
 
     from speech_client.wire import Language
     from speech_service.clock import Clock
@@ -98,17 +103,104 @@ def _is_resource_failure(error: RuntimeError) -> bool:
     return "out of memory" in str(error).lower()
 
 
+class DecodedSegment(Protocol):
+    """What hearing reads of one decoded segment."""
+
+    @property
+    def text(self) -> str:
+        """The words of the segment."""
+        ...
+
+    @property
+    def no_speech_prob(self) -> float:
+        """The probability that the segment holds no speech."""
+        ...
+
+    @property
+    def avg_logprob(self) -> float:
+        """The mean log probability of the segment's tokens."""
+        ...
+
+
+class DetectingModel[EncodedT](Protocol):
+    """The CTranslate2 model beneath a loaded model."""
+
+    @property
+    def is_multilingual(self) -> bool:
+        """Whether the model knows more than English."""
+        ...
+
+    def detect_language(
+        self, encoder_output: EncodedT, /
+    ) -> list[list[tuple[str, float]]]:
+        """Each window's `("<|xx|>", p)` ranking of the languages."""
+        ...
+
+
+class LoadedModel[EncodedT](Protocol):
+    """What hearing uses of a loaded model; `EncodedT` is one encoder pass."""
+
+    @property
+    def feature_extractor(self) -> FeatureExtractor:
+        """Turns audio into the model's features."""
+        ...
+
+    @property
+    def hf_tokenizer(self) -> tokenizers.Tokenizer:
+        """The model's vocabulary."""
+        ...
+
+    @property
+    def model(self) -> DetectingModel[EncodedT]:
+        """The model that names the language."""
+        ...
+
+    def encode(self, features: npt.NDArray[np.float32], /) -> EncodedT:
+        """Run the encoder over one window of features."""
+        ...
+
+    def generate_segments(
+        self,
+        features: npt.NDArray[np.float32],
+        tokenizer: Tokenizer,
+        options: TranscriptionOptions,
+        /,
+        *,
+        log_progress: bool,
+        encoder_output: EncodedT | None,
+    ) -> Iterable[DecodedSegment]:
+        """Decode the features, reusing the first window's pass if it is given."""
+        ...
+
+
+class ModelFactory[EncodedT](Protocol):
+    """Loads a model from a local directory."""
+
+    def __call__(
+        self,
+        path: str,
+        /,
+        *,
+        device: str,
+        compute_type: str,
+        cpu_threads: int,
+        local_files_only: bool,
+    ) -> LoadedModel[EncodedT]:
+        """The model of the files in `path`, on `device`."""
+        ...
+
+
 @dataclass(frozen=True, slots=True)
-class HearingLibraries:
+class HearingLibraries[EncodedT]:
     """The inference libraries' entry points that hearing needs."""
 
-    model_factory: Callable[..., Any]
+    model_factory: ModelFactory[EncodedT]
     cuda_device_count: Callable[[], int]
     cuda_library_dirs: Callable[[], list[Path]]
     detectors: DetectorSource
 
 
-def installed_libraries() -> HearingLibraries:
+def installed_libraries() -> HearingLibraries[StorageView]:
     """The installed faster-whisper and CTranslate2, imported only now."""
     prepare_cuda_libraries()
     import ctranslate2
@@ -171,14 +263,14 @@ def _decode_options(suppress_tokens: list[int] | None) -> TranscriptionOptions:
     )
 
 
-def _is_no_speech(segment: Segment) -> bool:
+def _is_no_speech(segment: DecodedSegment) -> bool:
     return (
         segment.no_speech_prob > NO_SPEECH_THRESHOLD
         and segment.avg_logprob <= LOG_PROB_THRESHOLD
     )
 
 
-def _heard(segments: Iterable[Segment], language: Language) -> Heard:
+def _heard(segments: Iterable[DecodedSegment], language: Language) -> Heard:
     """The words of the segments that are speech, with the first segment's measures."""
     measured = list(segments)
     if not measured:
@@ -188,7 +280,7 @@ def _heard(segments: Iterable[Segment], language: Language) -> Heard:
     return Heard(words.strip(), language, first.no_speech_prob, first.avg_logprob)
 
 
-class WhisperHearing:
+class WhisperHearing[EncodedT]:
     """One faster-whisper model, loaded once from local files and held."""
 
     def __init__(
@@ -197,7 +289,7 @@ class WhisperHearing:
         directory: Path,
         device: str,
         identifier: LanguageIdentifier,
-        libraries: Callable[[], HearingLibraries] = installed_libraries,
+        libraries: Callable[[], HearingLibraries[EncodedT]] = installed_libraries,
     ) -> None:
         """Remember the model, where its files are and the device it will occupy.
 
@@ -215,7 +307,7 @@ class WhisperHearing:
         self._cuda = device == "cuda"
         self._identifier = identifier
         self._libraries = libraries
-        self._model = None
+        self._model: LoadedModel[EncodedT] | None = None
         self._detectors: DetectorSource | None = None
 
     def load(self) -> None:

@@ -44,6 +44,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
     from pathlib import Path
 
+    import uvicorn
+    from starlette.types import ASGIApp
+
     from speech_service.service import Runtime
 
 
@@ -155,7 +158,9 @@ class _StoppedOnceReady(_ShutdownOnlyServer):
 
 
 def _serve_until_it_ends(
-    settings: Settings, runtime: Runtime, make_server: Callable[[object], object]
+    settings: Settings,
+    runtime: Runtime,
+    make_server: Callable[[ASGIApp], uvicorn.Server],
 ) -> int:
     """Serve `runtime` on `make_server`'s server with no signal installed."""
     stop = StopPolicy(install_signals=RecordedStops(), make_server=make_server)

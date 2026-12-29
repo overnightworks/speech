@@ -19,7 +19,7 @@ from speech_service.whisper_hearing import (
     Utterance,
     WhisperHearing,
 )
-from tests.support.whisper_support import StandInWhisper
+from tests.support.whisper_support import EncoderOutput, StandInWhisper
 
 pytestmark = pytest.mark.integration
 
@@ -56,7 +56,7 @@ def _speech(seconds: float) -> bytes:
 
 def _engine(
     stand_in: StandInWhisper, identifier: LanguageIdentifier | None = None
-) -> WhisperHearing:
+) -> WhisperHearing[EncoderOutput]:
     engine = WhisperHearing(
         HearingModel.SMALL,
         Path("model"),

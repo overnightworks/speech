@@ -136,6 +136,7 @@ include = [
     "tests/support/sustained_support.py",
     "tests/support/tone_support.py",
     "tests/support/transcription_support.py",
+    "tests/support/whisper_support.py",
     "tests/test_admission_gate.py",
     "tests/test_admission_gate_finals.py",
     "tests/test_card.py",
@@ -216,6 +217,8 @@ convention = "google"
 # A script or a test that needs a heavy library may load it at its start. Files
 # are named one by one: where TID253 is off, ruff also refuses the import of a
 # listed library inside a function (PLC0415).
+# A stub is never executed, so its imports load nothing.
+"quality/stubs/faster_whisper/transcribe.pyi" = ["TID253"]
 "scripts/hold_card.py" = ["TID253"]
 "tests/support/whisper_support.py" = ["TID253"]
 "tests/test_service_hearing.py" = ["TID253"]
