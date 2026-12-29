@@ -13,16 +13,31 @@ import http.client
 import json
 import sys
 import urllib.parse
+from typing import TypedDict
+
+from pydantic import TypeAdapter
 
 TIMEOUT_SECONDS = 120
 
 
+class Request(TypedDict):
+    """The request as standard input names it; `body` is base64."""
+
+    url: str
+    method: str
+    headers: dict[str, str]
+    body: str
+
+
 def reply(
-    specification: dict[str, str], timeout_seconds: float = TIMEOUT_SECONDS
+    specification: Request, timeout_seconds: float = TIMEOUT_SECONDS
 ) -> dict[str, object]:
     """The status, headers and body answered, or the error that stopped the request."""
     url = urllib.parse.urlsplit(specification["url"])
     target = urllib.parse.urlunsplit(("", "", url.path or "/", url.query, ""))
+    if url.hostname is None:
+        message = f"the URL names no host: {specification['url']}"
+        raise ValueError(message)
     connection = http.client.HTTPConnection(
         url.hostname, url.port, timeout=timeout_seconds
     )
@@ -50,4 +65,4 @@ def reply(
 
 
 if __name__ == "__main__":
-    print(json.dumps(reply(json.load(sys.stdin))))
+    print(json.dumps(reply(TypeAdapter(Request).validate_json(sys.stdin.read()))))

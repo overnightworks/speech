@@ -15,9 +15,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Unpack
 
 import httpx2
+from pydantic import TypeAdapter
 from speech_provider_contract import (
     QWEN_ARTIFACTS,
     QWEN_MODEL_ID,
@@ -49,7 +50,11 @@ from tests.support.launcher_support import (
 )
 from tests.support.poll_support import wait_until_async
 from tests.support.serve_support import RecordedStops, serve_runtime
-from tests.support.speak_support import ASGI_TIMEOUT_SECONDS, wav_body
+from tests.support.speak_support import (
+    ASGI_TIMEOUT_SECONDS,
+    WireSettings,
+    wav_body,
+)
 from tests.support.tcp_server_support import (
     answers_http,
     free_loopback_port,
@@ -57,11 +62,12 @@ from tests.support.tcp_server_support import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator, Mapping
+    from collections.abc import Callable, Generator, Iterable, Mapping
     from concurrent.futures import Future
 
     import pytest
     from fastapi import FastAPI
+    from starlette.types import Message, Scope
 
     from speech_service.speaking import SpeakingEngine
 
@@ -69,6 +75,7 @@ PIPER_SAMPLE_RATE = 22_050
 PIPER_PCM = b"\x00\x01"
 LOOPBACK = "127.0.0.1"
 STOP_GRACE_SECONDS = 1.0
+_SWITCH = TypeAdapter[str | None](str | None)
 
 
 def touch_snapshot(
@@ -119,8 +126,11 @@ class StartedService:
         Piper voices load before the Qwen server starts, so the record exists once
         the service listens.
         """
-        return ast.literal_eval(
-            (self.modules / "piper-observed").read_text(encoding="utf-8")
+        return _SWITCH.validate_python(
+            ast.literal_eval(
+                (self.modules / "piper-observed").read_text(encoding="utf-8")
+            ),
+            strict=True,
         )
 
 
@@ -129,7 +139,7 @@ def started_service(
     tmp_path: Path,
     *,
     environment_changes: Mapping[str, str | None] | None = None,
-) -> Iterator[StartedService]:
+) -> Generator[StartedService]:
     """Start the service over a held fake Qwen load; end it and its server on exit.
 
     The service serves one Piper and one Qwen voice; a recording fake `piper_tts` module
@@ -194,12 +204,13 @@ def install_piper(monkeypatch: pytest.MonkeyPatch, voice_cache: Path) -> None:
         def synthesize(self, _text: str) -> Iterable[SimpleNamespace]:
             return [SimpleNamespace(audio_int16_bytes=PIPER_PCM)]
 
+    def load(_path: Path, **_options: object) -> LocalVoice:
+        return LocalVoice()
+
     monkeypatch.setitem(
         sys.modules,
         "piper_tts",
-        SimpleNamespace(
-            PiperVoice=SimpleNamespace(load=lambda _path, **_options: LocalVoice())
-        ),
+        SimpleNamespace(PiperVoice=SimpleNamespace(load=load)),
     )
     voice_cache.mkdir(exist_ok=True)
     for voice in PIPER_VOICES:
@@ -250,8 +261,8 @@ def gpu_voice_stage(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     setup: StageSetup | None = None,
-    **settings: float,
-) -> Iterator[GpuVoiceStage]:
+    **settings: Unpack[WireSettings],
+) -> Generator[GpuVoiceStage]:
     """A service built by `Runtime.from_settings` as `setup` says.
 
     On exit every held server exit is released and the runtime is closed.
@@ -298,15 +309,15 @@ def gpu_voice_stage(
 
 async def health_of(app: FastAPI) -> Health:
     """GET /health through the raw ASGI boundary, on the running loop."""
-    messages: list[dict[str, object]] = []
+    messages: list[Message] = []
 
-    async def receive() -> dict[str, object]:
+    async def receive() -> Message:
         return {"type": "http.request", "body": b"", "more_body": False}
 
-    async def send(message: dict[str, object]) -> None:
+    async def send(message: Message) -> None:
         messages.append(message)
 
-    scope = {
+    scope: Scope = {
         "type": "http",
         "asgi": {"version": "3.0", "spec_version": "2.3"},
         "http_version": "1.1",

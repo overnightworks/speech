@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from speech_client.wire import HEALTH_PATH, Health
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Sequence
+    from collections.abc import AsyncGenerator, Callable, Sequence
 
 _LOOPBACK = "127.0.0.1"
 _CHUNK_BYTES = 65_536
@@ -134,7 +134,7 @@ async def balancing(
     backend_ports: Sequence[int],
     backend_ended: dict[int, float] | None = None,
     backend_said: Callable[[int, str], None] | None = None,
-) -> AsyncIterator[int]:
+) -> AsyncGenerator[int]:
     """Yield the port of a balancer sending each connection to the first ready backend.
 
     A connection finds no ready backend closed at once. When a connection ends,

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import astuple
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 import pytest
 from webauth.policies import default_content_security_policy
@@ -70,7 +70,10 @@ from tests.support.browser_support import (
 from tests.support.speak_support import info_comment_before_data
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
+
+    from tests.support.player_snapshot_support import PlayerSnapshot
 
 pytestmark = [pytest.mark.browser, pytest.mark.integration]
 
@@ -78,7 +81,7 @@ pytestmark = [pytest.mark.browser, pytest.mark.integration]
 def test_three_sounds_play_in_the_order_handed_over(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.prepare_bytes()
             await stage.hand_over(url(SHORT), bytes_of(VOICE_BYTES), url(OTHER))
@@ -95,7 +98,7 @@ def test_three_sounds_play_in_the_order_handed_over(
 def test_a_sound_whose_answer_is_held_plays_before_the_later_one_that_decoded(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await stage.prepare_bytes()
             await stage.hand_over(url(HELD), bytes_of(VOICE_BYTES))
@@ -116,7 +119,7 @@ def test_a_sound_whose_answer_is_held_plays_before_the_later_one_that_decoded(
 def test_bytes_from_the_service_play_with_their_ai_mark_and_are_heard(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], AppSide]:
+    async def scenario() -> tuple[PlayerSnapshot, AppSide]:
         async with stepped(tmp_path) as stage:
             await stage.prepare_bytes()
             await stage.hand_over(bytes_of(VOICE_BYTES))
@@ -133,7 +136,7 @@ def test_bytes_from_the_service_play_with_their_ai_mark_and_are_heard(
 def test_a_route_of_the_app_plays_once_whether_handed_as_text_or_as_a_url_object(
     tmp_path: Path, handed_as: str
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], AppSide]:
+    async def scenario() -> tuple[PlayerSnapshot, AppSide]:
         async with stepped(tmp_path) as stage:
             await stage.hand_over({handed_as: VOICE_PATH})
             return await stage.finish(), stage.side
@@ -148,7 +151,7 @@ def test_a_route_of_the_app_plays_once_whether_handed_as_text_or_as_a_url_object
 def test_an_answer_the_player_does_not_stream_is_read_whole_decoded_and_heard(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hand_over(url(UNSTREAMED))
             return await stage.finish()
@@ -166,7 +169,7 @@ def test_an_answer_the_player_does_not_stream_is_read_whole_decoded_and_heard(
 def test_stop_ends_waiting_sounds_at_once_the_playing_one_after_its_edge_and_aborts(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], list[str | None]]:
+    async def scenario() -> tuple[PlayerSnapshot, list[str | None] | None]:
         async with stepped(tmp_path) as stage:
             await stage.hear(url(LONG), url(HELD), url(SHORT))
             await stage.side.arrival(HELD)
@@ -188,7 +191,7 @@ def test_stop_ends_waiting_sounds_at_once_the_playing_one_after_its_edge_and_abo
 def test_a_stopped_sound_reports_nothing_more_at_its_natural_end_and_starts_nothing(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear(url(NATURAL), url(SHORT))
             await stage.act("stop")
@@ -206,7 +209,7 @@ def test_a_stopped_sound_reports_nothing_more_at_its_natural_end_and_starts_noth
 
 
 def test_a_sound_handed_over_after_stop_plays(tmp_path: Path) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear(url(LONG))
             await stage.act("stop")
@@ -219,7 +222,7 @@ def test_a_sound_handed_over_after_stop_plays(tmp_path: Path) -> None:
 
 
 def test_stop_twice_on_an_idle_player_reports_nothing(tmp_path: Path) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.act("stop")
             await stage.act("stop")
@@ -234,7 +237,7 @@ def test_stop_twice_on_an_idle_player_reports_nothing(tmp_path: Path) -> None:
 def test_a_second_stop_while_the_first_ones_edge_runs_changes_nothing(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear(url(LONG))
             await stage.act("stop")
@@ -258,7 +261,7 @@ def test_a_second_stop_while_the_first_ones_edge_runs_changes_nothing(
 def test_a_second_stop_in_the_task_where_the_edges_source_ends_changes_nothing(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear(url(LONG))
             await stage.act("stop")
@@ -298,7 +301,7 @@ def test_muting_ends_the_playing_and_waiting_sounds_at_once_and_silences_the_out
 def test_a_sound_handed_over_while_muted_ends_muted_and_is_not_fetched(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], AppSide]:
+    async def scenario() -> tuple[PlayerSnapshot, AppSide]:
         async with stepped(tmp_path) as stage:
             await stage.set_muted(muted=True)
             await stage.hand_over(url(SHORT), url(OTHER))
@@ -336,7 +339,7 @@ def test_unmuting_plays_the_next_sound_and_none_handed_over_before(
 def test_unmuting_a_player_that_is_not_muted_leaves_a_pause_held(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await stage.hear(url(LONG))
             await stage.paused()
@@ -361,7 +364,7 @@ def test_unmuting_a_player_that_is_not_muted_leaves_a_pause_held(
 def test_a_sound_that_cannot_load_fails_and_the_next_one_plays(
     tmp_path: Path, broken: dict[str, str], failure: str
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hand_over(broken, url(SHORT))
             return await stage.finish()
@@ -375,7 +378,7 @@ def test_a_sound_that_cannot_load_fails_and_the_next_one_plays(
 def test_a_streamed_wav_starts_before_its_body_has_ended_and_plays_through_to_its_end(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             while_streaming = await stage.hear_then_release(url(STREAMED))
             return while_streaming, await stage.finish()
@@ -391,7 +394,7 @@ def test_a_streamed_wav_starts_before_its_body_has_ended_and_plays_through_to_it
 def test_stop_silences_a_streamed_wav_at_once_and_aborts_its_fetch(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear(url(STREAMED))
             await stage.act("stop")
@@ -409,7 +412,7 @@ def test_stop_silences_a_streamed_wav_at_once_and_aborts_its_fetch(
 def test_a_route_that_aborts_mid_body_fails_and_the_next_one_plays(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hand_over(url(CUT), url(SHORT))
             return await stage.finish()
@@ -422,7 +425,7 @@ def test_a_route_that_aborts_mid_body_fails_and_the_next_one_plays(
 def test_a_streamed_wav_that_breaks_off_stops_playing_where_it_broke_and_fails(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await stage.hear_then_release(url(CUT_LATE), url(SHORT))
             await stage.until("s.sounds[0].endedValue !== null")
@@ -436,13 +439,31 @@ def test_a_streamed_wav_that_breaks_off_stops_playing_where_it_broke_and_fails(
     assert ends(seen) == ["failed", "played"]
 
 
+class _ExposingPage(Protocol):
+    """A page's `expose_function`, typed: Playwright leaves its callback open."""
+
+    async def expose_function(
+        self, name: str, callback: Callable[[object], None]
+    ) -> object: ...
+
+
+async def _note_ends(page: _ExposingPage, ended: asyncio.Event) -> None:
+    """Set `ended` whenever the page calls `window.noteEnded`."""
+
+    def note_ended(_sound: object) -> None:
+        ended.set()
+
+    await page.expose_function("noteEnded", note_ended)
+
+
 def test_a_sound_handed_over_without_a_click_is_refused_and_plays_after_one(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with unactivated(tmp_path) as stage:
             ended = asyncio.Event()
-            await stage.page.expose_function("noteEnded", lambda _sound: ended.set())
+
+            await _note_ends(stage.page, ended)
             await stage.open(handOver=SHORT)
             await asyncio.wait_for(ended.wait(), WAIT_SECONDS)
             refused = await stage.snapshot()
@@ -462,7 +483,7 @@ def test_a_sound_handed_over_without_a_click_is_refused_and_plays_after_one(
 def test_a_rejected_resume_refuses_the_sound_and_the_next_one_plays(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.act("rejectNextResume")
             await stage.hand_over(url(SHORT))
@@ -484,7 +505,7 @@ def test_a_rejected_resume_refuses_the_sound_and_the_next_one_plays(
 def test_an_ear_report_that_is_stale_or_missing_is_marked_and_the_stepped_cell_finishes(
     tmp_path: Path, garbling: str, marked: list[str]
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             # The last report of the first step, the one that step has to see.
             await stage.act("garbleReport", garbling, FINISH_QUANTA - 1)
@@ -500,7 +521,7 @@ def test_an_ear_report_that_is_stale_or_missing_is_marked_and_the_stepped_cell_f
 def test_sources_connect_only_to_the_tap_and_the_tap_only_to_the_outputs_one_input(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.act("readTap")
             await stage.hand_over(url(SHORT), url(OTHER), url(SHORT))
@@ -530,7 +551,7 @@ def test_sources_connect_only_to_the_tap_and_the_tap_only_to_the_outputs_one_inp
 def test_an_analyser_on_the_tap_reads_energy_while_a_sentence_plays_and_none_after(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await stage.act("readTap")
             await stage.hear(url(SHORT))
@@ -541,11 +562,12 @@ def test_an_analyser_on_the_tap_reads_energy_while_a_sentence_plays_and_none_aft
     while_playing, after = asyncio.run(scenario())
 
     assert while_playing["sounds"][0]["peakTapRms"] > AUDIBLE_RMS
+    assert after["tapRms"] is not None
     assert after["tapRms"] < SILENT_RMS
 
 
 def test_the_package_builds_no_reader_and_exports_none(tmp_path: Path) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hand_over(url(SHORT))
             return await stage.finish()
@@ -578,7 +600,7 @@ def test_the_page_holds_none_of_the_tokens_the_apps_server_spoke_with(
 
 
 def test_the_player_runs_under_webauths_default_policy(tmp_path: Path) -> None:
-    async def scenario() -> tuple[str, dict[str, object]]:
+    async def scenario() -> tuple[str, PlayerSnapshot]:
         async with activated(tmp_path) as stage:
             page = await stage.page.request.get(f"{stage.base_url}/player.html")
             await stage.hand_over(url(SHORT))
@@ -593,7 +615,7 @@ def test_the_player_runs_under_webauths_default_policy(tmp_path: Path) -> None:
 def test_close_ends_every_sound_closes_the_context_and_later_sounds_end_stopped(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> tuple[PlayerSnapshot, list[str | None] | None]:
         async with stepped(tmp_path) as stage:
             await stage.hand_over(url(LONG), url(SHORT))
             await stage.until(STARTED)
@@ -602,18 +624,18 @@ def test_close_ends_every_sound_closes_the_context_and_later_sounds_end_stopped(
             await stage.hand_over(url(SHORT))
             await stage.act("close")
             seen = await stage.finish()
-            return {**seen, "atClose": at_close["endedAtAction"]}
+            return seen, at_close["endedAtAction"]
 
-    seen = asyncio.run(scenario())
+    seen, at_close = asyncio.run(scenario())
 
-    assert seen["atClose"] == ["stopped", "stopped"]
+    assert at_close == ["stopped", "stopped"]
     assert ends(seen) == ["stopped"] * 3
     assert starts(seen) == ["playing", "ended", "ended"]
     assert seen["contextStates"] == [CLOSED]
 
 
 def test_resume_after_close_changes_nothing(tmp_path: Path) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await stage.hear(url(LONG))
             await stage.paused()
@@ -631,7 +653,7 @@ def test_resume_after_close_changes_nothing(tmp_path: Path) -> None:
 
 
 def test_the_bytes_handed_over_keep_their_length(tmp_path: Path) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.prepare_bytes()
             await stage.hand_over(bytes_of(VOICE_BYTES))
@@ -646,7 +668,7 @@ def test_the_bytes_handed_over_keep_their_length(tmp_path: Path) -> None:
 def test_a_stop_in_the_task_of_a_natural_end_gives_one_report_and_starts_nothing(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.act("stopOnNextSourceEnd")
             await stage.hand_over(url(SHORT), url(OTHER))
@@ -667,7 +689,7 @@ def test_a_stop_in_the_task_of_a_natural_end_gives_one_report_and_starts_nothing
 def test_a_switch_while_the_head_is_held_leaves_it_ended_and_the_new_sound_plays_once(
     tmp_path: Path, held: str, switch: str
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.prepare_bytes()
             await stage.act("hold", held)
@@ -708,9 +730,11 @@ def test_a_switch_while_the_head_is_held_leaves_it_ended_and_the_new_sound_plays
     ids=["pause_resume", "unheard_heard", "heard_unheard"],
 )
 def test_a_reversal_inside_an_edge_puts_no_sample_outside_its_neighbours(
-    tmp_path: Path, first: tuple[object, ...], second: tuple[object, ...]
+    tmp_path: Path,
+    first: tuple[str, *tuple[bool, ...]],
+    second: tuple[str, *tuple[bool, ...]],
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.set_heard(heard=first != ("setHeard", True))
             await stage.play_decoded(LEVEL)

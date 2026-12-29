@@ -33,6 +33,7 @@ from tests.support.browser_player_support import (
     onset_after_start_frames,
     quantum_seconds,
     ramp_end,
+    sound_start,
     start_of,
     stepped,
     url,
@@ -40,6 +41,8 @@ from tests.support.browser_player_support import (
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from tests.support.player_snapshot_support import PlayerSnapshot
 
 pytestmark = [pytest.mark.browser, pytest.mark.integration]
 
@@ -59,7 +62,7 @@ AROUND_THE_START_CALL = pytest.mark.parametrize(
 def test_a_sound_played_through_reports_its_full_length_as_played_seconds(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hand_over(url(SHORT))
             return await stage.finish()
@@ -76,7 +79,7 @@ def test_a_sound_played_through_reports_its_full_length_as_played_seconds(
 def test_a_cut_sound_reports_the_seconds_the_context_clock_passed_since_it_started(
     tmp_path: Path, cut: str, sound: str
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hear(url(sound), url(SHORT))
             if cut == "stop":
@@ -88,8 +91,9 @@ def test_a_cut_sound_reports_the_seconds_the_context_clock_passed_since_it_start
     seen = asyncio.run(scenario())
 
     cut_sound, waiting = seen["sounds"]
-    start = cut_sound["start"]["contextTime"]
+    start = start_of(seen)
     if cut == "mute":
+        assert seen["contextAtAction"] is not None
         assert cut_sound["playedSeconds"] == pytest.approx(
             seen["contextAtAction"] - start
         )
@@ -102,7 +106,7 @@ def test_a_cut_sound_reports_the_seconds_the_context_clock_passed_since_it_start
 def test_a_sound_that_never_started_ends_with_zero_played_seconds(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.set_muted(muted=True)
             await stage.hand_over(url(SHORT))
@@ -117,7 +121,7 @@ def test_a_sound_that_never_started_ends_with_zero_played_seconds(
 def test_the_start_a_sound_hands_over_is_the_context_time_its_first_sample_is_heard(
     tmp_path: Path, sound: str
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hand_over(url(sound))
             await stage.until(STARTED)
@@ -126,7 +130,7 @@ def test_the_start_a_sound_hands_over_is_the_context_time_its_first_sample_is_he
 
     seen = asyncio.run(scenario())
 
-    assert seen["sounds"][0]["start"]["onThePlayersContext"]
+    assert sound_start(seen)["onThePlayersContext"]
     assert onset_after_start_frames(seen) == FIRST_SAMPLE_SILENT_FRAMES
 
 
@@ -143,7 +147,7 @@ def test_a_sound_is_heard_at_its_start_or_later_by_the_stall_around_the_start_ca
     the blocked time plus one quantum, both read at one instant of the clock.
     """
 
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with activated(tmp_path) as stage:
             await stage.act("stallNextStart", stall)
             await stage.hand_over(url(LONG))
@@ -174,7 +178,7 @@ def test_a_streamed_sounds_next_chunk_is_chained_from_its_first_chunks_asked_sta
     bound.
     """
 
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with activated(tmp_path) as stage:
             await stage.prepare_bytes("long", LONG)
             await stage.act("stallNextStart", stall)
@@ -195,7 +199,7 @@ def test_a_streamed_sounds_next_chunk_is_chained_from_its_first_chunks_asked_sta
 def test_the_start_of_a_sound_scheduled_right_after_another_ended_is_where_it_is_heard(
     tmp_path: Path, sound: str
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.hand_over(url(SHORT), url(sound))
             await stage.until(STARTED)
@@ -219,7 +223,7 @@ def test_the_start_of_a_sound_scheduled_right_after_another_ended_is_where_it_is
 def test_a_streamed_sound_reads_still_across_a_late_chunks_gap_and_grows_after_it(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], ...]:
+    async def scenario() -> tuple[PlayerSnapshot, ...]:
         async with stepped(tmp_path) as stage:
             await stage.prepare_bytes("long", LONG)
             await stage.hear(fed("long", lead_seconds=LEAD_SECONDS), for_seconds=0)
@@ -248,7 +252,7 @@ def test_a_streamed_sound_reads_still_across_a_late_chunks_gap_and_grows_after_i
 def test_a_pause_holds_the_seconds_a_sound_has_played(
     tmp_path: Path, sound: str
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await stage.hear(url(sound), for_seconds=0)
             await stage.step_until(
@@ -270,7 +274,7 @@ def test_a_pause_holds_the_seconds_a_sound_has_played(
 def test_the_seconds_a_sound_has_played_equal_those_its_end_reports(
     tmp_path: Path, *, streamed: bool
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.prepare_bytes("long", LONG)
             if streamed:
@@ -294,7 +298,7 @@ def test_the_seconds_a_sound_has_played_equal_those_its_end_reports(
 def test_a_cut_sounds_read_stays_at_the_seconds_its_end_reports(
     tmp_path: Path, cut: str
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await stage.prepare_bytes("long", LONG)
             await stage.hear(fed("long", lead_seconds=LEAD_SECONDS))
@@ -319,7 +323,7 @@ def test_a_cut_sounds_read_stays_at_the_seconds_its_end_reports(
 def test_a_stopped_sound_cut_after_its_edge_reports_no_more_than_the_edge(
     tmp_path: Path, cut: str
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.prepare_bytes("long", LONG)
             await stage.hear(fed("long", lead_seconds=LEAD_SECONDS))
@@ -341,7 +345,7 @@ def test_a_stopped_sound_cut_after_its_edge_reports_no_more_than_the_edge(
 def test_a_streamed_sound_that_breaks_off_after_playing_keeps_what_it_played(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[PlayerSnapshot, PlayerSnapshot]:
         async with stepped(tmp_path) as stage:
             await stage.hear(url(CUT_LATE))
             before_break = await stage.snapshot()
@@ -360,7 +364,7 @@ def test_a_streamed_sound_that_breaks_off_after_playing_keeps_what_it_played(
 def test_the_read_never_steps_back_across_a_stops_fade_and_its_end(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.prepare_bytes("long", LONG)
             await stage.hear(fed("long", lead_seconds=LEAD_SECONDS))
@@ -378,7 +382,7 @@ def test_the_read_never_steps_back_across_a_stops_fade_and_its_end(
 
 
 def test_a_sound_muted_at_hand_over_reads_zero_played_seconds(tmp_path: Path) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> PlayerSnapshot:
         async with stepped(tmp_path) as stage:
             await stage.set_muted(muted=True)
             await stage.hand_over(url(SHORT))

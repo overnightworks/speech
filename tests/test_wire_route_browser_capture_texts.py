@@ -21,6 +21,7 @@ from tests.support.browser_capture_support import (
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from tests.support.browser_capture_support import CaptureSeen
     from tests.support.browser_support import AppSide
 
 pytestmark = [pytest.mark.browser, pytest.mark.integration]
@@ -36,7 +37,7 @@ async def _send_from_page(stage: Stage, message: str) -> dict[str, object]:
 def test_texts_from_the_page_reach_on_text_exact_and_in_order_while_frames_stream(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], AppSide, list[object]]:
+    async def scenario() -> tuple[CaptureSeen, AppSide, list[dict[str, object]]]:
         async with capture_stage(tmp_path) as stage:
             await stage.switch_on_until_streaming(source="tone", **MESSAGING)
             answers = [
@@ -56,7 +57,7 @@ def test_texts_from_the_page_reach_on_text_exact_and_in_order_while_frames_strea
 def test_a_text_sent_while_the_hop_connects_is_not_sent_and_not_queued(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], AppSide]:
+    async def scenario() -> tuple[CaptureSeen, AppSide]:
         async with capture_stage(tmp_path) as stage:
             await stage.open(source="tone", sendWhileConnecting="1", **MESSAGING)
             await stage.switch()
@@ -71,7 +72,7 @@ def test_a_text_sent_while_the_hop_connects_is_not_sent_and_not_queued(
 
 
 def test_a_text_sent_after_the_capture_ended_is_not_sent(tmp_path: Path) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object], AppSide]:
+    async def scenario() -> tuple[dict[str, object], CaptureSeen, AppSide]:
         async with capture_stage(tmp_path) as stage:
             await stage.switch_on_until_streaming(source="tone", **MESSAGING)
             await stage.switch_off()
@@ -90,7 +91,7 @@ def test_a_message_that_is_not_a_string_throws_a_type_error_and_the_capture_goes
 ) -> None:
     odd_sized = 7  # whole samples are even, so no audio frame is this long
 
-    async def scenario() -> tuple[object, object, dict[str, object], AppSide]:
+    async def scenario() -> tuple[object, object, CaptureSeen, AppSide]:
         async with capture_stage(tmp_path) as stage:
             await stage.switch_on_until_streaming(source="tone", **MESSAGING)
             thrown = await stage.page.evaluate(
@@ -115,7 +116,7 @@ def test_a_text_one_utf8_byte_over_the_frame_limit_ends_the_hop_as_too_large(
     text = "é" * (HOP_FRAME_BYTES // 2) + "a"
     assert len(text) < HOP_FRAME_BYTES < len(text.encode())
 
-    async def scenario() -> tuple[dict[str, object], AppSide]:
+    async def scenario() -> tuple[CaptureSeen, AppSide]:
         async with capture_stage(tmp_path) as stage:
             await stage.switch_on_until_streaming(source="tone", **MESSAGING)
             await _send_from_page(stage, text)
@@ -131,7 +132,7 @@ def test_a_text_one_utf8_byte_over_the_frame_limit_ends_the_hop_as_too_large(
 def test_on_a_hop_without_on_text_a_text_from_the_page_ends_it_as_a_text_frame(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> CaptureSeen:
         async with capture_stage(tmp_path) as stage:
             await stage.switch_on_until_streaming(source="tone")
             await _send_from_page(stage, "unwanted")

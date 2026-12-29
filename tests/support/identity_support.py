@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from jwt.algorithms import RSAAlgorithm
 from webauth.issuer_exchange import KeySetFetchError
 
 from proof_minting import ALGORITHM, Minting, mint_pair, minted_tokens
@@ -32,7 +33,7 @@ from speech_service.config import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
     from pathlib import Path
 
     from speech_client.hearing import TokenSource
@@ -71,7 +72,7 @@ def signing_key(key_identifier: str) -> SigningKey:
         serialization.PrivateFormat.PKCS8,
         serialization.NoEncryption(),
     ).decode()
-    public_jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private.public_key()))
+    public_jwk = json.loads(RSAAlgorithm.to_jwk(private.public_key()))
     return SigningKey(
         key_identifier,
         private_pem,
@@ -128,7 +129,8 @@ def signing_key_of(minting: Minting) -> SigningKey:
     private = serialization.load_pem_private_key(
         minting.private_key_pem.encode(), password=None
     )
-    public_jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private.public_key()))
+    assert isinstance(private, rsa.RSAPrivateKey), "the issuer signs with an RSA key"
+    public_jwk = json.loads(RSAAlgorithm.to_jwk(private.public_key()))
     return SigningKey(
         minting.key_identifier,
         minting.private_key_pem,
@@ -173,7 +175,7 @@ def caller_config(**identity: object) -> CallerConfig:
         "service_group": MINTING.service_group,
     } | identity
     return CallerConfig(
-        identity=IdentityConfig(**facts),
+        identity=IdentityConfig.model_validate(facts),
         apps={APP: AppConfig(workload_client=MINTING.client_id)},
     )
 
@@ -249,14 +251,14 @@ def valid_headers(
 
 def altered(
     token: str,
+    claims: Mapping[str, object] | None = None,
     *,
     signed_by: SigningKey = DEFAULT_KEY,
     key_identifier: str | None = None,
-    **claims: object,
 ) -> str:
     """`token` with `claims` set (or removed, for `ABSENT`) and signed again."""
     body = jwt.decode(token, options={"verify_signature": False})
-    for name, value in claims.items():
+    for name, value in (claims or {}).items():
         if value is ABSENT:
             body.pop(name, None)
         else:

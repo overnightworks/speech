@@ -19,6 +19,8 @@ import threading
 import time
 from pathlib import Path
 
+from quiet_handler import QuietRequestHandler
+
 PR_SET_PDEATHSIG = 1
 
 parser = argparse.ArgumentParser()
@@ -135,13 +137,10 @@ def chunked(data: bytes) -> bytes:
     return f"{len(data):x}\r\n".encode() + data + b"\r\n"
 
 
-class Handler(http.server.BaseHTTPRequestHandler):
+class Handler(QuietRequestHandler, http.server.BaseHTTPRequestHandler):
     """Answers /health and the speech request by the scripted word in its text."""
 
     protocol_version = "HTTP/1.1"
-
-    def log_message(self, *_arguments: object) -> None:
-        """Keep the output free of access logs."""
 
     def do_GET(self) -> None:
         """Answer the health check; a spoiling server spoils its first answer only."""

@@ -45,10 +45,11 @@ from tests.support.tcp_server_support import close_code
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
 
     from fastapi import WebSocket
 
+    from speech_client.hearing import Reconnected
     from speech_client.realtime_wire import ServerEvent
     from tests.support.app_hop_support import RouteBody
 
@@ -59,7 +60,9 @@ WAIT_SECONDS = 10
 class _Hop:
     """What the app side of one relayed hearing saw."""
 
-    events: list[ServerEvent] = field(default_factory=list)
+    events: list[ServerEvent | Reconnected] = field(
+        default_factory=list["ServerEvent | Reconnected"]
+    )
     outcome: asyncio.Future[RelayOutcome] = field(
         default_factory=lambda: asyncio.get_running_loop().create_future()
     )
@@ -75,7 +78,7 @@ def _route_body(service_url: str, hop: _Hop) -> RouteBody:
     async def hear(browser: WebSocket) -> None:
         hop.tokens = valid_tokens()
 
-        async def take(event: ServerEvent) -> None:
+        async def take(event: ServerEvent | Reconnected) -> None:
             hop.events.append(event)
             hop.first_event.set()
             if isinstance(event, TranscriptCompleted):
@@ -94,7 +97,7 @@ def _route_body(service_url: str, hop: _Hop) -> RouteBody:
 
 
 @asynccontextmanager
-async def _browser_at_service() -> AsyncIterator[tuple[_Hop, str, str]]:
+async def _browser_at_service() -> AsyncGenerator[tuple[_Hop, str, str]]:
     """The real service, an app relaying to it, and the app's hop."""
     hop = _Hop()
     async with app_hop(FakeHearing(), lambda url: _route_body(url, hop)) as urls:
@@ -114,7 +117,9 @@ async def _received(browser: ClientConnection) -> list[str | bytes]:
 def test_frames_reach_the_service_and_its_events_reach_the_app_not_the_browser() -> (
     None
 ):
-    async def scenario() -> tuple[list[ServerEvent], list[str | bytes], RelayOutcome]:
+    async def scenario() -> tuple[
+        list[ServerEvent | Reconnected], list[str | bytes], RelayOutcome
+    ]:
         async with _browser_at_service() as (hop, url, _), connect(url) as browser:
             await send_in_hop_frames(browser, tone_pcm(0.5))
             await send_in_hop_frames(browser, tone_pcm(1.0, level=0))
@@ -130,6 +135,7 @@ def test_frames_reach_the_service_and_its_events_reach_the_app_not_the_browser()
     events, received, outcome = asyncio.run(scenario())
 
     assert isinstance(events[0], SessionCreated)
+    assert isinstance(events[-1], TranscriptCompleted)
     assert events[-1].transcript == HEARD_TEXT
     assert events[-1].languages == (TranscriptLanguage(code=Language.EN),)
     assert received == []

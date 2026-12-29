@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 from fastapi import FastAPI, WebSocket
 
@@ -22,11 +22,11 @@ from tests.support.tcp_server_support import serving_asgi, serving_over_tcp
 from tests.support.transcription_support import hear_runtime
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable
+    from collections.abc import AsyncGenerator, Awaitable, Callable
 
     from websockets.asyncio.client import ClientConnection
 
-    from speech_service.hearing import Hearing
+    from tests.support.hear_support import FakeHearing
 
 type RouteBody = Callable[[WebSocket], Awaitable[None]]
 
@@ -46,6 +46,15 @@ def hearing_bounds(
         deadline_seconds=deadline_seconds,
         held_limit_bytes=held_limit_bytes,
     )
+
+
+class SessionOptions(TypedDict, total=False):
+    """What a test gives `hearing_session` beside the service's address."""
+
+    tokens: CallerTokens | None
+    deadline_seconds: float
+    held_limit_bytes: int
+    traceparent: str | None
 
 
 def hearing_session(
@@ -88,8 +97,8 @@ async def send_in_hop_frames(browser: ClientConnection, audio: bytes) -> None:
 
 @asynccontextmanager
 async def app_hop(
-    engine: Hearing, route_body: Callable[[str], RouteBody]
-) -> AsyncIterator[tuple[str, str]]:
+    engine: FakeHearing, route_body: Callable[[str], RouteBody]
+) -> AsyncGenerator[tuple[str, str]]:
     """Serve the real service hearing with `engine` and an app around `route_body`.
 
     The app's `/hear` route accepts the browser socket and hands it to

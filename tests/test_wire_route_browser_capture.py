@@ -43,8 +43,10 @@ from tests.support.browser_support import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
     from pathlib import Path
+
+    from tests.support.browser_capture_support import CaptureSeen
 
 
 pytestmark = [pytest.mark.browser, pytest.mark.integration]
@@ -89,7 +91,9 @@ def _write_layout(path: Path, quiet_seconds: float, speech_seconds: float) -> No
 
 
 def _pcm(frames: list[bytes | str]) -> list[np.ndarray]:
-    return [np.frombuffer(frame, dtype="<i2").astype(float) for frame in frames]
+    audio = [frame for frame in frames if isinstance(frame, bytes)]
+    assert audio == frames, "a frame of the capture is text"
+    return [np.frombuffer(frame, dtype="<i2").astype(float) for frame in audio]
 
 
 def _decibels(ratio: float) -> float:
@@ -137,7 +141,7 @@ async def _play(tmp_path: Path, quiet: float, speech: float) -> tuple[AppSide, f
 
 
 @asynccontextmanager
-async def _service_taken(stage: Stage) -> AsyncIterator[None]:
+async def _service_taken(stage: Stage) -> AsyncGenerator[None]:
     """Another session holds the service's one hearing."""
     other = AppSide.new()
     taking = HearingSession(
@@ -157,7 +161,7 @@ async def _service_taken(stage: Stage) -> AsyncIterator[None]:
 class Streamed:
     """What the page and the app's side saw of a capture switched on and off."""
 
-    seen: dict[str, object]
+    seen: CaptureSeen
     frames: list[bytes | str]
     side: AppSide
     held: str
@@ -211,7 +215,7 @@ def test_stop_leaves_the_apps_device_track_live_and_opens_no_device(
 def test_the_tracks_ended_event_stops_capture_after_the_last_partial_frame(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], list[bytes | str]]:
+    async def scenario() -> tuple[CaptureSeen, list[bytes | str]]:
         async with capture_stage(tmp_path) as stage:
             await stage.switch_on_until_streaming(source="device")
             await stage.coverage.take_worklets()
@@ -226,6 +230,7 @@ def test_the_tracks_ended_event_stops_capture_after_the_last_partial_frame(
     assert seen["errors"] == []
     assert seen["trackState"] == "live"
     assert [len(frame) for frame in frames] == seen["sentBytes"]
+    assert seen["sentBeforeEnd"] is not None
     assert len(frames) > seen["sentBeforeEnd"]
     assert 0 < len(frames[-1]) <= HOP_FRAME_BYTES
 
@@ -234,7 +239,7 @@ def test_the_tracks_ended_event_stops_capture_after_the_last_partial_frame(
 def test_a_context_that_stops_running_after_it_streamed_ends_the_capture_once(
     tmp_path: Path, how: str
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], list[bytes | str]]:
+    async def scenario() -> tuple[CaptureSeen, list[bytes | str]]:
         async with capture_stage(tmp_path) as stage:
             await stage.switch_on_until_streaming(source="tone")
             await stage.page.evaluate(f"window.stopContext({how!r})")
@@ -285,7 +290,7 @@ def test_on_a_hop_that_sends_none_the_page_receives_no_message_and_holds_no_toke
 def test_the_apps_end_signal_reaches_ended_as_the_hops_normal_close(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> CaptureSeen:
         async with capture_stage(tmp_path) as stage:
             await stage.switch_on_until_streaming(source="tone")
             await stage.coverage.take_worklets()
@@ -299,7 +304,7 @@ def test_the_apps_end_signal_reaches_ended_as_the_hops_normal_close(
 
 
 def test_a_busy_service_reaches_ended_as_the_hops_busy_close(tmp_path: Path) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> CaptureSeen:
         async with capture_stage(tmp_path) as stage, _service_taken(stage):
             await stage.open(source="tone")
             await stage.switch()
@@ -316,6 +321,7 @@ def test_stop_closes_the_socket_and_the_packages_context_within_a_second(
 ) -> None:
     streamed = asyncio.run(_stream_and_stop(tmp_path, "tone"))
 
+    assert streamed.seen["stopToEndedMs"] is not None
     assert streamed.seen["stopToEndedMs"] < STOP_BOUND_MS
     assert streamed.seen["socketStatesAtEnd"] == [CLOSED]
     assert streamed.seen["contextStatesAtEnd"] == ["closed"]
@@ -328,6 +334,9 @@ def test_started_resolves_after_the_hop_opened_and_before_the_first_frame(
     seen = asyncio.run(_stream_and_stop(tmp_path, "tone")).seen
 
     assert seen["started"] == "streaming"
+    assert seen["openedAt"] is not None
+    assert seen["startedAt"] is not None
+    assert seen["firstSendAt"] is not None
     assert seen["openedAt"] <= seen["startedAt"] < seen["firstSendAt"]
 
 
@@ -355,7 +364,7 @@ def test_started_resolves_after_the_hop_opened_and_before_the_first_frame(
 def test_a_local_failure_ends_as_its_value_and_leaves_nothing_open(
     tmp_path: Path, query: dict[str, str], failure: str
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> CaptureSeen:
         async with capture_stage(tmp_path) as stage:
             await stage.open(**query)
             if query.get("start") != "load":
@@ -375,7 +384,7 @@ def test_a_local_failure_ends_as_its_value_and_leaves_nothing_open(
 def test_a_hop_url_the_websocket_refuses_throws_and_closes_the_packages_context(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> CaptureSeen:
         async with capture_stage(tmp_path) as stage:
             await stage.open(
                 source="tone", hop="ftp://hop.invalid/hear", startThrows="1"
@@ -394,7 +403,7 @@ def test_a_hop_url_the_websocket_refuses_throws_and_closes_the_packages_context(
 
 
 def test_a_suspended_start_resumes_the_context_and_streams(tmp_path: Path) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> CaptureSeen:
         async with capture_stage(tmp_path) as stage:
             await stage.switch_on_until_streaming(source="tone", context="suspended")
             return await stage.switch_off()
@@ -408,7 +417,7 @@ def test_a_suspended_start_resumes_the_context_and_streams(tmp_path: Path) -> No
 def test_a_statechange_while_the_context_runs_leaves_the_capture_streaming(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], int]:
+    async def scenario() -> tuple[CaptureSeen, int]:
         async with capture_stage(tmp_path) as stage:
             await stage.switch_on_until_streaming(source="tone")
             await stage.page.evaluate("window.dispatchStateChange()")
@@ -425,7 +434,7 @@ def test_a_statechange_while_the_context_runs_leaves_the_capture_streaming(
 def test_an_app_route_that_refuses_the_upgrade_ends_as_socket_1006(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> CaptureSeen:
         async with capture_stage(tmp_path) as stage:
             await stage.open(source="tone", hop=REFUSING_HOP_PATH)
             await stage.switch()
@@ -456,8 +465,12 @@ def test_the_first_audio_track_of_two_is_the_one_streamed(tmp_path: Path) -> Non
     assert _amplitude_at(samples, first) > 10 * _amplitude_at(samples, second)
 
 
-def _texts(seen: dict[str, object]) -> list[object]:
-    return [message["text"] for message in seen["messages"]]
+def _texts(seen: CaptureSeen) -> list[str]:
+    texts: list[str] = []
+    for message in seen["messages"]:
+        assert "text" in message, f"a {message['kind']} message carries no text"
+        texts.append(message["text"])
+    return texts
 
 
 def _numbered(count: int) -> list[str]:
@@ -510,7 +523,7 @@ def test_text_and_binary_messages_interleave_as_strings_and_exact_array_buffers(
 ) -> None:
     sent: list[str | bytes] = ["one", bytes(range(256)), "two", b"\x00\xff", "three"]
 
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> CaptureSeen:
         async with capture_stage(tmp_path) as stage:
             stage.send(*sent)
             await stage.switch_on_until_streaming(source="tone", **MESSAGING)
@@ -530,7 +543,7 @@ def test_text_and_binary_messages_interleave_as_strings_and_exact_array_buffers(
 def test_a_message_sent_at_accept_arrives_while_the_worklet_is_held_and_before_started(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+    async def scenario() -> tuple[CaptureSeen, CaptureSeen]:
         async with capture_stage(tmp_path) as stage:
             stage.send("at accept")
             await stage.open(source="tone", worklet="held", **MESSAGING)
@@ -553,7 +566,7 @@ def test_a_message_sent_at_accept_arrives_while_the_worklet_is_held_and_before_s
 def test_a_last_message_before_the_apps_end_signal_arrives_before_ended(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> CaptureSeen:
         async with capture_stage(tmp_path) as stage:
             await stage.switch_on_until_streaming(source="tone", **MESSAGING)
             await stage.coverage.take_worklets()
@@ -576,7 +589,7 @@ def test_a_last_message_before_the_apps_end_signal_arrives_before_ended(
 def test_the_message_sent_at_accept_arrives_before_a_failing_hop_ends(
     tmp_path: Path, failure: HopClose, *, hearing_available: bool, taken: bool
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> CaptureSeen:
         async with capture_stage(
             tmp_path, hearing_available=hearing_available
         ) as stage:
@@ -599,7 +612,7 @@ def test_the_message_sent_at_accept_arrives_before_a_failing_hop_ends(
 def test_a_stop_from_inside_the_callback_ends_delivery_at_once(tmp_path: Path) -> None:
     stop_at = 5
 
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> CaptureSeen:
         async with capture_stage(tmp_path) as stage:
             stage.send(*_numbered(BURST))
             await stage.open(source="tone", stopAt=str(stop_at), **MESSAGING)
@@ -617,7 +630,7 @@ def test_a_stop_from_inside_the_callback_ends_delivery_at_once(tmp_path: Path) -
 def test_a_throwing_callback_surfaces_one_page_error_and_the_capture_goes_on(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> CaptureSeen:
         async with capture_stage(tmp_path) as stage:
             stage.send("first", "second", "third")
             await stage.switch_on_until_streaming(
@@ -638,7 +651,7 @@ def test_a_throwing_callback_surfaces_one_page_error_and_the_capture_goes_on(
 def test_without_on_message_a_route_that_sends_changes_nothing_for_the_capture(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> CaptureSeen:
         async with capture_stage(tmp_path) as stage:
             stage.send("dropped", b"also dropped")
             await stage.switch_on_until_streaming(source="tone", hop=MESSAGING_HOP_PATH)
@@ -656,7 +669,7 @@ def test_without_on_message_a_route_that_sends_changes_nothing_for_the_capture(
 def test_no_callback_follows_a_local_failure_on_a_route_that_sends(
     tmp_path: Path,
 ) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> CaptureSeen:
         async with capture_stage(tmp_path) as stage:
             stage.send(*_numbered(BURST))
             await stage.open(source="tone", worklet="blob", **MESSAGING)
@@ -672,7 +685,7 @@ def test_no_callback_follows_a_local_failure_on_a_route_that_sends(
 
 
 def test_a_burst_of_small_messages_arrives_in_order(tmp_path: Path) -> None:
-    async def scenario() -> dict[str, object]:
+    async def scenario() -> CaptureSeen:
         async with capture_stage(tmp_path) as stage:
             stage.send(*_numbered(BURST))
             await stage.switch_on_until_streaming(source="tone", **MESSAGING)

@@ -5,6 +5,7 @@ import json
 import logging
 import re
 from dataclasses import replace
+from typing import TYPE_CHECKING, Unpack
 
 import pytest
 from fastapi.testclient import TestClient
@@ -69,6 +70,7 @@ from tests.support.live_support import (
     update,
     windows,
 )
+from tests.support.log_support import log_field
 from tests.support.speak_support import app_over, assert_refusal_body
 from tests.support.tone_support import recording
 from tests.support.transcription_support import (
@@ -77,6 +79,11 @@ from tests.support.transcription_support import (
     multipart_body,
     post_recording,
 )
+
+if TYPE_CHECKING:
+    from starlette.types import Message, Scope
+
+    from tests.support.speak_support import WireSettings
 
 pytestmark = pytest.mark.integration
 
@@ -87,7 +94,9 @@ def _received(socket: WebSocketTestSession) -> ServerEvent:
     return read_event(socket.receive_text())
 
 
-def _client(engine: FakeHearing | None = None, **settings: float) -> TestClient:
+def _client(
+    engine: FakeHearing | None = None, **settings: Unpack[WireSettings]
+) -> TestClient:
     return TestClient(app_over(hear_runtime(engine or FakeHearing()), **settings))
 
 
@@ -235,7 +244,7 @@ def test_a_session_with_a_set_echoes_it_and_names_the_language_of_each_item() ->
     assert [languages for _, languages in engine.heard] == [(Language.DE, Language.EN)]
 
 
-def _first_turn_bytes(**settings: float) -> int:
+def _first_turn_bytes(**settings: Unpack[WireSettings]) -> int:
     """The audio the first heard turn holds for two bursts of speech 0.8 s apart."""
     engine = FakeHearing()
     with _client(engine, **settings).websocket_connect(
@@ -387,7 +396,7 @@ def test_a_person_outside_the_service_group_is_forbidden() -> None:
     headers = token_headers(
         replace(
             tokens,
-            person_token=altered(tokens.person_token, groups=[MINTING.app_group]),
+            person_token=altered(tokens.person_token, {"groups": [MINTING.app_group]}),
         )
     )
 
@@ -469,7 +478,7 @@ def test_a_recording_is_heard_while_a_live_session_sits_idle() -> None:
     assert len(engine.heard) == 1
 
 
-def _upgrade_scope() -> dict[str, object]:
+def _upgrade_scope() -> Scope:
     return {
         "type": "websocket",
         "path": REALTIME_PATH,
@@ -493,14 +502,14 @@ def test_a_session_cancelled_twice_frees_its_place_and_hears_no_final() -> None:
     ]
 
     async def scenario() -> bool:
-        inbox: asyncio.Queue[dict[str, object]] = asyncio.Queue()
+        inbox: asyncio.Queue[Message] = asyncio.Queue()
         for message in messages:
             inbox.put_nowait(message)
         accepted = asyncio.Event()
         waiting_for_the_client = asyncio.Event()
         serving: asyncio.Task[None] | None = None
 
-        async def receive() -> dict[str, object]:
+        async def receive() -> Message:
             if inbox.empty():
                 waiting_for_the_client.set()
             try:
@@ -510,7 +519,7 @@ def test_a_session_cancelled_twice_frees_its_place_and_hears_no_final() -> None:
                 asyncio.get_running_loop().call_soon(serving.cancel)
                 raise
 
-        async def send(message: dict[str, object]) -> None:
+        async def send(message: Message) -> None:
             if message["type"] == "websocket.accept":
                 accepted.set()
 
@@ -540,7 +549,7 @@ def test_a_refused_upgrade_writes_a_session_line_with_its_reason(
     _denied(_client(), headers={})
 
     (line,) = [r for r in caplog.records if r.getMessage() == "session.refused"]
-    assert line.reason == RefusalCode.UNAUTHORIZED.value
+    assert log_field(line, "reason", str) == RefusalCode.UNAUTHORIZED.value
 
 
 _CALLERS_TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"

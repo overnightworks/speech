@@ -19,7 +19,7 @@ from tests.support.poll_support import wait_until
 
 if TYPE_CHECKING:
     import subprocess
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
 
     from starlette.types import ASGIApp, Message, Receive, Scope, Send
     from websockets.asyncio.client import ClientConnection
@@ -96,7 +96,7 @@ class TcpServer:
 @asynccontextmanager
 async def serving_asgi(
     app: ASGIApp, *, production_logging: bool = False
-) -> AsyncIterator[str]:
+) -> AsyncGenerator[str]:
     """Serve any ASGI app on a free loopback port; yield its base URL.
 
     `production_logging` serves it as the process does, with logline's records
@@ -137,7 +137,7 @@ async def serving_over_tcp(
     callers: SpeechCallers | None = None,
     *,
     production_logging: bool = False,
-) -> AsyncIterator[TcpServer]:
+) -> AsyncGenerator[TcpServer]:
     """Serve the app on a free loopback port and stop it on exit.
 
     The callers default to ones that accept `valid_headers()`.
