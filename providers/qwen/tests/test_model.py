@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import json
 import sys
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from typing import TYPE_CHECKING
 
 import pytest
 from speech_provider_contract import QWEN_MODEL_ID, QWEN_REVISION
 
 from support.import_path import prepend_to_import_path
+from support.resolve_stages import autoregressive_cache_sizes
 
 pytestmark = pytest.mark.integration
 
@@ -38,16 +41,6 @@ def _hub_finds(monkeypatch: pytest.MonkeyPatch, snapshot: Path) -> None:
         return str(snapshot)
 
     monkeypatch.setattr("huggingface_hub.snapshot_download", snapshot_download)
-
-
-def _command(
-    model: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> list[str]:
-    """Return the command for the fake package and a snapshot the Hub finds."""
-    _fake_vllm_omni(tmp_path)
-    prepend_to_import_path(monkeypatch, tmp_path)
-    _hub_finds(monkeypatch, tmp_path)
-    return model.pinned_server_command(tmp_path, tmp_path / "server.sock")
 
 
 def test_the_command_serves_the_pinned_local_snapshot_on_the_given_socket(
@@ -83,15 +76,35 @@ def test_the_command_serves_the_pinned_local_snapshot_on_the_given_socket(
     assert "vllm_omni" not in sys.modules
 
 
-def test_the_cards_reservation_leaves_room_for_another_user(
+def test_every_autoregressive_stage_is_given_a_cache_size(
     model: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    command = _command(model, tmp_path, monkeypatch)
+    # Omni names the pipeline by these two keys; no weights are read.
+    (tmp_path / "config.json").write_text(
+        json.dumps(
+            {
+                "model_type": "qwen3_tts",
+                "architectures": ["Qwen3TTSForConditionalGeneration"],
+            }
+        ),
+        encoding="utf-8",
+    )
+    _hub_finds(monkeypatch, tmp_path)
+    command = model.pinned_server_command(tmp_path, tmp_path / "server.sock")
 
-    stages = json.loads(command[command.index("--stage-overrides") + 1])
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
 
-    reserved = sum(stage["gpu_memory_utilization"] for stage in stages.values())
-    assert 0 < reserved < 1
+    with ProcessPoolExecutor(1, mp_context=get_context("spawn")) as child:
+        sizes = child.submit(
+            autoregressive_cache_sizes,
+            str(tmp_path),
+            command[command.index("--deploy-config") + 1],
+            command[command.index("--stage-overrides") + 1],
+        ).result()
+
+    assert sizes
+    unsized = [stage for stage, size in sizes.items() if not size]
+    assert not unsized, f"autoregressive stages without a cache size: {unsized}"
 
 
 def test_a_command_without_vllm_omni_installed_fails(

@@ -40,7 +40,7 @@ SPEECH_CONFIG_FILE=/absolute/path/to/speech.toml uv run speech-service
   `uv run --locked --no-build --script scripts/build_sound_model.py ~/.cache/frame-mn10`
   (torch CPU, about a minute), or start with `SPEECH_SOUND_EVENTS=false`. The images carry it.
 - **A GPU voice.** Set `SPEECH_PROVIDER_ROOT=$PWD/providers` (absolute), run `uv sync --locked`
-  in `providers/qwen`, fetch again. Qwen runs on `cuda`, reserving 0.45 of it.
+  in `providers/qwen`, fetch again. Qwen runs on `cuda`.
 - **A container.** `Dockerfile` builds the small image: CPU, the Piper voices
   and `small`, all baked in at build, and no caller table. The platform
   (`apps/speech`) deploys it and mounts the table from its ConfigMap.
@@ -51,8 +51,10 @@ Every release publishes `ghcr.io/overnightworks/speech:<version>` (small) and
 `:<version>-gpu`, which bakes every catalogue voice and large-v3 and loads Qwen
 and large-v3 at start. It is configured like the small image, except:
 
-- **One GPU**, not shared by assumption: beside Qwen, large-v3 held a 13.2 GB
-  card on an RTX 3090; the service and Qwen server peaked at 12.7 GB of host RAM.
+- **One GPU.** The voice's cache has a fixed size, so other programs may share
+  the card, and all of them together must fit. Beside Qwen, large-v3 held a
+  13.2 GB card on an RTX 3090; the service and Qwen server peaked at 12.7 GB of
+  host RAM.
 - **`/dev/shm`** above Docker's 64 MB default (`--shm-size` or `--ipc=host`):
   the server's stages pass data through it. **`/tmp`** writable for its compile
   caches.

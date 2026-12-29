@@ -18,10 +18,13 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from importlib.resources.abc import Traversable
 
-# The deploy config reserves 0.3 of the card for each stage, 14.4 GB on a
-# 24 GB card, while both stages together measured 9.4 GB resident. The talker
-# keeps its share; the decoder takes half of its own.
-_STAGE_MEMORY_FRACTIONS = {"0": 0.3, "1": 0.15}
+# The talker's cache is stated, not left as a share of the card: for a share
+# vLLM measures the free memory of the whole device, so memory another program
+# takes while the voice loads shrinks the cache or ends the start. 1 GiB holds
+# two requests of the longest length the server accepts (4,096 tokens, 448 MiB
+# each) and vLLM's one reserved block. The service lets one synthesis at a time
+# through to a voice, so the second is a margin for one still being ended.
+_TALKER_CACHE_BYTES = 1024**3
 
 
 def pinned_server_command(cache: Path, socket_path: Path) -> list[str]:
@@ -65,10 +68,7 @@ def _deploy_config() -> Traversable:
 def _server_command(
     checkpoint: Path, deploy_config: Path, socket_path: Path
 ) -> list[str]:
-    stage_overrides = {
-        stage: {"gpu_memory_utilization": fraction}
-        for stage, fraction in _STAGE_MEMORY_FRACTIONS.items()
-    }
+    stage_overrides = {"0": {"kv_cache_memory_bytes": _TALKER_CACHE_BYTES}}
     return [
         str(Path(sys.executable).with_name("vllm-omni")),
         "serve",
