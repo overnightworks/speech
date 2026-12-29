@@ -33,8 +33,11 @@ def _health_once_started(speaking: FakeSpeaking | None = None) -> Health:
         lambda _voice: speaking or FakeSpeaking(), memory_probe=lambda: CARD_MEMORY_MB
     )
     runtime.load()
-    response = TestClient(app_over(runtime)).get("/health")
-    return Health.model_validate(response.json())
+    served = TestClient(app_over(runtime)).get("/health").json()
+    body = Health.model_validate(served)
+    # The model fills defaults and drops unknown keys; the wire must hold neither.
+    assert body.model_dump(mode="json") == served
+    return body
 
 
 def test_health_answers_while_models_are_not_ready() -> None:
