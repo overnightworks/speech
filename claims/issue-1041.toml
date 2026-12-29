@@ -1,0 +1,8 @@
+claim_id = "af9cb40f4af446498a0c70e30e7eaed2"
+agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
+role = "builder"
+base = "07f1277400d22e6add5a93f23bafe86aed72cd85"
+branch = "claude/issue-1041-the-service-s-and-the-voice-provider-s-p"
+scope = ["providers/qwen/pyproject.toml", "providers/qwen/src", "providers/qwen/uv.lock", "pyproject.toml", "quality/stubs", "src/speech_service", "tests", "uv.lock"]
+opened_commit = "cc6e26e87e3094ae85043f5d65fcbed513891f45"
+whole_reason = "The service's modules call each other, so completing one signature moves findings in the next; the provider's three files are the same kind of finding."
