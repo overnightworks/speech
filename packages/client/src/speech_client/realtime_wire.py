@@ -11,7 +11,7 @@ from __future__ import annotations
 import base64
 import json
 from enum import StrEnum
-from typing import Annotated, ClassVar, Final, Literal
+from typing import Annotated, ClassVar, Final, Literal, TypedDict
 from uuid import uuid4
 
 from pydantic import (
@@ -42,7 +42,9 @@ MAX_SUSTAINED_SPEECH_MS: Final = MAX_TURN_SECONDS * 1000
 
 
 class _SessionPart(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        extra="forbid", frozen=True, strict=True
+    )
 
 
 class PcmFormat(_SessionPart):
@@ -90,8 +92,8 @@ class TranscriptionSetting(_SessionPart):
     """
 
     model: Literal["speech"] = MODEL
-    language: Language | None = Field(None, exclude_if=absent)
-    languages: AllowedLanguages | None = Field(None, exclude_if=absent)
+    language: Language | None = Field(default=None, exclude_if=absent)
+    languages: AllowedLanguages | None = Field(default=None, exclude_if=absent)
 
     @field_validator("language", "languages")
     @classmethod
@@ -118,7 +120,8 @@ class TranscriptionSetting(_SessionPart):
         """The languages the session hears; the first is the main one."""
         if self.languages is not None:
             return self.languages
-        return (self.language,)
+        # The validator names German when neither is named; a `None` raises here.
+        return (Language(self.language),)
 
 
 class ServerVad(_SessionPart):
@@ -142,7 +145,7 @@ class SustainedSpeech(_SessionPart):
     """
 
     duration_ms: int | None = Field(
-        None, ge=1, le=MAX_SUSTAINED_SPEECH_MS, exclude_if=absent
+        default=None, ge=1, le=MAX_SUSTAINED_SPEECH_MS, exclude_if=absent
     )
 
     @field_validator("duration_ms")
@@ -160,8 +163,8 @@ class SessionInput(_SessionPart):
     format: PcmFormat = PcmFormat(type="audio/pcm", rate=24000)
     transcription: TranscriptionSetting = TranscriptionSetting()
     turn_detection: ServerVad = ServerVad(type="server_vad")
-    sound_detection: SoundDetection | None = Field(None, exclude_if=absent)
-    sustained_speech: SustainedSpeech | None = Field(None, exclude_if=absent)
+    sound_detection: SoundDetection | None = Field(default=None, exclude_if=absent)
+    sustained_speech: SustainedSpeech | None = Field(default=None, exclude_if=absent)
 
     @field_validator("sound_detection", "sustained_speech")
     @classmethod
@@ -211,7 +214,9 @@ def input_milliseconds(audio_bytes: int) -> int:
 
 
 class _ClientEvent(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        extra="forbid", frozen=True, strict=True
+    )
 
     event_id: str | None = None
 
@@ -249,6 +254,9 @@ SUSTAIN_FROM_PARAM: Final = "from_ms"
 _CLIENT_EVENT: Final = TypeAdapter(Annotated[ClientEvent, Field(discriminator="type")])
 
 
+_JSON_OBJECT: Final = TypeAdapter(dict[str, object])
+
+
 class ClientEventError(ValueError):
     """A client message that is not one of the events this service accepts."""
 
@@ -283,10 +291,10 @@ def parse_client_event(text: str) -> ClientEvent:
 def _text_field(text: str, name: str) -> str | None:
     """The string field `name` of the JSON object in `text`, if it is one."""
     try:
-        event = json.loads(text)
+        event = _JSON_OBJECT.validate_python(json.loads(text))
     except ValueError:
         return None
-    value = event.get(name) if isinstance(event, dict) else None
+    value = event.get(name)
     return value if isinstance(value, str) else None
 
 
@@ -301,7 +309,7 @@ def new_item_id() -> str:
 
 
 class _ServerEvent(BaseModel):
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     event_id: str = Field(default_factory=new_event_id)
 
@@ -392,7 +400,7 @@ class SoundDetected(_ServerEvent):
 class InputAudioPart(BaseModel):
     """The audio of a turn; the audio itself is never echoed."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     type: Literal["input_audio"] = "input_audio"
     transcript: str | None = None
@@ -401,7 +409,7 @@ class InputAudioPart(BaseModel):
 class UserMessageItem(BaseModel):
     """The conversation item of one turn."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     id: str
     object: Literal["realtime.item"] = "realtime.item"
@@ -433,7 +441,7 @@ class TranscriptDelta(_ServerEvent):
 class DurationUsage(BaseModel):
     """The seconds of audio an item's transcript was made from."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     type: Literal["duration"] = "duration"
     seconds: float
@@ -442,7 +450,7 @@ class DurationUsage(BaseModel):
 class TranscriptLanguage(BaseModel):
     """The language an item was decoded in."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     code: Language
 
@@ -472,7 +480,7 @@ class TranscriptCompleted(_ServerEvent):
 class ItemFailure(BaseModel):
     """The closed-list error of a failed item."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     message: str
     type: Literal["invalid_request_error", "server_error"]
@@ -562,6 +570,13 @@ def error_event(
     return ErrorEvent(error=RealtimeError(**failure.model_dump(), event_id=event_id))
 
 
+class _Asks(TypedDict, total=False):
+    """The asks a `session.update` names; an ask left out is no key, never `null`."""
+
+    sound_detection: SoundDetection
+    sustained_speech: SustainedSpeech
+
+
 def session_update(
     languages: tuple[Language, ...],
     *,
@@ -574,7 +589,7 @@ def session_update(
     speech only when `sustained_speech` is given; without them the bytes carry
     neither key.
     """
-    asked: dict[str, SoundDetection | SustainedSpeech] = {}
+    asked: _Asks = {}
     if sound_detection:
         asked["sound_detection"] = SoundDetection(type="audioset")
     if sustained_speech is not None:

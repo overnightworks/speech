@@ -14,7 +14,7 @@ import json
 from dataclasses import dataclass, field
 from enum import StrEnum
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Annotated, Final, Literal
+from typing import TYPE_CHECKING, Annotated, ClassVar, Final, Literal
 
 from pydantic import (
     BaseModel,
@@ -197,7 +197,7 @@ def answer_media_type(
 class SpeechRequest(BaseModel):
     """The body of `POST /v1/audio/speech`: OpenAI's fields and `language`."""
 
-    model_config = ConfigDict(
+    model_config: ClassVar[ConfigDict] = ConfigDict(
         extra="forbid", frozen=True, hide_input_in_errors=True, strict=True
     )
 
@@ -205,9 +205,13 @@ class SpeechRequest(BaseModel):
     input: str
     voice: VoiceId
     response_format: ResponseFormat
-    stream_format: StreamFormat = Field(StreamFormat.AUDIO, exclude_if=_is_audio_stream)
-    language: Language | None = Field(None, exclude_if=absent, validate_default=True)
-    instructions: str | None = Field(None, exclude_if=absent)
+    stream_format: StreamFormat = Field(
+        default=StreamFormat.AUDIO, exclude_if=_is_audio_stream
+    )
+    language: Language | None = Field(
+        default=None, exclude_if=absent, validate_default=True
+    )
+    instructions: str | None = Field(default=None, exclude_if=absent)
 
     @field_validator("input")
     @classmethod
@@ -277,7 +281,9 @@ class SpeechRequest(BaseModel):
 class TranscriptionRequest(BaseModel):
     """The form fields of `POST /v1/audio/transcriptions` beside its `file`."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        extra="forbid", frozen=True, hide_input_in_errors=True
+    )
 
     model: Literal["speech"]
     language: Language = Language.DE
@@ -287,7 +293,7 @@ class TranscriptionRequest(BaseModel):
 class Transcription(BaseModel):
     """The answer of `POST /v1/audio/transcriptions`."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     text: str
 
@@ -309,7 +315,7 @@ class Word(BaseModel):
     (WIRE-182).
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     text: str
     start_char: StrictInt
@@ -326,7 +332,7 @@ class Sound(BaseModel):
     its own times leaves the field off the wire.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     ipa: str
     start: _Seconds
@@ -352,7 +358,7 @@ class SentenceMarks(BaseModel):
     fit (WIRE-188); they do not judge the order of the sounds.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     words: tuple[Word, ...] | None = None
     sounds: tuple[Sound, ...] | None = None
@@ -381,7 +387,7 @@ def _decoded_audio(value: object) -> object:
 
 
 class _AudioDelta(BaseModel):
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     type: Literal[AudioEventType.DELTA]
     audio: Annotated[bytes, BeforeValidator(_decoded_audio)]
@@ -392,7 +398,7 @@ class _AudioMarks(SentenceMarks):
 
 
 class _AudioDone(BaseModel):
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     type: Literal[AudioEventType.DONE]
 
@@ -423,7 +429,7 @@ def read_audio_event(frame: bytes) -> bytes | SentenceMarks | None:
 class GivesMarks(BaseModel):
     """Which marks a voice gives with a `sse` answer."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     words: StrictBool
     sounds: StrictBool
@@ -435,7 +441,7 @@ class VoiceHealth(BaseModel):
     A service from before `gives_marks` sends none: it reads as no marks.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     model: SpeakingModel
     name: str
@@ -449,7 +455,7 @@ class VoiceHealth(BaseModel):
 class SpeakingHealth(BaseModel):
     """The speaking service's own readiness and the voices it offers by id."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     ready: StrictBool
     voices: dict[str, VoiceHealth]
@@ -458,7 +464,7 @@ class SpeakingHealth(BaseModel):
 class HearingHealth(BaseModel):
     """The hearing model and whether it can hear."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     model: str
     ready: StrictBool
@@ -467,7 +473,7 @@ class HearingHealth(BaseModel):
 class Health(BaseModel):
     """The answer of `GET /health`."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     speaking: SpeakingHealth
     hearing: HearingHealth
@@ -575,7 +581,7 @@ _REFUSAL_MESSAGE: Final[dict[RefusalCode, str]] = {
 class RefusalDetail(BaseModel):
     """The `error` object of a refusal."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     message: str
     type: Literal["invalid_request_error", "server_error"]
@@ -586,7 +592,7 @@ class RefusalDetail(BaseModel):
 class Refusal(BaseModel):
     """The JSON body of every refusal under version 1."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     error: RefusalDetail
 

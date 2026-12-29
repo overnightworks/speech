@@ -100,7 +100,7 @@ from speech_client.hearing import (
 from speech_client.moments import SustainMoments
 from speech_client.realtime_wire import (
     AudioCommitted,
-    FailedEvent,
+    ErrorEvent,
     ItemCreated,
     ServerEventError,
     SessionCreated,
@@ -114,6 +114,7 @@ from speech_client.realtime_wire import (
     SustainedSpeech,
     TranscriptCompleted,
     TranscriptDelta,
+    TranscriptFailed,
 )
 from speech_client.relay import HopClose, RelayOutcome, relay
 from speech_client.wire import CallerTokens
@@ -236,9 +237,9 @@ class _ServiceFailedError(Exception):
 class _Items:
     """What is known of the items that have not completed."""
 
-    text: dict[str, str] = field(default_factory=dict)
-    started: dict[str, int] = field(default_factory=dict)
-    stopped: dict[str, int] = field(default_factory=dict)
+    text: dict[str, str] = field(default_factory=dict[str, str])
+    started: dict[str, int] = field(default_factory=dict[str, int])
+    stopped: dict[str, int] = field(default_factory=dict[str, int])
 
     def finish(self, item_id: str) -> tuple[int | None, int | None]:
         self.text.pop(item_id, None)
@@ -286,8 +287,8 @@ class _Mapping:
                 await self._on_delta(event)
             case TranscriptCompleted():
                 await self._completed(event)
-            case failed if isinstance(failed, FailedEvent.__value__):
-                raise _ServiceFailedError(failed.error.code)
+            case TranscriptFailed() | ErrorEvent():
+                raise _ServiceFailedError(event.error.code)
             case (
                 SessionCreated()
                 | SessionUpdated()
@@ -296,8 +297,8 @@ class _Mapping:
                 | ItemCreated()
             ):
                 return
-            case unreachable:
-                assert_never(unreachable)
+            case _:
+                assert_never(event)
 
     async def _on_delta(self, event: TranscriptDelta) -> None:
         if self.callbacks.on_partial is not None:

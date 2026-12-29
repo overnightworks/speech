@@ -81,7 +81,6 @@ from speech_client.wire import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator, Sequence
 
-    from speech_client.health import HealthOutcome
     from speech_client.speak import StreamFailure
 
 __all__ = [
@@ -132,12 +131,6 @@ type PreferenceStreamItem = VoiceChosen | SpokenChunk | Finished | StreamFailure
 type MarkedPreferenceStreamItem = PreferenceStreamItem | SentenceMarks
 
 
-def _unhealthy(health: HealthOutcome) -> StreamFailure:
-    if isinstance(health, UnexpectedStatus | OverCap):
-        return Malformed()
-    return health
-
-
 def _is_unavailable(failure: StreamFailure) -> bool:
     return isinstance(failure, Refused) and failure.refusal == refusal(
         RefusalCode.UNAVAILABLE, "voice"
@@ -162,8 +155,10 @@ def _next_voice(
     health = fetch_health(
         service.origin, deadline_seconds=seconds_left, cap_bytes=_HEALTH_BODY_LIMIT
     )
+    if isinstance(health, UnexpectedStatus | OverCap):
+        return Malformed()
     if not isinstance(health, Health):
-        return _unhealthy(health)
+        return health
     voice = _first_offered(health, remaining, language)
     if voice is None:
         return Refused(refusal(RefusalCode.UNAVAILABLE, "voice"))

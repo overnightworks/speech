@@ -32,7 +32,7 @@ _FAILURE_OUTCOMES: tuple[tuple[type[Exception], FailureOutcome], ...] = (
     (ServerEventError, Malformed()),
     (OSError, Unreachable()),
 )
-FAILURES = tuple(kind for kind, _ in _FAILURE_OUTCOMES)
+FAILURES: tuple[type[Exception], ...] = tuple(kind for kind, _ in _FAILURE_OUTCOMES)
 
 
 def failure_outcome(failure: BaseException) -> FailureOutcome:

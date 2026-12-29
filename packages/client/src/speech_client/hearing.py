@@ -167,7 +167,7 @@ from speech_client.outcomes import (
 from speech_client.realtime_wire import (
     INPUT_BYTES_PER_SECOND,
     AudioCommitted,
-    FailedEvent,
+    ErrorEvent,
     ItemCreated,
     ServerEventError,
     SessionCreated,
@@ -179,6 +179,7 @@ from speech_client.realtime_wire import (
     SpeechSustainedFrom,
     TranscriptCompleted,
     TranscriptDelta,
+    TranscriptFailed,
     audio_append,
     input_milliseconds,
     parse_server_event,
@@ -194,7 +195,7 @@ from speech_client.wire import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
     from types import TracebackType
 
     from speech_client.realtime_wire import ServerEvent, SustainedSpeech
@@ -319,7 +320,7 @@ class _Wire:
     opened_at: float = 0.0
     close_code: int | None = None
     failed_sent: bool = False
-    stopped: dict[str, int] = field(default_factory=dict)
+    stopped: dict[str, int] = field(default_factory=dict[str, int])
     ended: HearingOutcome | None = None
     opening: asyncio.Timeout | None = None
     carried: Interrupted | None = None
@@ -363,7 +364,7 @@ async def _send_within_bound(socket: ClientConnection, message: str) -> None:
 
 def _refusal_outcome(refused: InvalidStatus) -> HearingOutcome:
     answer = refused.response
-    return refusal_outcome(answer.status_code, answer.headers, answer.body)
+    return refusal_outcome(answer.status_code, answer.headers, bytes(answer.body))
 
 
 def _realtime_url(origin: str) -> str:
@@ -479,7 +480,7 @@ class HearingSession:
         self._held_changed.set()
         return position
 
-    async def events(self) -> AsyncIterator[ServerEvent | Reconnected]:
+    async def events(self) -> AsyncGenerator[ServerEvent | Reconnected]:
         """The server events, in order, until the session ends."""
         while True:
             if (
@@ -707,7 +708,7 @@ class HearingSession:
             case TranscriptCompleted():
                 if event.item_id in wire.stopped:
                     wire.last_turn_end_ms = wire.stopped.pop(event.item_id)
-            case failed if isinstance(failed, FailedEvent.__value__):
+            case TranscriptFailed() | ErrorEvent():
                 wire.failed_sent = True
             case (
                 SessionCreated()
@@ -717,8 +718,8 @@ class HearingSession:
                 | ItemCreated()
             ):
                 return event
-            case unreachable:
-                assert_never(unreachable)
+            case _:
+                assert_never(event)
         return event
 
     async def _write(self, socket: ClientConnection, wire: _Wire) -> None:
