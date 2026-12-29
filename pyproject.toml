@@ -116,6 +116,7 @@ include = [
     "tests/support/sustained_support.py",
     "tests/support/tone_support.py",
     "tests/support/transcription_support.py",
+    "tests/support/whisper_support.py",
     "tests/test_admission_gate.py",
     "tests/test_admission_gate_finals.py",
     "tests/test_card.py",

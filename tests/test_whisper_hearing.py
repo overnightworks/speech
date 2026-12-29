@@ -10,7 +10,7 @@ from speech_service.hearing import Hearing, ResourceUnavailableError
 from speech_service.hearing_models import HearingModel
 from speech_service.loop_clock import LoopClock
 from speech_service.whisper_hearing import ScoreIdentifier, WhisperHearing
-from tests.support.whisper_support import Segment, StandInWhisper
+from tests.support.whisper_support import EncoderOutput, Segment, StandInWhisper
 
 pytestmark = pytest.mark.integration
 
@@ -31,7 +31,7 @@ def _engine(
     device: str = "cpu",
     cuda_devices: int = 0,
     cuda_library_dirs: list[Path] | None = None,
-) -> WhisperHearing:
+) -> WhisperHearing[EncoderOutput]:
     libraries = (library or StandInWhisper()).libraries(cuda_devices, cuda_library_dirs)
     return WhisperHearing(
         HearingModel.SMALL, directory, device, ScoreIdentifier(0.0), lambda: libraries

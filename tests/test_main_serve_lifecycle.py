@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     import socket
 
     import uvicorn
+    from starlette.types import ASGIApp
 
 _SIGTERM_SERVER = """
 import asyncio
@@ -172,7 +173,7 @@ def test_serve_listens_only_on_one_tcp_socket_of_the_configured_address() -> Non
 
     started = asyncio.Event()
 
-    def observed_server(app: object) -> uvicorn.Server:
+    def observed_server(app: ASGIApp) -> uvicorn.Server:
         server = __main__.build_server(app)
         start = server.startup
 
