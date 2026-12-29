@@ -35,7 +35,9 @@ def reply(
     """The status, headers and body answered, or the error that stopped the request."""
     url = urllib.parse.urlsplit(specification["url"])
     target = urllib.parse.urlunsplit(("", "", url.path or "/", url.query, ""))
-    assert url.hostname is not None, f"the URL names no host: {specification['url']}"
+    if url.hostname is None:
+        message = f"the URL names no host: {specification['url']}"
+        raise ValueError(message)
     connection = http.client.HTTPConnection(
         url.hostname, url.port, timeout=timeout_seconds
     )
