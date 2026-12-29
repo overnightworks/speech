@@ -176,11 +176,19 @@ _SNAPSHOT = TypeAdapter(PlayerSnapshot)
 _STEP_REPLY = TypeAdapter(StepReply)
 
 
+async def snapshot_answer(page: Page) -> object:
+    """The page's snapshot answer now, unchecked, for a failed cell's record."""
+    return await page.evaluate("window.playerPage.snapshot()")
+
+
+def parse_snapshot(answer: object) -> PlayerSnapshot:
+    """The page's answer as a snapshot; fails on any other shape."""
+    return _SNAPSHOT.validate_python(answer)
+
+
 async def read_snapshot(page: Page) -> PlayerSnapshot:
     """The page's snapshot now."""
-    return _SNAPSHOT.validate_python(
-        await page.evaluate("window.playerPage.snapshot()")
-    )
+    return parse_snapshot(await snapshot_answer(page))
 
 
 async def read_step(page: Page, quanta: int) -> StepReply:

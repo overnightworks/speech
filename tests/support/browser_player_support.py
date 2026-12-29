@@ -53,7 +53,12 @@ from tests.support.fakes_support import (
     SPEAK_SAMPLE_RATE,
     fake_runtime,
 )
-from tests.support.player_snapshot_support import read_snapshot, read_step
+from tests.support.player_snapshot_support import (
+    parse_snapshot,
+    read_snapshot,
+    read_step,
+    snapshot_answer,
+)
 from tests.support.tcp_server_support import serving_asgi, serving_over_tcp
 from tests.support.tone_support import TONE_AMPLITUDE
 
@@ -167,7 +172,7 @@ class Recording:
     """What the page last showed one cell, kept to be written if the cell fails."""
 
     directory: Path
-    seen: PlayerSnapshot | None = None
+    seen: object = None  # as the page answered it, whatever its shape
     note: str | None = None
 
     async def take_if_none(self, page: Page) -> None:
@@ -178,18 +183,22 @@ class Recording:
         if self.seen is not None:
             return
         try:
-            self.seen = await asyncio.wait_for(read_snapshot(page), WAIT_SECONDS)
+            self.seen = await asyncio.wait_for(snapshot_answer(page), WAIT_SECONDS)
         except (PlaywrightError, TimeoutError) as error:
             self.note = f"no snapshot: the page did not answer ({error!r})"
-        except ValidationError as error:
-            self.note = f"no snapshot: the page answered another shape ({error})"
 
     def write(self, cell: str) -> Path:
         """Write the failed `cell`'s record into the directory, one file per cell."""
+        note, marked = self.note, None
+        if self.seen is not None:
+            try:
+                marked = markers(parse_snapshot(self.seen))
+            except ValidationError as error:
+                note = f"no markers: the page answered another shape ({error})"
         record = {
             "cell": cell,
-            "note": self.note,
-            "markers": None if self.seen is None else markers(self.seen),
+            "note": note,
+            "markers": marked,
             "snapshot": self.seen,
         }
         self.directory.mkdir(parents=True, exist_ok=True)
@@ -280,8 +289,9 @@ class Stage:
 
         Each sound is reported at most once each way, its start before its end.
         """
-        seen = await read_snapshot(self.page)
-        self.recording.seen = seen
+        answer = await snapshot_answer(self.page)
+        self.recording.seen = answer
+        seen = parse_snapshot(answer)
         assert seen["errors"] == []
         for sound in seen["sounds"]:
             assert sound["startedCount"] <= 1

@@ -7,11 +7,13 @@ import json
 from typing import TYPE_CHECKING, cast
 
 import pytest
+from pydantic import ValidationError
 
 from tests.support import browser_player_support
 from tests.support.browser_player_support import (
     PAUSED_SOUND,
     Recording,
+    Stage,
     SteppedStage,
     action_times,
     heard_start_of,
@@ -24,6 +26,7 @@ from tests.support.browser_support import AppSide
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
     from pathlib import Path
 
     from playwright.async_api import Page
@@ -81,6 +84,42 @@ def test_the_record_of_a_failed_cell_marks_gaps_repeats_late_starts_and_suspends
     assert pause["pausedAt"] + pause["suspendSeconds"] == pytest.approx(
         pause["suspendedAt"]
     )
+
+
+class AnsweringPage:
+    """A page whose script answers `answer`."""
+
+    def __init__(self, answer: object) -> None:
+        """Keep what the page will answer."""
+        self.answer = answer
+
+    async def evaluate(self, *_: object) -> object:
+        """Answer at once."""
+        return self.answer
+
+
+async def _taken_on_failure(page: Page, recording: Recording) -> None:
+    await recording.take_if_none(page)
+
+
+async def _read_by_the_cell(page: Page, recording: Recording) -> None:
+    with pytest.raises(ValidationError):
+        await Stage(AppSide.new(), page, "", recording).snapshot()
+
+
+@pytest.mark.parametrize("read", [_taken_on_failure, _read_by_the_cell])
+def test_the_record_keeps_all_a_page_said_in_a_snapshot_of_another_shape(
+    tmp_path: Path, read: Callable[[Page, Recording], Awaitable[None]]
+) -> None:
+    answer = {**json.loads(PAUSED_SOUND.read_text()), "tapRms": "off"}
+    recording = Recording(tmp_path)
+
+    asyncio.run(read(cast("Page", AnsweringPage(answer)), recording))
+
+    record = json.loads(recording.write("cell").read_text())
+    assert record["snapshot"] == answer
+    assert record["markers"] is None
+    assert "tapRms" in record["note"]
 
 
 def test_a_cell_that_opened_two_stages_keeps_the_recording_of_each(
