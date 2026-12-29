@@ -1,0 +1,8 @@
+claim_id = "2f40e59c3df940808e6d92611198a9e9"
+agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
+role = "builder"
+base = "05cfede338db0172399d7c646d308fb26e14238b"
+branch = "claude/issue-1038-pyright-checks-every-clean-file"
+scope = [".github/workflows/ci.yml", "AGENTS.md", "providers/qwen/pyproject.toml", "providers/qwen/uv.lock", "pyproject.toml", "uv.lock"]
+opened_commit = "0e4bdb07faad6f1853dee6f75dfec59cd59ea130"
+whole_reason = "One tool joins two environments and the two CI jobs that call it; either half alone would leave the standard's form half built."
