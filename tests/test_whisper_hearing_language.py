@@ -19,7 +19,7 @@ from speech_service.whisper_hearing import (
     Utterance,
     WhisperHearing,
 )
-from tests.support.whisper_support import StandInWhisper
+from tests.support.whisper_support import EncoderOutput, StandInWhisper
 
 pytestmark = pytest.mark.integration
 
@@ -56,7 +56,7 @@ def _speech(seconds: float) -> bytes:
 
 def _engine(
     stand_in: StandInWhisper, identifier: LanguageIdentifier | None = None
-) -> WhisperHearing:
+) -> WhisperHearing[EncoderOutput]:
     engine = WhisperHearing(
         HearingModel.SMALL,
         Path("model"),
@@ -109,6 +109,7 @@ def test_a_one_element_set_decodes_as_faster_whispers_own_transcribe_does(
     (decode,) = stand_in.decodes
     assert (heard.text, heard.language) == ("Guten Tag", language)
     assert decode.language_code == expected.language_code == language.value
+    assert decode.tokenizer.task == expected.tokenizer.task
     assert np.array_equal(decode.features, expected.features)
     assert decode.options == _without_the_librarys_skip(expected.options)
     assert decode.log_progress == expected.log_progress
