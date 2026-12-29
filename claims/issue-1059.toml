@@ -1,8 +1,0 @@
-claim_id = "8f3fa467704f458ea8711411e1baa1ad"
-agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
-role = "builder"
-base = "b8bfe34d5e2fe52caecf78489e27d9355d0baae5"
-branch = "claude/issue-1059-sonar-accepts-the-hearing-session-that-r"
-scope = ["packages/client/src/speech_client/hearing.py", "packages/client/src/speech_client/relay.py", "packages/client/src/speech_client/utterances.py", "packages/client/tests"]
-opened_commit = "f852c3234a9f7e454ff8b584681e635e670eb2f8"
-whole_reason = "One declaration between the class, the protocol and the one call."
