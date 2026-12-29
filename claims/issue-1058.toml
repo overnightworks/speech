@@ -1,0 +1,8 @@
+claim_id = "1da18f21df04491691a020c427b673f8"
+agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
+role = "builder"
+base = "b8bfe34d5e2fe52caecf78489e27d9355d0baae5"
+branch = "claude/issue-1058-the-scripts-tests-are-strict"
+scope = ["pyproject.toml", "scripts", "tests/scripts", "tests/support"]
+opened_commit = "14753a4c2842e696bedb19cc071a6b9f4c5eaaf2"
+whole_reason = "One directory whose tests share fakes of the same scripts."
