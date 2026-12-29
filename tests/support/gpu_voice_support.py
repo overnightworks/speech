@@ -18,6 +18,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Unpack
 
 import httpx2
+from pydantic import TypeAdapter
 from speech_provider_contract import (
     QWEN_ARTIFACTS,
     QWEN_MODEL_ID,
@@ -74,6 +75,7 @@ PIPER_SAMPLE_RATE = 22_050
 PIPER_PCM = b"\x00\x01"
 LOOPBACK = "127.0.0.1"
 STOP_GRACE_SECONDS = 1.0
+_SWITCH = TypeAdapter[str | None](str | None)
 
 
 def touch_snapshot(
@@ -124,8 +126,11 @@ class StartedService:
         Piper voices load before the Qwen server starts, so the record exists once
         the service listens.
         """
-        return ast.literal_eval(
-            (self.modules / "piper-observed").read_text(encoding="utf-8")
+        return _SWITCH.validate_python(
+            ast.literal_eval(
+                (self.modules / "piper-observed").read_text(encoding="utf-8")
+            ),
+            strict=True,
         )
 
 

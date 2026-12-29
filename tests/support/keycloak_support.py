@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 import httpx2 as httpx
 import jwt
@@ -25,6 +25,13 @@ WORKLOAD_ROLE = "speech-workload"
 AUDIENCE_SCOPE = "speech-service-audience"
 REQUEST_TIMEOUT_SECONDS = 10
 _AUDIENCE = TypeAdapter[str | list[str]](str | list[str])
+
+
+class _Issued(TypedDict):
+    access_token: str
+
+
+_ISSUED = TypeAdapter(_Issued)
 
 # The realm's clients; each one's secret is `<client>-secret`, each person's
 # password `<user>-test-password`.
@@ -77,7 +84,7 @@ def token_response(form: Mapping[str, str]) -> httpx.Response:
 def _issued(form: Mapping[str, str]) -> str:
     response = token_response(form)
     assert response.status_code == httpx.codes.OK, response.text
-    return response.json()["access_token"]
+    return _ISSUED.validate_json(response.content, strict=True)["access_token"]
 
 
 def _scope(*, with_audience: bool) -> dict[str, str]:

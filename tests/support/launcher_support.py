@@ -1,7 +1,6 @@
 """A fake `speech-qwen-server` and the readers of what it observed."""
 
 import ast
-import json
 import os
 import subprocess
 import sys
@@ -9,7 +8,9 @@ import time
 import types
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
+
+from pydantic import TypeAdapter
 
 from speech_service.provider_process import (
     ProviderId,
@@ -30,6 +31,19 @@ if TYPE_CHECKING:
 
 SERVER_WAIT_SECONDS = 10.0
 _FAKE_LAUNCHER = Path(__file__).with_name("fake_launcher.py")
+_REQUEST = TypeAdapter(dict[str, object])
+
+
+class ServerArguments(TypedDict):
+    """The command line a fake server was started with."""
+
+    expected_parent_pid: int
+    cache: str
+    socket: str
+
+
+# The server's working directory, environment, pid and arguments.
+_OBSERVED = TypeAdapter(tuple[str, dict[str, str], int, ServerArguments])
 
 
 def provider_launcher(root: Path) -> Path:
@@ -99,7 +113,10 @@ def received_requests(cache: Path) -> list[dict[str, object]]:
     log = cache / "requests"
     if not log.exists():
         return []
-    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    return [
+        _REQUEST.validate_json(line, strict=True)
+        for line in log.read_text(encoding="utf-8").splitlines()
+    ]
 
 
 def wait_for_starts(cache: Path, count: int) -> list[int]:
@@ -196,13 +213,10 @@ def health_deadline_from_scenario(
     )
 
 
-def observed(cache: Path) -> tuple[str, dict[str, str], int, dict[str, str]]:
+def observed(cache: Path) -> tuple[str, dict[str, str], int, ServerArguments]:
     lines = (cache / "server-observed").read_text(encoding="utf-8").splitlines()
-    return (
-        ast.literal_eval(lines[0]),
-        ast.literal_eval(lines[1]),
-        ast.literal_eval(lines[2]),
-        ast.literal_eval(lines[3]),
+    return _OBSERVED.validate_python(
+        tuple(ast.literal_eval(line) for line in lines), strict=True
     )
 
 
