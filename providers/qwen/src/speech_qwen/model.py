@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from speech_provider_contract import QWEN_ARTIFACTS, QWEN_MODEL_ID, QWEN_REVISION
 
+from speech_qwen.hub import snapshot_download
 from speech_qwen.server import Server, fresh_socket_path
 
 if TYPE_CHECKING:
@@ -28,9 +29,7 @@ def pinned_server_command(cache: Path, socket_path: Path) -> list[str]:
 
     The checkpoint resolves offline: a snapshot the cache lacks fails here.
     """
-    from huggingface_hub import snapshot_download
-
-    checkpoint = snapshot_download(
+    checkpoint = snapshot_download()(
         repo_id=QWEN_MODEL_ID,
         repo_type="model",
         revision=QWEN_REVISION,

@@ -2,7 +2,7 @@
 
 import tomllib
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Final, Self
 
 from huggingface_hub import constants as huggingface_hub_constants
 from pydantic import (
@@ -26,6 +26,7 @@ from speech_service.catalogue import (
 from speech_service.hearing_models import HearingModel
 from speech_service.hearing_session import DEFAULT_LIVE_SILENCE_SECONDS
 
+_ENV_PREFIX: Final = "SPEECH_"
 _VOICES_ERROR = (
     "SPEECH_VOICES must list catalogue voice ids separated by commas, each at most once"
 )
@@ -68,7 +69,7 @@ _ProviderRoot = Annotated[Path, _absolute("provider root must be absolute")]
 class Settings(BaseSettings):
     """Read from `SPEECH_*` in the environment."""
 
-    model_config = SettingsConfigDict(env_prefix="SPEECH_", hide_input_in_errors=True)
+    model_config = SettingsConfigDict(env_prefix=_ENV_PREFIX, hide_input_in_errors=True)
 
     device: str = "cuda"
     catalogue_file: _CatalogueFile | None = None
@@ -138,7 +139,7 @@ def setting_variable(field: str) -> str:
     if field not in Settings.model_fields:
         message = f"{field} is no setting"
         raise ValueError(message)
-    return (Settings.model_config["env_prefix"] + field).upper()
+    return (_ENV_PREFIX + field).upper()
 
 
 def load_settings() -> Settings:

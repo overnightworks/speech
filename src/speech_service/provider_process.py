@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from enum import Enum, StrEnum
 from http import HTTPStatus
 from pathlib import Path
-from typing import IO, TYPE_CHECKING
+from typing import IO, TYPE_CHECKING, TypeGuard
 
 from speech_service.failures import PayloadFreeError
 
@@ -530,7 +530,7 @@ def provider_entrypoint(
     )
 
 
-def is_executable_file(entrypoint: Path | None) -> bool:
+def is_executable_file(entrypoint: Path | None) -> TypeGuard[Path]:
     """Whether `entrypoint` names a regular file this process may execute."""
     if entrypoint is None:
         return False

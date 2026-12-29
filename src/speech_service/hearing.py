@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 DRAIN_TURN_SECONDS: Final = 30.0
 _SETTING: Final = "SPEECH_HEARING_MODEL"
+_UNAVAILABLE: Final = "hearing is unavailable"
 # A window is no speech, and adds no words, when its no-speech probability is above
 # the first and its average log probability not above the second: faster-whisper's
 # own skip, applied here so that the measures of a skipped window are still reported.
@@ -62,9 +63,11 @@ class HearingEngine(Protocol):
 
     def load(self) -> None:
         """Load the weights, or raise `ResourceUnavailableError` or another error."""
+        ...
 
     def open_detector(self) -> SpeechDetector:
         """A detector at the start of one live session's audio, once loaded."""
+        ...
 
     def transcribe(
         self,
@@ -81,9 +84,11 @@ class HearingEngine(Protocol):
         `NO_SPEECH_THRESHOLD` and `LOG_PROB_THRESHOLD` adds no words, and the
         measures are reported all the same.
         """
+        ...
 
     def close(self) -> None:
         """Free what the engine holds; safe after a failed load."""
+        ...
 
 
 class Hearing:
@@ -205,8 +210,7 @@ class Hearing:
         """
         engine = self._ready
         if engine is None:
-            message = "hearing is unavailable"
-            raise RuntimeError(message)
+            raise RuntimeError(_UNAVAILABLE)
         return engine.open_detector()
 
     def open_sound_stream(self) -> SoundStream | None:
@@ -224,6 +228,8 @@ class Hearing:
         Only a session that holds a sound stream calls it, and a stream exists only
         with sound taggers. Raises `RuntimeError` after the close.
         """
+        if self._ready is None or self._sounds is None:
+            raise RuntimeError(_UNAVAILABLE)
         return self._sounds.submit(window)
 
     def open_session(self, limit: int) -> Lease | None:
@@ -280,8 +286,7 @@ class Hearing:
             )
         if future is None:
             lease.close()
-            message = "hearing is unavailable"
-            raise RuntimeError(message)
+            raise RuntimeError(_UNAVAILABLE)
         future.add_done_callback(lambda _done: lease.close())
         return future
 

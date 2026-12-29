@@ -15,10 +15,11 @@ from typing import TYPE_CHECKING
 
 from speech_provider_contract import QWEN_ARTIFACTS, QWEN_LANGUAGE_NAMES
 
+from speech_qwen.hub import snapshot_download
 from speech_qwen.server import Server, start_server, stop_process
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Sequence
+    from collections.abc import Callable, Generator, Sequence
 
 DESIGN_MODEL_ID = "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"
 """Apache-2.0 per its model card; about 4.5 GB, the speaking model's file set."""
@@ -57,9 +58,7 @@ def start_until_stopped(command: Sequence[str], socket_path: Path) -> Server:
 
 
 def _download_checkpoint(repo_id: str, revision: str, cache: Path) -> str:
-    from huggingface_hub import snapshot_download
-
-    return snapshot_download(
+    return snapshot_download()(
         repo_id=repo_id,
         repo_type="model",
         revision=revision,
@@ -162,7 +161,7 @@ def _require_audio(body: bytes) -> None:
 
 
 @contextlib.contextmanager
-def _stopped(server: Server) -> Iterator[None]:
+def _stopped(server: Server) -> Generator[None]:
     """Stop the server's process when the block ends."""
     try:
         yield

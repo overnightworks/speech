@@ -396,8 +396,8 @@ class LiveSession:
                 return SpeechSustainedFrom(
                     item_id=item_id, from_ms=event.from_ms, audio_end_ms=event.audio_ms
                 )
-            case unreachable:
-                assert_never(unreachable)
+            case _:
+                assert_never(event)
 
     def _open_item_id(self) -> str:
         if self._open_item is None:

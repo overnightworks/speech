@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import io
 from itertools import chain
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 import av
-from av.error import FFmpegError
 
 from speech_service.pcm import (
     AV_LAYOUT,
@@ -18,6 +17,16 @@ from speech_service.pcm import (
 
 if TYPE_CHECKING:
     from av.container import InputContainer
+
+
+class _AvErrors[Base: Exception](Protocol):
+    """PyAV's base error, which its `__all__` leaves out."""
+
+    FFmpegError: type[Base]
+
+
+def _ffmpeg_error[Base: Exception](errors: _AvErrors[Base]) -> type[Base]:
+    return errors.FFmpegError
 
 
 class RecordingTooLongError(Exception):
@@ -36,9 +45,9 @@ def decode_recording(recording: bytes, max_seconds: float) -> bytes:
     """
     limit = int(max_seconds * HEARING_SAMPLE_RATE) * BYTES_PER_SAMPLE
     try:
-        with av.open(io.BytesIO(recording)) as container:
+        with av.open(io.BytesIO(recording), "r") as container:
             pcm = _decode_within(container, limit)
-    except FFmpegError, IndexError:
+    except _ffmpeg_error(av), IndexError:
         raise UndecodableRecordingError from None
     if not pcm:
         raise UndecodableRecordingError

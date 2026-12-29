@@ -132,7 +132,7 @@ def _scores(
     )
 
 
-def _decode_options(suppress_tokens: list[int]) -> TranscriptionOptions:
+def _decode_options(suppress_tokens: list[int] | None) -> TranscriptionOptions:
     """The options of today's decode: greedy, one temperature, no timestamps.
 
     Every other field is the default of faster-whisper's own `transcribe`, except
@@ -293,7 +293,7 @@ class WhisperHearing:
             task="transcribe",
             language=language.value,
         )
-        options = _decode_options(get_suppressed_tokens(tokenizer, [-1]))
+        options = _decode_options(get_suppressed_tokens(tokenizer, (-1,)))
         segments = model.generate_segments(
             features,
             tokenizer,

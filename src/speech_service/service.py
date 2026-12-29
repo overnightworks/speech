@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from contextlib import closing
 from typing import TYPE_CHECKING, Final
 
 from speech_client.wav_head import wav_header
@@ -227,7 +228,7 @@ class Runtime:
 
 def audio_chunks(
     speaking: SpeakingEngine, request: SpeechRequest, step: StepTimer
-) -> Iterator[bytes]:
+) -> Generator[bytes]:
     """`request` spoken by `speaking` in its format, as the voice produces it.
 
     The chunks are the audio itself, or for `sse` its events: the audio as deltas,
@@ -245,7 +246,7 @@ def audio_chunks(
 
 def _timed_chunks(
     speaking: SpeakingEngine, request: SpeechRequest, step: StepTimer
-) -> Iterator[bytes]:
+) -> Generator[bytes]:
     with (
         step,
         PayloadFreeFailure(
@@ -256,31 +257,32 @@ def _timed_chunks(
         ),
     ):
         yield b""
-        synthesis = (
-            _marked_chunks(speaking, request)
-            if request.stream_format is StreamFormat.SSE
-            else speaking.pcm_chunks(
+        if request.stream_format is StreamFormat.SSE:
+            with closing(_marked_chunks(speaking, request)) as marked:
+                yield from _events(
+                    _encoded_chunks(marked, request, speaking.sample_rate), step
+                )
+        else:
+            synthesis = speaking.pcm_chunks(
                 request.input, request.spoken_language, request.instructions
             )
-        )
-        try:
-            chunks = (
-                ogg_opus_chunks(
-                    synthesis,
-                    speaking.sample_rate,
-                    marked=request.stream_format is StreamFormat.SSE,
-                )
-                if request.response_format is ResponseFormat.OPUS
-                else _wav_chunks(synthesis, speaking.sample_rate)
-            )
-            if request.stream_format is StreamFormat.SSE:
-                yield from _events(chunks, step)
-            else:
-                for chunk in chunks:
+            with closing(synthesis):
+                for chunk in _encoded_chunks(synthesis, request, speaking.sample_rate):
                     step.first_output()
                     yield chunk
-        finally:
-            synthesis.close()
+
+
+def _encoded_chunks[Chunk: bytes | SentenceMarks](
+    synthesis: Iterator[Chunk], request: SpeechRequest, sample_rate: int
+) -> Iterator[bytes | Chunk]:
+    """The voice's PCM in the response format asked; marks pass through."""
+    if request.response_format is ResponseFormat.OPUS:
+        return ogg_opus_chunks(
+            synthesis,
+            sample_rate,
+            marked=request.stream_format is StreamFormat.SSE,
+        )
+    return _wav_chunks(synthesis, sample_rate)
 
 
 def _marked_chunks(
@@ -319,9 +321,9 @@ def _events(
     yield audio_event(AudioEventType.DONE)
 
 
-def _wav_chunks(
-    pcm_chunks: Iterator[bytes | SentenceMarks], sample_rate: int
-) -> Iterator[bytes | SentenceMarks]:
+def _wav_chunks[Chunk: bytes | SentenceMarks](
+    pcm_chunks: Iterator[Chunk], sample_rate: int
+) -> Iterator[bytes | Chunk]:
     """One WAV: its header leaves with the first PCM chunk; marks pass through."""
     first = True
     for pcm in pcm_chunks:

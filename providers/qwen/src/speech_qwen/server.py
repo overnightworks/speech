@@ -18,11 +18,12 @@ from dataclasses import dataclass
 from functools import partial
 from http import HTTPStatus
 from pathlib import Path
-from typing import IO, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 from speech_provider_contract.process import with_parent_death
 
 if TYPE_CHECKING:
+    import io
     from collections.abc import Callable, Sequence
 
 START_TIMEOUT_SECONDS = 600
@@ -182,7 +183,7 @@ def _is_read(fifo: Path) -> bool:
     return True
 
 
-def _drain_stderr(stream: IO[bytes]) -> None:
+def _drain_stderr(stream: io.BufferedReader) -> None:
     """Hand the server's stderr to the worker's own, the service's startup file."""
     with stream:
         for chunk in iter(partial(stream.read1, _STDERR_READ_BYTES), b""):

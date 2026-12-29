@@ -78,6 +78,7 @@ testpaths = ["tests", "packages/client/tests"]
 
 [tool.pyright]
 typeCheckingMode = "strict"
+stubPath = "quality/stubs"
 include = [
     "packages/client/src",
     "packages/client/tests/support/elapsed_support.py",
@@ -94,6 +95,7 @@ include = [
     "packages/client/tests/test_utterances_trace.py",
     "packages/client/tests/test_wav_head.py",
     "providers/provider-contract",
+    "quality/stubs",
     "scripts/contract_client.py",
     "scripts/generate_browser_wire.py",
     "scripts/image_stack.py",
@@ -102,19 +104,7 @@ include = [
     "scripts/speaking_figures.py",
     "scripts/voice_lines.py",
     "scripts/wav_audio.py",
-    "src/speech_service/__init__.py",
-    "src/speech_service/admission_gate.py",
-    "src/speech_service/audio_response.py",
-    "src/speech_service/callers.py",
-    "src/speech_service/card.py",
-    "src/speech_service/clock.py",
-    "src/speech_service/control.py",
-    "src/speech_service/cuda_libs.py",
-    "src/speech_service/failures.py",
-    "src/speech_service/loop_clock.py",
-    "src/speech_service/onnxruntime_telemetry.py",
-    "src/speech_service/pcm.py",
-    "src/speech_service/voice_slot.py",
+    "src",
     "tests/conftest.py",
     "tests/fixtures/image/inspect_image.py",
     "tests/fixtures/image/key_server.py",

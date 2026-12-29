@@ -13,8 +13,7 @@ from speech_service.pcm import AV_LAYOUT, AV_SAMPLE_FORMAT
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
 
-    from av.audio.frame import AudioFrame
-    from av.audio.stream import AudioStream
+    from av import AudioFrame, AudioStream
     from av.container import OutputContainer
 
 _OPUS_RATE: Final = 48_000
@@ -43,12 +42,12 @@ class _Sink:
         return taken
 
 
-def ogg_opus_chunks(
-    pcm_chunks: Iterable[bytes | SentenceMarks],
+def ogg_opus_chunks[Chunk: bytes | SentenceMarks](
+    pcm_chunks: Iterable[Chunk],
     sample_rate: int,
     *,
     marked: bool = False,
-) -> Iterator[bytes | SentenceMarks]:
+) -> Iterator[bytes | Chunk]:
     """One Ogg Opus stream from `pcm_chunks` at `sample_rate`, mono at 48 kHz.
 
     A `SentenceMarks` among the chunks passes through where it stands, so it follows

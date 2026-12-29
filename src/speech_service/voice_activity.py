@@ -7,7 +7,7 @@ carries its own recurrent state, context and unfinished window.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 import numpy as np
 
@@ -15,8 +15,9 @@ from speech_service.pcm import BYTES_PER_SAMPLE, INT16_SCALE
 from speech_service.voice_windows import WINDOW_SAMPLES
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
+    import numpy.typing as npt
     from onnxruntime import InferenceSession
 
 CONTEXT_SAMPLES: Final = 64
@@ -103,8 +104,8 @@ class SileroStream:
     def __init__(self, session: InferenceSession) -> None:
         """Start before the first sample."""
         self._session = session
-        self._hidden = np.zeros(_STATE_SHAPE, dtype=np.float32)
-        self._cell = np.zeros(_STATE_SHAPE, dtype=np.float32)
+        self._hidden: npt.NDArray[np.float32] = np.zeros(_STATE_SHAPE, dtype=np.float32)
+        self._cell: npt.NDArray[np.float32] = np.zeros(_STATE_SHAPE, dtype=np.float32)
         self._context = np.zeros(CONTEXT_SAMPLES, dtype=np.float32)
         self._unfinished = b""
 
@@ -122,12 +123,16 @@ class SileroStream:
             [self._context[None, :], windows[:-1, -CONTEXT_SAMPLES:]]
         )
         self._context = windows[-1, -CONTEXT_SAMPLES:].copy()
-        probabilities, self._hidden, self._cell = self._session.run(
-            None,
-            {
-                "input": np.concatenate([contexts, windows], axis=1),
-                "h": self._hidden,
-                "c": self._cell,
-            },
+        # The Silero model answers dense float32 tensors only.
+        probabilities, self._hidden, self._cell = cast(
+            "Sequence[npt.NDArray[np.float32]]",
+            self._session.run(
+                None,
+                {
+                    "input": np.concatenate([contexts, windows], axis=1),
+                    "h": self._hidden,
+                    "c": self._cell,
+                },
+            ),
         )
         return [float(probability) for probability in probabilities]
