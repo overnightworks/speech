@@ -8,7 +8,6 @@ import re
 import tomllib
 from http import HTTPStatus
 from pathlib import Path
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import httpx2
@@ -363,13 +362,14 @@ class FakeCard:
         )
 
     @contextlib.contextmanager
-    def service(self, _device: str, model: str, _speaking: str) -> Generator[object]:
+    def service(
+        self, _device: str, model: str, _speaking: str
+    ) -> Generator[hearing_client.Service]:
         """A service that starts, or fails for the model named in `fails_in`."""
         if self.fails_in == model:
             message = f"{model} failed"
             raise RuntimeError(message)
-        running = SimpleNamespace(ready_seconds=1.5)
-        yield SimpleNamespace(running=running)
+        yield service_at()
 
 
 def cuda_arguments(tmp_path: Path, *changes: str) -> argparse.Namespace:
@@ -646,7 +646,7 @@ def test_a_proof_killed_after_its_first_model_has_left_that_model_on_disk(
     @contextlib.contextmanager
     def second_model_starts(
         device: str, model: str, speaking: str
-    ) -> Generator[object]:
+    ) -> Generator[hearing_client.Service]:
         if model == "large-v3":
             on_disk.append(json.loads(record_path.read_text()))
         with started(device, model, speaking) as service:

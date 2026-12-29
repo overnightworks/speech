@@ -24,10 +24,9 @@ def service_at(
     base_url: str = "http://127.0.0.1:1",
     minting: Minting = MINTING,
     health: Health = HEALTH_READY,
-    ready_seconds: float = 1.5,
 ) -> hearing_client.Service:
     """The proof's `Service` at `base_url` whose process no test looks at."""
-    running = proof_runtime.RunningSpeech(0, health, ready_seconds)
+    running = proof_runtime.RunningSpeech(0, health, 1.5)
     return hearing_client.Service(base_url, minting, running)
 
 
