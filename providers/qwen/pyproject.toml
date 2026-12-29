@@ -75,9 +75,7 @@ banned-module-level-imports = [
 typeCheckingMode = "strict"
 include = [
     "src",
-    "tests/conftest.py",
-    "tests/support/worker_harness.py",
-    "tests/test_model_opencv.py",
+    "tests",
 ]
 extraPaths = ["src", "../provider-contract/src", "tests"]
 venvPath = "."

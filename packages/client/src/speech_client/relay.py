@@ -1,9 +1,10 @@
 """The relay of a browser's live audio to the service, for an app's server.
 
-`relay` forwards the binary frames of a browser socket to a `HearingSession` and
-hands the session's typed events to the app, never to the browser. The tokens
-stay in the session on the app's server; the relay forwards the browser no token
-and no event, only the close code that names how the hop ended. What the app's
+`relay` forwards the binary frames of a browser socket to a `HearingSession`, or
+any other `RelayedSession`, and hands the session's typed events to the app,
+never to the browser. The tokens stay in the session on the app's server; the
+relay forwards the browser no token and no event, only the close code that names
+how the hop ended. What the app's
 route writes on its own browser socket is the app's. The app keeps the route,
 admission (accepting the socket included), its switches, the token choice and
 when a hearing ends: it sets `app_ended` to end it.
@@ -61,7 +62,6 @@ from typing import TYPE_CHECKING, Final, Protocol, assert_never
 from speech_client.hearing import (
     Closed,
     HearingOutcome,
-    HearingSession,
     NoToken,
     Reconnected,
     ReconnectFailed,
@@ -78,7 +78,8 @@ from speech_client.outcomes import (
 from speech_client.realtime_wire import PcmFormat, SessionInput
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Mapping
+    from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
+    from types import TracebackType
 
     from speech_client.realtime_wire import ServerEvent
 
@@ -111,6 +112,41 @@ class BrowserSocket(Protocol):
 
     async def close(self, code: int) -> None:
         """Close the socket with `code`."""
+        ...
+
+
+class RelayedSession(Protocol):
+    """What the relay calls on the hearing session; `HearingSession` fits."""
+
+    @property
+    def outcome(self) -> HearingOutcome | None:
+        """How the session ended, once its events have."""
+        ...
+
+    async def __aenter__(self) -> object:
+        """Start the session."""
+        ...
+
+    async def __aexit__(
+        self,
+        exception_type: type[BaseException] | None,
+        exception: BaseException | None,
+        traceback: TracebackType | None,
+        /,
+    ) -> None:
+        """End the session."""
+        ...
+
+    def send(self, pcm: bytes) -> None:
+        """Queue PCM16 audio."""
+        ...
+
+    def end(self) -> None:
+        """End the hearing in order, without waiting for the close."""
+        ...
+
+    def events(self) -> AsyncGenerator[ServerEvent | Reconnected]:
+        """The server events, in order, until the session ends."""
         ...
 
 
@@ -157,7 +193,7 @@ def _close_for(outcome: RelayOutcome) -> HopClose | None:
 
 def _pass_on(
     message: Mapping[str, object],
-    session: HearingSession,
+    session: RelayedSession,
     on_text: Callable[[str], None] | None,
 ) -> RuleBroken | None:
     """Pass the browser's frame on, or return the rule it breaks."""
@@ -178,7 +214,7 @@ def _pass_on(
 
 async def _forward(
     browser: BrowserSocket,
-    session: HearingSession,
+    session: RelayedSession,
     app_ended: asyncio.Event,
     on_text: Callable[[str], None] | None,
 ) -> RelayOutcome:
@@ -194,7 +230,7 @@ async def _forward(
 
 
 async def _deliver(
-    session: HearingSession,
+    session: RelayedSession,
     on_event: Callable[[ServerEvent | Reconnected], Awaitable[None]],
     app_ended: asyncio.Event,
 ) -> RelayOutcome:
@@ -218,7 +254,7 @@ async def _signalled(app_ended: asyncio.Event) -> RelayOutcome:
 
 async def relay(
     browser: BrowserSocket,
-    session: HearingSession,
+    session: RelayedSession,
     *,
     app_ended: asyncio.Event,
     on_event: Callable[[ServerEvent | Reconnected], Awaitable[None]],

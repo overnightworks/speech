@@ -7,7 +7,7 @@ import contextlib
 import os
 import socket
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 from websockets.asyncio import client as websockets_client
 from websockets.asyncio.client import ClientConnection
@@ -32,7 +32,8 @@ from speech_client.testing import Close, FakeSpeechService, SayText, SessionAnsw
 from speech_client.wire import DRAIN_CLOSE_CODE, Language
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+    from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
+    from typing import Unpack
 
     import pytest
     from websockets.asyncio.server import ServerConnection
@@ -62,7 +63,7 @@ SAYS_NONSENSE = SessionAnswer(SayText("not json"), opens=False)
 @contextlib.contextmanager
 def serving(
     *answers: UpgradeAnswer,
-) -> Iterator[FakeSpeechService]:
+) -> Generator[FakeSpeechService]:
     """The fake, answering the upgrades with `answers` in order."""
     with FakeSpeechService() as fake:
         fake.answer_upgrades(*answers)
@@ -133,7 +134,7 @@ def origin_on(port: int) -> str:
 @contextlib.asynccontextmanager
 async def serving_in_loop(
     *handlers: Callable[[ServerConnection], Awaitable[None]],
-) -> AsyncIterator[tuple[str, list[ServerConnection]]]:
+) -> AsyncGenerator[tuple[str, list[ServerConnection]]]:
     """Serve connection n with handler n (the last serves the rest) in the test's loop.
 
     For the cases whose handler shares the test's loop, as one that moves the loop's
@@ -255,7 +256,7 @@ async def stalled_service(
     says_first: tuple[str, ...] = (CREATED_EVENT,),
     *,
     peers: list[socket.socket] | None = None,
-) -> AsyncIterator[tuple[int, asyncio.Event]]:
+) -> AsyncGenerator[tuple[int, asyncio.Event]]:
     """A service that reads the first frame, then stops reading; yields port, opened.
 
     It says `session.created` first unless told otherwise. `peers` is `DeafPeer`'s.
@@ -269,14 +270,26 @@ HEARD_EVENT = TranscriptDelta(item_id="i", delta=HEARD_TEXT)
 HEARD_DELTA = HEARD_EVENT.model_dump_json()
 
 
+class ConnectionTiming(TypedDict, total=False):
+    """The timing and buffer settings websockets builds a client connection with."""
+
+    ping_interval: float | None
+    ping_timeout: float | None
+    close_timeout: float | None
+    max_queue: int | tuple[int | None, int | None] | None
+    write_limit: int | tuple[int, int | None]
+
+
 def tap_connections(
-    monkeypatch: pytest.MonkeyPatch, **timing: float
+    monkeypatch: pytest.MonkeyPatch, **timing: Unpack[ConnectionTiming]
 ) -> list[ClientConnection]:
     """The connections the client opens from now on, built with `timing`."""
     opened: list[ClientConnection] = []
 
     class Tapped(ClientConnection):
-        def __init__(self, protocol: ClientProtocol, **options: object) -> None:
+        def __init__(
+            self, protocol: ClientProtocol, **options: Unpack[ConnectionTiming]
+        ) -> None:
             super().__init__(protocol, **options | timing)
             opened.append(self)
 

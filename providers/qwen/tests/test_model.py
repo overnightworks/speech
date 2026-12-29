@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 import pytest
 from speech_provider_contract import QWEN_MODEL_ID, QWEN_REVISION
 
+from support.import_path import prepend_to_import_path
+
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
@@ -31,13 +33,20 @@ def _fake_vllm_omni(directory: Path) -> Path:
     return deploy_config
 
 
+def _hub_finds(monkeypatch: pytest.MonkeyPatch, snapshot: Path) -> None:
+    def snapshot_download(**_: object) -> str:
+        return str(snapshot)
+
+    monkeypatch.setattr("huggingface_hub.snapshot_download", snapshot_download)
+
+
 def _command(
     model: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> list[str]:
     """Return the command for the fake package and a snapshot the Hub finds."""
     _fake_vllm_omni(tmp_path)
-    monkeypatch.syspath_prepend(str(tmp_path))
-    monkeypatch.setattr("huggingface_hub.snapshot_download", lambda **_: str(tmp_path))
+    prepend_to_import_path(monkeypatch, tmp_path)
+    _hub_finds(monkeypatch, tmp_path)
     return model.pinned_server_command(tmp_path, tmp_path / "server.sock")
 
 
@@ -52,7 +61,7 @@ def test_the_command_serves_the_pinned_local_snapshot_on_the_given_socket(
         snapshots.append(arguments)
         return str(checkpoint)
 
-    monkeypatch.syspath_prepend(str(tmp_path))
+    prepend_to_import_path(monkeypatch, tmp_path)
     monkeypatch.setattr("huggingface_hub.snapshot_download", snapshot_download)
 
     command = model.pinned_server_command(tmp_path, tmp_path / "server.sock")
@@ -88,7 +97,7 @@ def test_the_cards_reservation_leaves_room_for_another_user(
 def test_a_command_without_vllm_omni_installed_fails(
     model: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("huggingface_hub.snapshot_download", lambda **_: str(tmp_path))
+    _hub_finds(monkeypatch, tmp_path)
     monkeypatch.setitem(sys.modules, "vllm_omni", None)
 
     with pytest.raises(ModuleNotFoundError):

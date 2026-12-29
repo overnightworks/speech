@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 from pydantic import ValidationError
 
+from packages.client.tests.support.chunk_support import spoken
 from speech_client import voice_preference
 from speech_client.outcomes import Cut, Malformed, OverCap, PastDeadline, Unreachable
 from speech_client.speak import Finished, Refused
@@ -86,7 +87,7 @@ def test_the_first_voice_of_the_preference_that_is_offered_ready_speaks() -> Non
         first, *chunks, end = _stream(fake.origin, [VoiceId.RYAN, VoiceId.THORSTEN])
 
     assert first == VoiceChosen(VoiceId.RYAN)
-    assert b"".join(chunk.wav for chunk in chunks) == AUDIO
+    assert b"".join(chunk.wav for chunk in spoken(chunks)) == AUDIO
     assert end == Finished(4 / SAMPLE_RATE)
     assert _asked_voices(fake) == (VoiceId.RYAN,)
 
@@ -166,7 +167,7 @@ def test_a_voice_that_turns_unavailable_mid_call_hands_over_to_the_next_offered(
         first, *chunks, end = _stream(fake.origin, preference, instructions=TONE)
 
     assert first == VoiceChosen(VoiceId.KERSTIN)
-    assert b"".join(chunk.wav for chunk in chunks) == AUDIO
+    assert b"".join(chunk.wav for chunk in spoken(chunks)) == AUDIO
     assert isinstance(end, Finished)
     assert _asked_voices(fake) == (VoiceId.RYAN, VoiceId.KERSTIN)
 
@@ -242,12 +243,20 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> _Clock:
     return patched
 
 
+def _health_reads(fake: FakeSpeechService) -> tuple[object, ...]:
+    return fake.health_requests
+
+
+def _speaks_asked(fake: FakeSpeechService) -> tuple[object, ...]:
+    return fake.speech_requests
+
+
 @pytest.mark.parametrize(
     ("requests_taken", "asked"),
     [
-        pytest.param(lambda fake: fake.health_requests, (), id="after-the-health-read"),
+        pytest.param(_health_reads, (), id="after-the-health-read"),
         pytest.param(
-            lambda fake: fake.speech_requests,
+            _speaks_asked,
             (VoiceId.RYAN,),
             id="after-a-speak",
         ),
@@ -352,6 +361,6 @@ def test_the_stream_ends_as_the_failure_after_a_chunk_and_tries_no_other_voice()
         first, *chunks, end = _stream(fake.origin, [VoiceId.RYAN, VoiceId.THORSTEN])
 
     assert first == VoiceChosen(VoiceId.RYAN)
-    assert b"".join(chunk.wav for chunk in chunks) == AUDIO
+    assert b"".join(chunk.wav for chunk in spoken(chunks)) == AUDIO
     assert end == Cut()
     assert _asked_voices(fake) == (VoiceId.RYAN,)

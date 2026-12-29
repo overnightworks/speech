@@ -124,6 +124,7 @@ def test_a_request_the_wire_does_not_allow_is_answered_400_and_fails_the_exit(
 ) -> None:
     fake = FakeSpeechService()
 
+    answered: tuple[int, bytes] | None = None
     with pytest.raises(ExceptionGroup) as failed, fake:
         answered = _ask(fake.origin, method, path, body)
 
@@ -223,9 +224,11 @@ def test_a_head_the_fake_cannot_read_is_answered_400_and_fails_the_exit(
 ) -> None:
     fake = FakeSpeechService()
 
+    answered: bytes | None = None
     with pytest.raises(ExceptionGroup) as failed, fake:
         answered = _raw_answer(fake.origin, sent)
 
+    assert answered is not None
     assert answered.startswith(b"HTTP/1.1 400 ")
     (defect,) = failed.value.exceptions
     assert isinstance(defect, OffWireRequestError)
@@ -253,9 +256,11 @@ _REALTIME_TARGET = f"{REALTIME_PATH}?intent=transcription"
 def test_a_realtime_request_that_is_no_upgrade_fails_the_exit(sent: bytes) -> None:
     fake = FakeSpeechService()
 
+    answered: bytes | None = None
     with pytest.raises(ExceptionGroup) as failed, fake:
         answered = _raw_answer(fake.origin, sent)
 
+    assert answered is not None
     assert not answered.startswith(b"HTTP/1.1 101 ")
     assert fake.sessions == ()
     (defect,) = failed.value.exceptions
@@ -297,6 +302,7 @@ def test_a_frame_that_is_no_client_event_closes_the_session_and_fails_the_exit(
 ) -> None:
     fake = FakeSpeechService()
 
+    code: int | None = None
     with pytest.raises(ExceptionGroup) as failed, fake:
         code = _close_code_after_sending(fake, frame)
 
@@ -337,6 +343,8 @@ def test_an_audio_append_that_is_no_pcm16_ends_the_session_and_fails_the_exit(
     """WIRE-60: the service answers `error` for the audio and closes normally."""
     fake = FakeSpeechService()
 
+    said: ServerEvent | None = None
+    closed: int | None = None
     with pytest.raises(ExceptionGroup) as failed, fake:
         said, closed = _answer_to_append(fake, audio)
 

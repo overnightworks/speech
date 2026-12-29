@@ -359,91 +359,119 @@ def test_the_request_asks_for_sse_and_the_default_request_does_not_name_it(
     assert "stream_format" not in default_asked
 
 
+def _answering(
+    build: Callable[[Scenario], bytes],
+) -> Callable[[Scenario], bytes]:
+    return build
+
+
 @pytest.mark.parametrize(
     ("answer", "failure"),
     [
         pytest.param(
-            lambda s: s.answer(s.delta(s.wav), s.marks(s.word)), Cut(), id="no-done"
+            _answering(lambda s: s.answer(s.delta(s.wav), s.marks(s.word))),
+            Cut(),
+            id="no-done",
         ),
         pytest.param(
-            lambda s: s.answer(s.done), Malformed(), id="done-before-any-audio"
+            _answering(lambda s: s.answer(s.done)),
+            Malformed(),
+            id="done-before-any-audio",
         ),
         pytest.param(
-            lambda s: s.answer(s.delta(s.wav), s.done, s.delta(s.wav)),
+            _answering(lambda s: s.answer(s.delta(s.wav), s.done, s.delta(s.wav))),
             Malformed(),
             id="audio-after-done",
         ),
         pytest.param(
-            lambda s: s.answer(s.delta(s.wav), s.done, s.done),
+            _answering(lambda s: s.answer(s.delta(s.wav), s.done, s.done)),
             Malformed(),
             id="a-second-done",
         ),
         pytest.param(
-            lambda s: s.answer(s.marks(s.word), s.delta(s.wav), s.done),
+            _answering(lambda s: s.answer(s.marks(s.word), s.delta(s.wav), s.done)),
             Malformed(),
             id="marks-before-audio",
         ),
         pytest.param(
-            lambda s: s.answer(s.delta(b"not a wav at all"), s.done),
+            _answering(lambda s: s.answer(s.delta(b"not a wav at all"), s.done)),
             Malformed(),
             id="audio-that-is-no-wav",
         ),
         pytest.param(
-            lambda s: s.answer(s.delta(s.wav), s.done, media_type="audio/wav"),
+            _answering(
+                lambda s: s.answer(s.delta(s.wav), s.done, media_type="audio/wav")
+            ),
             Malformed(),
             id="not-an-event-stream",
         ),
         pytest.param(
-            lambda s: s.answer(
-                s.delta(s.wav), b'data: {"type": "speech.audio.other"}\n\n', s.done
+            _answering(
+                lambda s: s.answer(
+                    s.delta(s.wav), b'data: {"type": "speech.audio.other"}\n\n', s.done
+                )
             ),
             Malformed(),
             id="unknown-type",
         ),
         pytest.param(
-            lambda s: s.answer(s.delta(s.wav), b"data: not json\n\n", s.done),
+            _answering(
+                lambda s: s.answer(s.delta(s.wav), b"data: not json\n\n", s.done)
+            ),
             Malformed(),
             id="not-json",
         ),
         pytest.param(
-            lambda s: s.answer(s.delta(s.wav), b'{"type": "speech.audio.done"}\n\n'),
+            _answering(
+                lambda s: s.answer(s.delta(s.wav), b'{"type": "speech.audio.done"}\n\n')
+            ),
             Malformed(),
             id="no-data-prefix",
         ),
         pytest.param(
-            lambda s: s.answer(
-                s.delta(s.wav),
-                audio_event(AudioEventType.DELTA, audio="not base64!"),
-                s.done,
+            _answering(
+                lambda s: s.answer(
+                    s.delta(s.wav),
+                    audio_event(AudioEventType.DELTA, audio="not base64!"),
+                    s.done,
+                )
             ),
             Malformed(),
             id="audio-that-is-not-base64",
         ),
         pytest.param(
-            lambda s: s.answer(
-                s.delta(s.wav),
-                audio_event(AudioEventType.MARKS, words=[{"text": "x"}], sounds=None),
-                s.done,
+            _answering(
+                lambda s: s.answer(
+                    s.delta(s.wav),
+                    audio_event(
+                        AudioEventType.MARKS, words=[{"text": "x"}], sounds=None
+                    ),
+                    s.done,
+                )
             ),
             Malformed(),
             id="a-word-without-its-times",
         ),
         pytest.param(
-            lambda s: s.answer(
-                s.delta(s.wav),
-                audio_event(
-                    AudioEventType.MARKS,
-                    words=None,
-                    sounds=[{"ipa": "a", "start": 0, "end": 1, "estimated": "yes"}],
-                ),
-                s.done,
+            _answering(
+                lambda s: s.answer(
+                    s.delta(s.wav),
+                    audio_event(
+                        AudioEventType.MARKS,
+                        words=None,
+                        sounds=[{"ipa": "a", "start": 0, "end": 1, "estimated": "yes"}],
+                    ),
+                    s.done,
+                )
             ),
             Malformed(),
             id="a-sound-with-a-flag-that-is-no-boolean",
         ),
         pytest.param(
-            lambda s: s.answer(
-                s.delta(s.wav), b'data: {"type": "speech.audio.done"}\n'
+            _answering(
+                lambda s: s.answer(
+                    s.delta(s.wav), b'data: {"type": "speech.audio.done"}\n'
+                )
             ),
             Malformed(),
             id="ends-inside-an-event",

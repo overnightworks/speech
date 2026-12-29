@@ -14,7 +14,8 @@ import sys
 import time
 import traceback
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, NoReturn, cast
+from dataclasses import replace
+from typing import TYPE_CHECKING, NoReturn
 
 import pytest
 from websockets.asyncio.client import connect
@@ -101,7 +102,12 @@ async def _hears(connection: ServerConnection) -> None:
     await connection.close()
 
 
-async def _outcome_against(handler: object) -> HearingOutcome | None:
+type _Peer = Callable[[asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]]
+
+
+async def _outcome_against(
+    handler: Callable[[ServerConnection], Awaitable[None]],
+) -> HearingOutcome | None:
     async with serve(handler, LOOPBACK, 0) as server:
         return await outcome_at(server.sockets[0].getsockname()[1])
 
@@ -120,7 +126,7 @@ def _refusal_body(code: RefusalCode) -> bytes:
     return refusal(code).model_dump_json().encode()
 
 
-def _upgrade_answered(answer: bytes) -> Callable[..., object]:
+def _upgrade_answered(answer: bytes) -> _Peer:
     async def peer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         await reader.readuntil(b"\r\n\r\n")
         writer.write(answer)
@@ -130,7 +136,7 @@ def _upgrade_answered(answer: bytes) -> Callable[..., object]:
     return peer
 
 
-async def _outcome_against_raw(peer: Callable[..., object]) -> HearingOutcome | None:
+async def _outcome_against_raw(peer: _Peer) -> HearingOutcome | None:
     server = await asyncio.start_server(peer, LOOPBACK, 0)
     async with server:
         return await outcome_at(server.sockets[0].getsockname()[1])
@@ -304,7 +310,9 @@ def test_a_deadline_below_the_opening_bound_ends_a_stalled_opening_past_deadline
 
     with pytest.MonkeyPatch.context() as patch:
         # The socket's own open timeout must not end the opening before the deadline.
-        patch.setitem(connect.__init__.__kwdefaults__, "open_timeout", 0.2)
+        defaults = connect.__init__.__kwdefaults__
+        assert defaults is not None
+        patch.setitem(defaults, "open_timeout", 0.2)
         elapsed = asyncio.run(scenario())
 
     assert elapsed > STALL_SECONDS
@@ -559,7 +567,7 @@ def test_a_cancel_during_the_close_of_a_service_ignoring_it_ends_the_connection(
 
 def _fails_the_writer(session: HearingSession) -> None:
     # A str is the one input through the public surface that the writer cannot encode.
-    session.send(cast("bytes", "x"))
+    session.send(json.loads('"x"'))
 
 
 @pytest.mark.parametrize(
@@ -856,7 +864,8 @@ def test_a_refused_origin_or_bound_raises_before_the_token_source_is_called(
         return await fixed_tokens()
 
     async def scenario() -> None:
-        async with session_to(origin, SessionScenario(token_source=tokens, **bounds)):
+        scenario = replace(SessionScenario(token_source=tokens), **bounds)
+        async with session_to(origin, scenario):
             pass
 
     attempt = scenario()

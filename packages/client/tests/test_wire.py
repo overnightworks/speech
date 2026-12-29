@@ -2,9 +2,10 @@
 
 import json
 import math
+from typing import TypedDict
 
 import pytest
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from speech_client.wire import (
     AUTHORIZATION_HEADER,
@@ -19,6 +20,7 @@ from speech_client.wire import (
     HearingHealth,
     Language,
     RefusalCode,
+    RequestField,
     ResponseFormat,
     SentenceMarks,
     Sound,
@@ -42,7 +44,7 @@ from speech_client.wire import (
 
 
 @pytest.mark.parametrize("field", ["file", "model", "language", "response_format"])
-def test_refusal_names_a_hearing_request_field(field: str) -> None:
+def test_refusal_names_a_hearing_request_field(field: RequestField) -> None:
     assert refusal(RefusalCode.INVALID_REQUEST, field).error.param == field
 
 
@@ -122,13 +124,20 @@ def test_a_health_answer_ignores_a_key_it_does_not_know() -> None:
     assert Health.model_validate(body) == Health.model_validate(_health_body())
 
 
+_OBJECT = TypeAdapter(dict[str, object])
+
+
+def _replaced(
+    node: dict[str, object], path: tuple[str, ...], value: object
+) -> dict[str, object]:
+    key, *rest = path
+    if rest:
+        value = _replaced(_OBJECT.validate_python(node[key]), tuple(rest), value)
+    return node | {key: value}
+
+
 def _with_value(path: tuple[str, ...], value: object) -> dict[str, object]:
-    body = _health_body()
-    node: dict[str, object] = body
-    for key in path[:-1]:
-        node = node[key]
-    node[path[-1]] = value
-    return body
+    return _replaced(_health_body(), path, value)
 
 
 _BOOLEAN_PATHS = [
@@ -353,8 +362,7 @@ def test_a_health_body_parses_what_a_voice_gives_as_marks() -> None:
 def test_a_gives_marks_flag_that_is_not_a_boolean_is_refused(
     kind: str, value: object
 ) -> None:
-    body = _health_body()
-    body["speaking"]["voices"]["v"]["gives_marks"][kind] = value
+    body = _with_value(("speaking", "voices", "v", "gives_marks", kind), value)
 
     with pytest.raises(ValidationError):
         Health.model_validate(body)
@@ -468,13 +476,19 @@ def test_an_event_keeps_a_word_of_any_script_on_one_ascii_line() -> None:
     assert sent["sounds"] is None
 
 
+class _Exclusion(TypedDict, total=False):
+    exclude_defaults: bool
+    exclude_unset: bool
+    exclude: set[str]
+
+
 @pytest.mark.parametrize(
     "exclusion",
     [{"exclude_defaults": True}, {"exclude_unset": True}, {"exclude": {"estimated"}}],
     ids=["defaults", "unset", "named"],
 )
 def test_a_sound_serializes_when_the_options_already_leave_the_flag_out(
-    exclusion: dict[str, object],
+    exclusion: _Exclusion,
 ) -> None:
     sound = Sound(ipa="a", start=0.0, end=0.05)
 

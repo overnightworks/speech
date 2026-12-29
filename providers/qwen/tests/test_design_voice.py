@@ -16,6 +16,7 @@ from speech_provider_contract import QWEN_ARTIFACTS
 
 from speech_qwen import design_voice
 from speech_qwen.server import WATCH_THREAD_NAME, Server
+from support.import_path import prepend_to_import_path
 
 pytestmark = pytest.mark.integration
 
@@ -56,9 +57,9 @@ class _Started:
     def __init__(self, server: Server, snapshots: _Snapshots) -> None:
         self.server = server
         self.snapshots = snapshots
-        self.commands: list[list[str]] = []
+        self.commands: list[Sequence[str]] = []
 
-    def __call__(self, command: list[str], _socket_path: Path) -> Server:
+    def __call__(self, command: Sequence[str], _socket_path: Path) -> Server:
         self.commands.append(command)
         return self.server
 
@@ -71,11 +72,11 @@ def started(
     deploy_config.parent.mkdir(parents=True)
     deploy_config.write_text("stages: []\n", encoding="utf-8")
     deploy_config.parents[1].joinpath("__init__.py").write_text("raise SystemExit\n")
-    monkeypatch.syspath_prepend(str(tmp_path / "package"))
+    prepend_to_import_path(monkeypatch, tmp_path / "package")
     snapshots = _Snapshots(tmp_path / "checkpoint")
     monkeypatch.setattr("huggingface_hub.snapshot_download", snapshots)
     process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-    server = Server(process, speech_server.server.socket_path)
+    server = Server(process, speech_server.socket_path)
     yield _Started(server, snapshots)
     process.kill()
     process.wait()

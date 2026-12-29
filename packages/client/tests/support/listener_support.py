@@ -20,3 +20,4 @@ class RawListener(Protocol):
         self, answer: Answer | bytes, *later: Answer | bytes
     ) -> AbstractContextManager[tuple[str, list[bytes]]]:
         """Answer one connection per answer and yield the base URL and requests."""
+        ...

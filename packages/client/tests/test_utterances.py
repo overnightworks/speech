@@ -27,6 +27,7 @@ from packages.client.tests.support.utterances_support import (
     Recorder,
     UtteranceDetails,
     UtteranceScenario,
+    asked_input,
     binary_message,
     delta,
     ended_already,
@@ -62,13 +63,13 @@ from speech_client.outcomes import (
     Unreachable,
 )
 from speech_client.realtime_wire import (
+    ErrorEvent,
     FailedEvent,
     ServerEventError,
     SoundName,
     TranscriptFailed,
     error_event,
     item_failure,
-    parse_client_event,
 )
 from speech_client.relay import (
     HOP_FRAME_BYTES,
@@ -149,7 +150,7 @@ def test_the_session_asks_for_sounds_only_when_the_app_passes_on_sound(
 
     (session,) = fake.sessions
     first = session.frames[0]
-    asked_for = parse_client_event(first).session.audio.input.sound_detection
+    asked_for = asked_input(first).sound_detection
     assert (asked_for is not None) is asked
     if not asked:
         assert first == UNASKED_SESSION_UPDATE_DE
@@ -469,7 +470,7 @@ def test_without_on_partial_nothing_of_a_delta_reaches_the_app() -> None:
     ],
 )
 def test_a_failure_event_ends_the_hearing_as_a_service_failure_naming_only_its_code(
-    failure: ServerEvent,
+    failure: TranscriptFailed | ErrorEvent,
 ) -> None:
     recorder = Recorder()
     browser = Browser()

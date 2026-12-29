@@ -14,6 +14,7 @@ from packages.client.tests.support.utterances_support import (
     Recorder,
     UtteranceDetails,
     UtteranceScenario,
+    asked_input,
     binary_message,
     hear,
     hearing,
@@ -73,7 +74,7 @@ def test_the_session_asks_for_sustained_speech_only_when_the_app_passes_the_call
 
     (session,) = fake.sessions
     (first,) = session.frames
-    assert parse_client_event(first).session.audio.input.sustained_speech == ask
+    assert asked_input(first).sustained_speech == ask
     if callback:
         assert b"duration_ms" not in first.encode()
     else:
@@ -91,7 +92,7 @@ def test_a_session_with_both_callbacks_asks_for_sounds_and_sustained_speech() ->
 
     (session,) = fake.sessions
     (first,) = session.frames
-    asked = parse_client_event(first).session.audio.input
+    asked = asked_input(first)
     assert asked.sound_detection == SoundDetection(type="audioset")
     assert asked.sustained_speech == SustainedSpeech()
 
@@ -138,7 +139,7 @@ def test_sustained_speech_the_app_did_not_ask_for_raises_a_server_event_error() 
     assert recorder.got == []
 
 
-async def _unused(_: object) -> None:
+async def _unused(_: object = None) -> None:
     raise AssertionError
 
 
