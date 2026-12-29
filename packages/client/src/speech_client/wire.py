@@ -100,8 +100,8 @@ _MEDIA_TYPES: Final = {
 }
 # The IPTC term id for synthetic audio; never fetched (AI Act Art. 50(2)).
 AI_MARK: Final = (
-    "DigitalSourceType=http://cv.iptc.org/newscodes/"  # NOSONAR(S5332) id, not fetched
-    "digitalsourcetype/trainedAlgorithmicMedia"
+    "DigitalSourceType="
+    "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
 )
 
 
