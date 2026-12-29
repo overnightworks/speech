@@ -260,8 +260,9 @@ def cell_refusals(session: Session) -> None:
         service_group=f"{session.config.identity.service_group}-outside",
     )
     pair = session.pair(outside)
+    no_headers: dict[str, str] = {}
     cases = [
-        ("no token", dict[str, str](), session.speaker.voice, RefusalCode.UNAUTHORIZED),
+        ("no token", no_headers, session.speaker.voice, RefusalCode.UNAUTHORIZED),
         (
             "a token outside the group",
             speech_request_headers(pair),
