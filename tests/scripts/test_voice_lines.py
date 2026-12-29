@@ -30,6 +30,8 @@ if TYPE_CHECKING:
     import hearing_client
     from speech_client.wire import VoiceId
 
+pytestmark = pytest.mark.integration
+
 RATE = 24000
 LOUD = 8000
 VOICE = PIPER_VOICES[0]
