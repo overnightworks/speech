@@ -20,7 +20,7 @@ speech-qwen-design-voice = "speech_qwen.design_voice:main"
 overnightworks-speech-provider-contract = { path = "../provider-contract", editable = true }
 
 [dependency-groups]
-dev = ["pytest==9.2.0", "pytest-cov==7.1.0", "pytest-randomly==5.1.0", "pytest-xdist==3.9.0", "ruff==0.17.8"]
+dev = ["pytest==9.2.0", "pytest-cov==7.1.0", "pytest-randomly==5.1.0", "pytest-xdist==3.9.0", "pyright==1.1.414", "ruff==0.17.8"]
 
 [tool.uv]
 environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
@@ -70,6 +70,20 @@ banned-module-level-imports = [
     "speech_qwen.model",
     "torch",
 ]
+
+[tool.pyright]
+typeCheckingMode = "strict"
+include = [
+    "src/speech_qwen/__init__.py",
+    "src/speech_qwen/__main__.py",
+    "src/speech_qwen/parent_death.py",
+    "tests/conftest.py",
+    "tests/support/worker_harness.py",
+    "tests/test_model_opencv.py",
+]
+extraPaths = ["src", "../provider-contract/src", "tests"]
+venvPath = "."
+venv = ".venv"
 
 [tool.coverage.run]
 branch = true
