@@ -9,6 +9,7 @@ import socketserver
 import subprocess
 import sys
 from pathlib import Path
+from typing import override
 
 parser = argparse.ArgumentParser()
 parser.add_argument("mode", choices=["healthy", "unhealthy", "exits", "stages"])
@@ -60,7 +61,8 @@ if arguments.mode == "stages":
 class Handler(http.server.BaseHTTPRequestHandler):
     """Answers /health, and /noise and /quit for the tests."""
 
-    def log_message(self, *_arguments: object) -> None:
+    @override
+    def log_message(self, format: str, *args: object) -> None:
         """Keep the output free of access logs."""
 
     def do_GET(self) -> None:

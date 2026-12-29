@@ -6,15 +6,19 @@ import http.server
 import json
 import socketserver
 import threading
+from enum import Enum, auto
 from http import HTTPStatus
-from typing import TYPE_CHECKING
-
-from speech_qwen.server import Server
+from typing import TYPE_CHECKING, override
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-HANG_UP = object()
+
+class _Cue(Enum):
+    HANG_UP = auto()
+
+
+HANG_UP = _Cue.HANG_UP
 """A part that makes the server wait for the client to close the connection."""
 
 
@@ -24,17 +28,18 @@ class ScriptedSpeechServer:
     def __init__(self, socket_path: Path) -> None:
         """Listen on `socket_path` and answer with `parts` once a test sets them."""
         self.requests: list[dict[str, object]] = []
-        self.parts: list[bytes | threading.Event | object] = []
+        self.parts: list[bytes | threading.Event | _Cue] = []
         self.status = HTTPStatus.OK
         self.sent = 0
         self.hung_up = threading.Event()
-        self.server = Server(process=None, socket_path=socket_path)
+        self.socket_path = socket_path
         scripted = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
 
-            def log_message(self, *_arguments: object) -> None:
+            @override
+            def log_message(self, format: str, *args: object) -> None:
                 """Keep the test output free of access logs."""
 
             def do_POST(self) -> None:
