@@ -40,7 +40,7 @@ SPEECH_CONFIG_FILE=/absolute/path/to/speech.toml uv run speech-service
   `uv run --locked --no-build --script scripts/build_sound_model.py ~/.cache/frame-mn10`
   (torch CPU, about a minute), or start with `SPEECH_SOUND_EVENTS=false`. The images carry it.
 - **A GPU voice.** Set `SPEECH_PROVIDER_ROOT=$PWD/providers` (absolute), run `uv sync --locked`
-  in `providers/qwen`, fetch again. Qwen runs on `cuda`, reserving 0.45 of it.
+  in `providers/qwen`, fetch again. Qwen runs on `cuda`.
 - **A container.** `Dockerfile` builds the small image: CPU, the Piper voices
   and `small`, all baked in at build, and no caller table. The platform
   (`apps/speech`) deploys it and mounts the table from its ConfigMap.
