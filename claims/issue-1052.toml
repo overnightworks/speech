@@ -1,8 +1,0 @@
-claim_id = "5122a8e3f1264a82a4b6fe076f054971"
-agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
-role = "builder"
-base = "71a0b2e21da27ec8d50282cddc2d9fba41c9617d"
-branch = "claude/issue-1052-the-server-s-application-and-the-hearing"
-scope = ["pyproject.toml", "quality/stubs/faster_whisper", "src/speech_service/__main__.py", "src/speech_service/whisper_hearing.py", "tests/support/tcp_server_support.py", "tests/support/whisper_support.py", "tests/test_main.py", "tests/test_main_serve_lifecycle.py"]
-opened_commit = "4d643e4c8cc002e3bf396586909008ea5d81c70b"
-whole_reason = "Two typed borders of the service that one review left open; each is a few lines."
