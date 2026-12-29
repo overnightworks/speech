@@ -1,0 +1,8 @@
+claim_id = "62e15c9295e84ec1acef58e6face95bd"
+agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
+role = "builder"
+base = "997af771073844885f5db498511d9cfa88f41967"
+branch = "claude/issue-1063-the-wire-route-s-tests-are-strict"
+scope = ["pyproject.toml", "tests"]
+opened_commit = "84e7ab17b79e4bce6e9d4c5cd094d64d13f31ae8"
+whole_reason = "The tests of one route share the same fakes, log reader and page records."
