@@ -38,9 +38,16 @@ def requested_revisions() -> list[str]:
 def download(requested_revisions: list[str]) -> Callable[..., str]:
     """The downloader: it records each revision and writes the files of it."""
 
-    def download(repository: str, *, revision: str, **arguments: object) -> str:
+    def download(
+        repository: str, *, revision: str, cache_dir: Path, allow_patterns: list[str]
+    ) -> str:
         requested_revisions.append(revision)
-        return write_snapshot(repository, revision=revision, **arguments)
+        return write_snapshot(
+            repository,
+            revision=revision,
+            cache_dir=cache_dir,
+            allow_patterns=allow_patterns,
+        )
 
     return download
 

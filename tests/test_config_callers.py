@@ -152,7 +152,7 @@ def test_the_key_set_address_stays_out_of_every_repr() -> None:
 def test_the_configuration_file_must_be_absolute() -> None:
     """WIRE-112: the configuration file must be absolute."""
     with pytest.raises(ValidationError):
-        Settings(config_file="relative.toml")
+        Settings.model_validate({"config_file": "relative.toml"})
 
 
 @pytest.mark.parametrize(

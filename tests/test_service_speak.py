@@ -1,7 +1,7 @@
 """The speaking engines the runtime builds: the local Piper voice and the providers."""
 
 from pathlib import Path
-from types import SimpleNamespace
+from typing import TYPE_CHECKING, override
 
 import numpy as np
 import pytest
@@ -16,7 +16,12 @@ from speech_client.wire import (
 )
 from speech_service.catalogue import Engine
 from speech_service.config import Settings
-from speech_service.espeak_marks import EspeakEvent, EventKind, SentencePass
+from speech_service.espeak_marks import (
+    EspeakEvent,
+    EspeakEvents,
+    EventKind,
+    SentencePass,
+)
 from speech_service.speaking import (
     PiperSpeaking,
     gives_marks,
@@ -24,6 +29,11 @@ from speech_service.speaking import (
     speaking_for_voice,
 )
 from tests.support.piper_support import install_fake_piper
+
+if TYPE_CHECKING:
+    from piper_tts import PiperVoice
+    from piper_tts.config import SynthesisConfig
+    from piper_tts.voice import AudioChunk
 
 pytestmark = pytest.mark.integration
 
@@ -56,12 +66,10 @@ def test_every_qwen_voice_constructs_the_complete_waveform_voice(
 def test_piper_load_requires_local_onnx_and_metadata(tmp_path: Path) -> None:
     loaded: list[Path] = []
 
-    class LocalVoice:
-        config = SimpleNamespace(sample_rate=SAMPLE_RATE)
-
-    def load_voice(onnx: Path) -> LocalVoice:
+    def load_voice(onnx: Path) -> PiperVoice:
         loaded.append(onnx)
-        return LocalVoice()
+        voice, _asked = a_stub_voice()
+        return voice
 
     engine = PiperSpeaking(
         "local-voice",
@@ -102,38 +110,67 @@ SENTENCE_SAMPLES = 400
 SAMPLE_RATE = 1_000
 
 
-def a_chunk(phonemes: list[str]) -> SimpleNamespace:
+def a_chunk(phonemes: list[str]) -> AudioChunk:
     """What Piper yields for one sentence of `phonemes`: 100 samples per token."""
-    audio = np.zeros(SENTENCE_SAMPLES, dtype=np.float32)
-    alignments = [SimpleNamespace(num_samples=100) for _ in range(len(phonemes) + 2)]
-    return SimpleNamespace(
-        audio_int16_bytes=bytes(2 * SENTENCE_SAMPLES),
-        audio_float_array=audio,
+    from piper_tts.voice import AudioChunk, PhonemeAlignment
+
+    alignments = [
+        PhonemeAlignment(phoneme="", phoneme_ids=[], num_samples=100)
+        for _ in range(len(phonemes) + 2)
+    ]
+    return AudioChunk(
+        sample_rate=SAMPLE_RATE,
+        sample_width=2,
+        sample_channels=1,
+        audio_float_array=np.zeros(SENTENCE_SAMPLES, dtype=np.float32),
         phonemes=phonemes,
+        phoneme_ids=[],
         phoneme_alignments=alignments,
     )
 
 
-class StubVoice:
-    """A Piper voice that speaks two sentences and records how it was asked."""
+def a_stub_voice() -> tuple[PiperVoice, list[bool]]:
+    """A voice that speaks two sentences, and whether each ask wanted alignments."""
+    from onnxruntime import InferenceSession
+    from piper_tts import PiperVoice
+    from piper_tts.config import PhonemeType, PiperConfig
 
-    config = SimpleNamespace(sample_rate=SAMPLE_RATE, espeak_voice="de")
+    asked_for_alignments: list[bool] = []
+
+    class NoSession(InferenceSession):
+        def __init__(self) -> None:
+            """Load nothing."""
+
+    class StubVoice(PiperVoice):
+        @override
+        def synthesize(
+            self,
+            text: str,
+            syn_config: SynthesisConfig | None = None,
+            include_alignments: bool = False,
+        ) -> list[AudioChunk]:
+            """Two sentences, `Ja` each."""
+            del text
+            assert syn_config is None
+            asked_for_alignments.append(include_alignments)
+            return [a_chunk(["j", "a", "."]), a_chunk(["j", "a", "."])]
+
+    config = PiperConfig(
+        num_symbols=0,
+        num_speakers=1,
+        sample_rate=SAMPLE_RATE,
+        espeak_voice="de",
+        phoneme_id_map={},
+        phoneme_type=PhonemeType.ESPEAK,
+    )
+    return StubVoice(session=NoSession(), config=config), asked_for_alignments
+
+
+class StubEvents(EspeakEvents):
+    """The passes espeak would give for `Ja. Ja.`."""
 
     def __init__(self) -> None:
-        """Nothing was asked yet."""
-        self.asked_for_alignments: list[bool] = []
-
-    def synthesize(
-        self, text: str, *, include_alignments: bool = False
-    ) -> list[SimpleNamespace]:
-        """Two sentences, `Ja` each."""
-        del text
-        self.asked_for_alignments.append(include_alignments)
-        return [a_chunk(["j", "a", "."]), a_chunk(["j", "a", "."])]
-
-
-class StubEvents:
-    """The passes espeak would give for `Ja. Ja.`."""
+        """Need no bridge: the passes are written here."""
 
     def read(self, text: str, espeak_voice: str, start: int) -> SentencePass:
         """The pass of the sentence at `start`."""
@@ -147,8 +184,8 @@ class StubEvents:
 
 def a_loaded_engine(
     tmp_path: Path, events: StubEvents | None
-) -> tuple[PiperSpeaking, StubVoice]:
-    voice = StubVoice()
+) -> tuple[PiperSpeaking, list[bool]]:
+    voice, asked_for_alignments = a_stub_voice()
     (tmp_path / "local-voice.onnx").touch()
     (tmp_path / "local-voice.onnx.json").touch()
     engine = PiperSpeaking(
@@ -158,7 +195,7 @@ def a_loaded_engine(
         load_events=lambda _voice: events,
     )
     engine.load()
-    return engine, voice
+    return engine, asked_for_alignments
 
 
 @pytest.mark.parametrize("passes", [True, False])
@@ -189,6 +226,8 @@ def test_a_piper_sentence_is_its_audio_then_its_marks_on_one_clock(
     audio_first, marks_first, audio_second, marks_second = items
     assert isinstance(audio_first, bytes)
     assert isinstance(audio_second, bytes)
+    assert isinstance(marks_first, SentenceMarks)
+    assert isinstance(marks_second, SentenceMarks)
     assert [mark.words for mark in (marks_first, marks_second)] == [
         (Word(text="Ja", start_char=0, end_char=2, start=0.1, end=0.3),),
         (Word(text="Ja", start_char=4, end_char=6, start=0.5, end=0.7),),
@@ -213,12 +252,12 @@ def test_a_piper_voice_whose_words_are_off_still_marks_each_sentence_as_null(
 
 def test_the_plain_audio_asks_piper_for_no_alignment(tmp_path: Path) -> None:
     """The audio path pays nothing for marks: no alignment, no espeak pass."""
-    engine, voice = a_loaded_engine(tmp_path, StubEvents())
+    engine, asked_for_alignments = a_loaded_engine(tmp_path, StubEvents())
 
     list(engine.pcm_chunks("Ja. Ja.", "de"))
     list(engine.marked_chunks("Ja. Ja.", "de"))
 
-    assert voice.asked_for_alignments == [False, True]
+    assert asked_for_alignments == [False, True]
 
 
 def test_a_voice_that_is_not_loaded_cannot_speak_with_marks() -> None:

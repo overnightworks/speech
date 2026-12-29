@@ -53,7 +53,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from tests.support.gpu_voice_support import GpuVoiceStage
-    from tests.support.speak_support import WireSettings
+    from tests.support.speak_support import ClientResponse, WireSettings
 
 _LOADING = StageSetup(started=False)
 _SERVING = StageSetup("normal", started=False)
@@ -71,7 +71,9 @@ _SHORT_DRAIN_WAIT: WireSettings = {
 def test_sigterm_during_a_load_refuses_its_waiters_reaps_the_server_and_exits_zero(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def scenario(serving: Serving, stage: GpuVoiceStage) -> tuple[int, list]:
+    async def scenario(
+        serving: Serving, stage: GpuVoiceStage
+    ) -> tuple[int, list[ClientResponse]]:
         async with await serving.start() as client:
             waits = LoadWaits(stage.runtime)
             waiters = [
@@ -231,7 +233,9 @@ def _send_qwen_request(connection: http.client.HTTPConnection) -> None:
     connection.request("POST", SPEECH_PATH, speak_body(VoiceId.RYAN), speak_headers())
 
 
-def _answer(connection: http.client.HTTPConnection) -> tuple[int, dict[str, object]]:
+def _answer(
+    connection: http.client.HTTPConnection,
+) -> tuple[int, dict[str, dict[str, object]]]:
     answer = connection.getresponse()
     return answer.status, json.loads(answer.read())
 
@@ -267,7 +271,7 @@ def test_a_request_the_stop_meets_on_a_kept_alive_connection_is_unavailable_not_
 
     async def scenario(
         serving: Serving, stage: GpuVoiceStage
-    ) -> tuple[int, dict[str, object], int]:
+    ) -> tuple[int, dict[str, dict[str, object]], int]:
         async with await serving.start() as client:
             kept_alive = await asyncio.to_thread(_kept_alive, serving.port)
             streaming = await _load_and_stream(client)

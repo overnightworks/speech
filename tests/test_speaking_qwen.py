@@ -24,6 +24,7 @@ from tests.support.launcher_support import (
     qwen_voice,
     received_requests,
 )
+from tests.support.log_support import log_field
 from tests.support.poll_support import wait_until
 
 pytestmark = pytest.mark.integration
@@ -136,7 +137,7 @@ def test_a_refusal_fails_the_synthesis_and_the_server_and_logs_only_its_status(
     voice.close()
 
     (failed,) = (r for r in caplog.records if r.getMessage() == "synthesis.failed")
-    assert failed.status == HTTPStatus.INTERNAL_SERVER_ERROR
+    assert log_field(failed, "status", int) == HTTPStatus.INTERNAL_SERVER_ERROR
     assert voice.ready is False
     assert "refused" not in "\n".join(
         f"{r.getMessage()} {r.exc_text or ''} {vars(r)}" for r in caplog.records

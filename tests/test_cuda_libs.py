@@ -48,7 +48,7 @@ def site(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
 def test_finds_the_cublas_and_cudnn_library_directories(
     site: Path, *, init_files: bool
 ) -> None:
-    expected = []
+    expected: list[Path] = []
     for package in ("cublas", "cudnn"):
         library = site / "nvidia" / package / "lib"
         library.mkdir(parents=True)

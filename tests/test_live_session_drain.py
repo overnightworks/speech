@@ -238,13 +238,15 @@ def test_the_sessions_have_ended_once_every_place_is_given_back() -> None:
     async def scenario() -> list[bool]:
         hearing = loaded(FakeHearing(), FakeClock())
         places = [hearing.open_session(2), hearing.open_session(2)]
-        assert all(place is not None for place in places)
+        first, second = places
+        assert first is not None
+        assert second is not None
         waiting = asyncio.create_task(hearing.sessions_ended())
         await asyncio.sleep(0)
-        places[0].close()
+        first.close()
         await asyncio.sleep(0)
         after_one = waiting.done()
-        places[1].close()
+        second.close()
         await waiting
         return [after_one, waiting.done()]
 

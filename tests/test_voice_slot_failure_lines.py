@@ -17,6 +17,7 @@ from tests.support.fakes_support import (
     GatedEngine,
     fake_dependencies,
 )
+from tests.support.log_support import log_field
 
 pytestmark = pytest.mark.integration
 
@@ -67,7 +68,9 @@ def test_a_failed_voice_load_is_logged_at_error_with_its_voice(
 
     failed = [record for record in caplog.records if record.getMessage() == _EVENT]
     assert [record.levelno for record in failed] == [logging.ERROR] * len(error_types)
-    assert {record.voice for record in failed} == {VoiceId.THORSTEN.value}
+    assert {log_field(record, "voice", str) for record in failed} == {
+        VoiceId.THORSTEN.value
+    }
     assert [getattr(record, "error_type", None) for record in failed] == error_types
 
 

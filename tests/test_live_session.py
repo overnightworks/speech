@@ -87,7 +87,11 @@ def test_a_question_without_a_commit_is_announced_ended_and_heard_once() -> None
         ItemCreated,
         TranscriptCompleted,
     ]
-    assert len({event.item_id for event in socket.events[1:4]}) == 1
+    item_ids = set[str]()
+    for event in socket.events[1:4]:
+        assert isinstance(event, SpeechStarted | SpeechStopped | AudioCommitted)
+        item_ids.add(event.item_id)
+    assert len(item_ids) == 1
     (completed,) = socket.of_type(TranscriptCompleted)
     assert completed.transcript == HEARD_TEXT
     assert completed.usage.seconds == pytest.approx(QUESTION_WINDOWS * WINDOW_SECONDS)

@@ -149,10 +149,12 @@ def test_a_configured_model_that_was_fetched_is_named_in_health_before_it_loads(
 
 def _fetched_settings(tmp_path: Path, **settings: object) -> Settings:
     hearing_models.fetch_model(HearingModel.SMALL, tmp_path / "hearing", write_snapshot)
-    return Settings(
-        hearing_model=HearingModel.SMALL,
-        huggingface_cache=tmp_path / "hearing",
-        **settings,
+    return Settings.model_validate(
+        {
+            "hearing_model": HearingModel.SMALL,
+            "huggingface_cache": tmp_path / "hearing",
+        }
+        | settings
     )
 
 

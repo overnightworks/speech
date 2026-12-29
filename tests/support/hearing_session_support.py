@@ -3,17 +3,22 @@
 from __future__ import annotations
 
 import struct
+from typing import TYPE_CHECKING
 
 from speech_service.hearing_session import (
     DEFAULT_LIVE_SILENCE_SECONDS,
     HearingSession,
-    SpeechStart,
     TurnEnd,
 )
 from speech_service.pcm import HEARING_SAMPLE_RATE as SAMPLE_RATE
 from speech_service.voice_windows import WINDOW_SAMPLES, WINDOW_SECONDS
 from tests.support.clock_support import FakeClock
 from tests.support.detector_support import LOUD_LEVEL, LevelDetector
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from speech_service.hearing_session import SchedulerEvent
 
 SILENT_WINDOWS = round(DEFAULT_LIVE_SILENCE_SECONDS / WINDOW_SECONDS + 0.5)
 
@@ -46,6 +51,6 @@ def level_session() -> tuple[HearingSession, FakeClock]:
     ), clock
 
 
-def ends(events: list[SpeechStart | TurnEnd]) -> list[TurnEnd]:
+def ends(events: Sequence[SchedulerEvent]) -> list[TurnEnd]:
     """The turn ends among `events`."""
     return [event for event in events if isinstance(event, TurnEnd)]

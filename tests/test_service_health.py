@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from speech_provider_contract import QWEN_SAMPLE_RATE
 
 from shipped_catalogue import PIPER_VOICES
-from speech_client.wire import VOICES, GivesMarks, VoiceHealth, VoiceId
+from speech_client.wire import VOICES, GivesMarks, Health, VoiceHealth, VoiceId
 from speech_service.config import Settings
 from speech_service.service import Runtime
 from tests.support.catalogue_support import piper_table, qwen_table, write_catalogue
@@ -27,13 +27,17 @@ if TYPE_CHECKING:
 CARD_MEMORY_MB = 9
 
 
-def _health_once_started(speaking: FakeSpeaking | None = None) -> dict:
+def _health_once_started(speaking: FakeSpeaking | None = None) -> Health:
     """The body of GET /health over a runtime that has loaded `speaking`."""
     runtime = fake_runtime(
         lambda _voice: speaking or FakeSpeaking(), memory_probe=lambda: CARD_MEMORY_MB
     )
     runtime.load()
-    return TestClient(app_over(runtime)).get("/health").json()
+    served = TestClient(app_over(runtime)).get("/health").json()
+    body = Health.model_validate(served)
+    # The model fills defaults and drops unknown keys; the wire must hold neither.
+    assert body.model_dump(mode="json") == served
+    return body
 
 
 def test_health_answers_while_models_are_not_ready() -> None:
@@ -68,19 +72,19 @@ def test_health_reports_a_voices_sample_rate() -> None:
 
     body = _health_once_started(speaking)
 
-    voice = body["speaking"]["voices"][VoiceId.THORSTEN.value]
-    assert voice["sample_rate"] == QWEN_SAMPLE_RATE
+    voice = body.speaking.voices[VoiceId.THORSTEN.value]
+    assert voice.sample_rate == QWEN_SAMPLE_RATE
 
 
 def test_health_reports_ready_models() -> None:
     """WIRE-124, WIRE-126: health reports ready models."""
     body = _health_once_started()
 
-    voice = body["speaking"]["voices"][VoiceId.THORSTEN.value]
-    assert body["speaking"]["ready"] is True
-    assert voice["ready"] is True
-    assert voice["sample_rate"] == SPEAK_SAMPLE_RATE
-    assert body["card_memory_mb"] == CARD_MEMORY_MB
+    voice = body.speaking.voices[VoiceId.THORSTEN.value]
+    assert body.speaking.ready is True
+    assert voice.ready is True
+    assert voice.sample_rate == SPEAK_SAMPLE_RATE
+    assert body.card_memory_mb == CARD_MEMORY_MB
 
 
 @pytest.mark.parametrize("voice", list(VoiceId))
@@ -122,8 +126,8 @@ def test_health_reports_the_marks_a_voice_gives(
     """WIRE-122, WIRE-125: `gives_marks` says which kinds a voice marks."""
     body = _health_once_started(speaking)
 
-    voice = body["speaking"]["voices"][VoiceId.THORSTEN.value]
-    assert voice["gives_marks"] == {"words": marks, "sounds": marks}
+    voice = body.speaking.voices[VoiceId.THORSTEN.value]
+    assert voice.gives_marks == GivesMarks(words=marks, sounds=marks)
 
 
 def test_a_catalogue_whose_known_ids_carry_other_names_is_shown_in_health(

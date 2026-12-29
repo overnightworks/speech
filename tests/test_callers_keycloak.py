@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import TypeAdapter
 from starlette.status import (
     HTTP_200_OK,
     HTTP_400_BAD_REQUEST,
@@ -55,6 +56,8 @@ pytestmark = [pytest.mark.keycloak, pytest.mark.integration]
 
 SERVICE_GROUP = MINTING.service_group
 APP_GROUP = MINTING.app_group
+_GROUPS = TypeAdapter(set[str])
+_REALM_ACCESS = TypeAdapter(dict[str, list[str]])
 
 
 def test_a_person_token_with_the_scope_carries_the_audience_and_groups() -> None:
@@ -62,7 +65,7 @@ def test_a_person_token_with_the_scope_carries_the_audience_and_groups() -> None
     claims = claims_of(person_token("ann"))
 
     assert MINTING.audience in audiences_of(claims)
-    assert {SERVICE_GROUP, APP_GROUP} <= set(claims["groups"])
+    assert {SERVICE_GROUP, APP_GROUP} <= _GROUPS.validate_python(claims["groups"])
 
 
 def test_a_workload_token_with_the_scope_carries_the_audience_and_the_role() -> None:
@@ -70,7 +73,9 @@ def test_a_workload_token_with_the_scope_carries_the_audience_and_the_role() -> 
     claims = claims_of(workload_token(APP_CLIENT))
 
     assert MINTING.audience in audiences_of(claims)
-    assert WORKLOAD_ROLE in claims["realm_access"]["roles"]
+    assert (
+        WORKLOAD_ROLE in _REALM_ACCESS.validate_python(claims["realm_access"])["roles"]
+    )
 
 
 def test_a_workload_token_asked_without_the_scope_carries_no_audience() -> None:
@@ -183,7 +188,7 @@ def assert_exchanged_for_the_app(subject_token: str, exchanged: str) -> None:
     assert claims["azp"] == APP_CLIENT
     assert claims["sub"] == subject_claims["sub"]
     assert MINTING.audience in audiences_of(claims)
-    assert {SERVICE_GROUP, APP_GROUP} <= set(claims["groups"])
+    assert {SERVICE_GROUP, APP_GROUP} <= _GROUPS.validate_python(claims["groups"])
 
 
 def test_an_agent_token_exchanged_by_its_app_speaks(wire: TestClient) -> None:

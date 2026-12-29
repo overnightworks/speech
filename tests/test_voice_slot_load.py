@@ -45,6 +45,7 @@ from tests.support.launcher_support import (
     wait_for_starts,
 )
 from tests.support.live_support import append, audio, commit, read_event, update
+from tests.support.log_support import log_field
 from tests.support.poll_support import wait_until
 from tests.support.speak_support import (
     SpeakCall,
@@ -327,10 +328,12 @@ def test_a_waiter_of_a_failed_load_is_refused_though_a_retry_loaded_before_it_re
         # failed load resumes only once a ready engine replaced it.
         failed_load = stage.runtime.load_on_demand(VoiceId.RYAN)
         release_load(stage.cache, first, LoadOutcome.EXIT)
+        assert failed_load is not None
         failed_load.result(timeout=SERVER_WAIT_SECONDS)
         retry = stage.runtime.load_on_demand(VoiceId.RYAN)
         _, second = wait_for_starts(stage.cache, 2)
         release_load(stage.cache, second, LoadOutcome.READY)
+        assert retry is not None
         retry.result(timeout=SERVER_WAIT_SECONDS)
         await call.finish()
         return call
@@ -471,6 +474,7 @@ def test_an_offered_voice_whose_files_are_missing_is_refused_and_named_in_the_lo
     with gpu_voice_stage(
         tmp_path, monkeypatch, StageSetup("normal", qwen_installed=missing != "weights")
     ) as stage:
+        assert stage.settings.provider_root is not None
         entrypoint = stage.settings.provider_root / "qwen/.venv/bin"
         (launcher,) = entrypoint.iterdir()
         if missing == "entrypoint":
@@ -484,16 +488,20 @@ def test_an_offered_voice_whose_files_are_missing_is_refused_and_named_in_the_lo
         assert_unavailable(response)
     assert stage.starts() == []
     assert health.speaking.voices[VoiceId.RYAN].ready is False
-    named = QWEN_ARTIFACTS if missing == "weights" else (launcher.name,)
+    named: tuple[str, ...] = (
+        QWEN_ARTIFACTS if missing == "weights" else (launcher.name,)
+    )
     logged = [
         record
         for record in caplog.records
         if record.getMessage() == "voice_files.missing"
-        and record.voice == VoiceId.RYAN.value
+        and log_field(record, "voice", str) == VoiceId.RYAN.value
     ]
     assert logged
-    assert all(record.reason == "not_installed" for record in logged)
-    assert all(record.missing_file_count == len(named) for record in logged)
+    assert all(log_field(record, "reason", str) == "not_installed" for record in logged)
+    assert all(
+        log_field(record, "missing_file_count", int) == len(named) for record in logged
+    )
     assert not any(hasattr(record, "missing_files") for record in logged)
 
 
