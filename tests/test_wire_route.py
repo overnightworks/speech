@@ -56,7 +56,7 @@ from wav_audio import pcm_from_wav, rms
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Generator
 
     from fastapi import FastAPI
 
@@ -516,7 +516,7 @@ def test_speak_close_paths_free_the_gate_for_shutdown(close_path: str) -> None:
     class ClosingPathVoice(FakeSpeaking):
         def pcm_chunks(
             self, text: str, language: str, instructions: str | None = None
-        ) -> Iterator[bytes]:
+        ) -> Generator[bytes]:
             if close_path == "synthesis-error":
                 raise _ResponseBoundaryError
             yield from super().pcm_chunks(text, language, instructions)

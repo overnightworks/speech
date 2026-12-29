@@ -7,11 +7,13 @@ import json
 from typing import TYPE_CHECKING, cast
 
 import pytest
+from pydantic import ValidationError
 
 from tests.support import browser_player_support
 from tests.support.browser_player_support import (
     PAUSED_SOUND,
     Recording,
+    Stage,
     SteppedStage,
     action_times,
     heard_start_of,
@@ -24,6 +26,7 @@ from tests.support.browser_support import AppSide
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
     from pathlib import Path
 
     from playwright.async_api import Page
@@ -81,6 +84,55 @@ def test_the_record_of_a_failed_cell_marks_gaps_repeats_late_starts_and_suspends
     assert pause["pausedAt"] + pause["suspendSeconds"] == pytest.approx(
         pause["suspendedAt"]
     )
+
+
+class AnsweringPage:
+    """A page whose script answers `answer`."""
+
+    def __init__(self, answer: object) -> None:
+        """Keep what the page will answer."""
+        self.answer = answer
+
+    async def evaluate(self, *_: object) -> object:
+        """Answer at once."""
+        return self.answer
+
+
+async def _taken_on_failure(page: AnsweringPage, recording: Recording) -> None:
+    await recording.take_if_none(cast("Page", page))
+
+
+async def _read_by_the_cell(page: AnsweringPage, recording: Recording) -> None:
+    stage = Stage(AppSide.new(), cast("Page", page), "", recording)
+    with pytest.raises(ValidationError):
+        await stage.snapshot()
+
+
+async def _read_by_a_held_step(page: AnsweringPage, recording: Recording) -> None:
+    stage = SteppedStage(AppSide.new(), cast("Page", page), "", recording)
+    wrong, page.answer = page.answer, json.loads(PAUSED_SOUND.read_text())
+    await stage.snapshot()
+    page.answer = wrong
+    with pytest.raises(ValidationError):
+        await stage.stand_still_for(0.1)
+    await recording.take_if_none(cast("Page", page))
+
+
+@pytest.mark.parametrize(
+    "read", [_taken_on_failure, _read_by_the_cell, _read_by_a_held_step]
+)
+def test_the_record_keeps_all_a_page_said_in_a_snapshot_of_another_shape(
+    tmp_path: Path, read: Callable[[AnsweringPage, Recording], Awaitable[None]]
+) -> None:
+    answer = {**json.loads(PAUSED_SOUND.read_text()), "tapRms": "off"}
+    recording = Recording(tmp_path)
+
+    asyncio.run(read(AnsweringPage(answer), recording))
+
+    record = json.loads(recording.write("cell").read_text())
+    assert record["snapshot"] == answer
+    assert record["markers"] is None
+    assert "tapRms" in record["note"]
 
 
 def test_a_cell_that_opened_two_stages_keeps_the_recording_of_each(

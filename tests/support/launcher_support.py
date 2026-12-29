@@ -1,7 +1,7 @@
 """A fake `speech-qwen-server` and the readers of what it observed."""
 
 import ast
-import json
+import inspect
 import os
 import subprocess
 import sys
@@ -9,7 +9,10 @@ import time
 import types
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
+
+from pydantic import TypeAdapter
+from quiet_handler import QuietRequestHandler
 
 from speech_service.provider_process import (
     ProviderId,
@@ -21,6 +24,8 @@ from speech_service.speaking import QwenSpeaking
 from tests.support.poll_support import wait_until
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     import pytest
     from speech_provider_contract import QwenSpeaker
 
@@ -28,6 +33,19 @@ if TYPE_CHECKING:
 
 SERVER_WAIT_SECONDS = 10.0
 _FAKE_LAUNCHER = Path(__file__).with_name("fake_launcher.py")
+_REQUEST = TypeAdapter(dict[str, object])
+
+
+class ServerArguments(TypedDict):
+    """The command line a fake server was started with."""
+
+    expected_parent_pid: int
+    cache: str
+    socket: str
+
+
+# The server's working directory, environment, pid and arguments.
+_OBSERVED = TypeAdapter(tuple[str, dict[str, str], int, ServerArguments])
 
 
 def provider_launcher(root: Path) -> Path:
@@ -49,8 +67,11 @@ def closed_provider(tmp_path: Path, behavior: str = "normal") -> tuple[Path, Pat
     root = tmp_path / "providers"
     entrypoint = provider_launcher(root)
     entrypoint.parent.mkdir(parents=True, exist_ok=True)
+    # The launcher runs from a copy, so it is told where its own import lives.
+    imports = str(Path(inspect.getfile(QuietRequestHandler)).parent)
     entrypoint.write_text(
-        f"#!{sys.executable}\n{_FAKE_LAUNCHER.read_text(encoding='utf-8')}",
+        f"#!{sys.executable}\nimport sys\nsys.path.append({imports!r})\n"
+        f"{_FAKE_LAUNCHER.read_text(encoding='utf-8')}",
         encoding="utf-8",
     )
     entrypoint.chmod(0o700)
@@ -97,7 +118,10 @@ def received_requests(cache: Path) -> list[dict[str, object]]:
     log = cache / "requests"
     if not log.exists():
         return []
-    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    return [
+        _REQUEST.validate_json(line, strict=True)
+        for line in log.read_text(encoding="utf-8").splitlines()
+    ]
 
 
 def wait_for_starts(cache: Path, count: int) -> list[int]:
@@ -194,13 +218,10 @@ def health_deadline_from_scenario(
     )
 
 
-def observed(cache: Path) -> tuple[str, dict[str, str], int, dict[str, str]]:
+def observed(cache: Path) -> tuple[str, dict[str, str], int, ServerArguments]:
     lines = (cache / "server-observed").read_text(encoding="utf-8").splitlines()
-    return (
-        ast.literal_eval(lines[0]),
-        ast.literal_eval(lines[1]),
-        ast.literal_eval(lines[2]),
-        ast.literal_eval(lines[3]),
+    return _OBSERVED.validate_python(
+        tuple(ast.literal_eval(line) for line in lines), strict=True
     )
 
 
@@ -239,7 +260,6 @@ def fail_every_reap(monkeypatch: pytest.MonkeyPatch) -> list[int]:
 
     The returned list fills with the pids of those servers, in start order.
     """
-    real_popen = subprocess.Popen
     started: list[int] = []
 
     class ReapedThenFailing:
@@ -254,10 +274,18 @@ def fail_every_reap(monkeypatch: pytest.MonkeyPatch) -> list[int]:
             message = "cleanup failed after reap"
             raise RuntimeError(message)
 
-    def popen(*arguments: object, **keywords: object) -> ReapedThenFailing:
-        process = real_popen(*arguments, **keywords)
-        started.append(process.pid)
-        return ReapedThenFailing(process)
+    def noted[**P](
+        spawn: Callable[P, subprocess.Popen[bytes]],
+    ) -> Callable[P, ReapedThenFailing]:
+        def popen(*arguments: P.args, **keywords: P.kwargs) -> ReapedThenFailing:
+            process = spawn(*arguments, **keywords)
+            started.append(process.pid)
+            return ReapedThenFailing(process)
 
-    monkeypatch.setattr("speech_service.provider_process.subprocess.Popen", popen)
+        return popen
+
+    monkeypatch.setattr(
+        "speech_service.provider_process.subprocess.Popen",
+        noted(subprocess.Popen[bytes]),
+    )
     return started

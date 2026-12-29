@@ -53,6 +53,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from tests.support.gpu_voice_support import GpuVoiceStage
+    from tests.support.speak_support import WireSettings
 
 _LOADING = StageSetup(started=False)
 _SERVING = StageSetup("normal", started=False)
@@ -62,7 +63,9 @@ _DRAIN_BOUND_SECONDS = 1.0
 _SHORT_DRAIN = StageSetup(
     "normal", started=False, drain_turn_seconds=_DRAIN_BOUND_SECONDS / 2
 )
-_SHORT_DRAIN_WAIT = {"hearing_final_wait_seconds": _DRAIN_BOUND_SECONDS / 2}
+_SHORT_DRAIN_WAIT: WireSettings = {
+    "hearing_final_wait_seconds": _DRAIN_BOUND_SECONDS / 2
+}
 
 
 def test_sigterm_during_a_load_refuses_its_waiters_reaps_the_server_and_exits_zero(

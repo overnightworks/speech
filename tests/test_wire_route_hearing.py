@@ -4,7 +4,7 @@ import asyncio
 import logging
 import time
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Unpack
 
 import pytest
 from fastapi.testclient import TestClient
@@ -75,13 +75,16 @@ if TYPE_CHECKING:
 
     from speech_service.admission_gate import Lease
     from speech_service.service import Runtime
+    from tests.support.speak_support import WireSettings
 
 SHORT_WAIT_SECONDS = 0.2
 UNREADABLE_FORM = "the form cannot be read"
 ENGLISH = {"model": MODEL, "language": Language.EN.value}
 
 
-def _client(engine: FakeHearing | None = None, **settings: float) -> TestClient:
+def _client(
+    engine: FakeHearing | None = None, **settings: Unpack[WireSettings]
+) -> TestClient:
     return TestClient(app_over(hear_runtime(engine or FakeHearing()), **settings))
 
 
@@ -228,7 +231,7 @@ def _hold_the_decode(runtime: Runtime) -> None:
 def test_a_caller_without_tokens_is_told_so_before_anything_else(
     body: bytes,
     engine: FakeHearing | None,
-    settings: dict[str, float],
+    settings: WireSettings,
     arrange: Callable[[Runtime], None] | None,
 ) -> None:
     """WIRE-29, WIRE-30, WIRE-97: a caller without tokens is told so first."""

@@ -73,7 +73,7 @@ markers = [
     "browser: drives Chromium against the built browser package",
     "integration: reaches an adapter, a server, a process, a socket or a model",
 ]
-pythonpath = [".", "scripts"]
+pythonpath = [".", "scripts", "providers/qwen/tests/support"]
 testpaths = ["tests", "packages/client/tests"]
 
 [tool.pyright]
@@ -86,10 +86,7 @@ include = [
     "scripts",
     "src",
     "tests/conftest.py",
-    "tests/fixtures/image/inspect_image.py",
-    "tests/fixtures/image/key_server.py",
-    "tests/fixtures/image/reach.py",
-    "tests/fixtures/image/tmp_usage.py",
+    "tests/fixtures",
     "tests/scripts/conftest.py",
     "tests/scripts/test_check_release.py",
     "tests/scripts/test_generate_browser_wire.py",
@@ -98,25 +95,7 @@ include = [
     "tests/scripts/test_proof_runtime_card.py",
     "tests/scripts/test_prove_speech.py",
     "tests/scripts/test_wav_audio.py",
-    "tests/support/catalogue_support.py",
-    "tests/support/clock_support.py",
-    "tests/support/detector_support.py",
-    "tests/support/elapsed_support.py",
-    "tests/support/hear_support.py",
-    "tests/support/hearing_health_support.py",
-    "tests/support/hearing_session_support.py",
-    "tests/support/live_support.py",
-    "tests/support/nvidia_support.py",
-    "tests/support/piper_support.py",
-    "tests/support/poll_support.py",
-    "tests/support/process_state.py",
-    "tests/support/script_support.py",
-    "tests/support/serve_support.py",
-    "tests/support/speaking_health_support.py",
-    "tests/support/sustained_support.py",
-    "tests/support/tone_support.py",
-    "tests/support/transcription_support.py",
-    "tests/support/whisper_support.py",
+    "tests/support",
     "tests/test_admission_gate.py",
     "tests/test_admission_gate_finals.py",
     "tests/test_card.py",
@@ -138,13 +117,17 @@ include = [
     "tests/test_provider_process_environment.py",
     "tests/test_recording.py",
     "tests/test_sound_events.py",
+    "tests/test_voice_slot_close.py",
     "tests/test_voice_slot_warm_up.py",
+    "tests/test_voices_configured.py",
     "tests/test_voices_gpu_image.py",
     "tests/test_whisper_hearing.py",
+    "tests/test_wire_route_browser_player_heard.py",
     "tests/test_wire_route_browser_player_support.py",
     "tests/test_wire_route_hearing_places.py",
+    "tests/test_wire_route_voices.py",
 ]
-extraPaths = ["src", "packages/client/src", "providers/provider-contract/src", "scripts"]
+extraPaths = ["src", "packages/client/src", "providers/provider-contract/src", "scripts", "providers/qwen/tests/support"]
 executionEnvironments = [
     { root = "packages/client/tests", extraPaths = ["packages/client/tests", "packages/client/src", "."] },
 ]

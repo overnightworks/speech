@@ -22,7 +22,7 @@ from tests.support.poll_support import poll
 from tests.support.serve_support import serve_runtime
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
     from speech_client.wire import Language
     from speech_service.service import Runtime
@@ -48,7 +48,7 @@ class HeldSpeaking(FakeSpeaking):
 
     def pcm_chunks(
         self, text: str, language: str, instructions: str | None = None
-    ) -> Iterator[bytes]:
+    ) -> Generator[bytes]:
         """The first chunk at once, the rest once released."""
         chunks = super().pcm_chunks(text, language, instructions)
         yield next(chunks)

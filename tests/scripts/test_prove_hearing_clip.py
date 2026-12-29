@@ -20,7 +20,7 @@ from wav_audio import pcm_from_wav
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Generator
     from pathlib import Path
     from typing import Any
 
@@ -39,7 +39,7 @@ class SpeakingARecording(FakeSpeaking):
 
     def pcm_chunks(
         self, text: str, language: str, instructions: str | None = None
-    ) -> Iterator[bytes]:
+    ) -> Generator[bytes]:
         """The recording in one chunk, whatever the request."""
         del text, language, instructions
         yield SPEECH_PCM

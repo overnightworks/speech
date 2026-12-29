@@ -10,7 +10,7 @@ from tests.support.script_support import script_module
 from tests.support.tcp_server_support import serving_over_tcp
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
 
     from proof_identity import ProofIdentity
     from proof_minting import Minting
@@ -22,7 +22,7 @@ CLIENT = script_module("hearing_client")
 @asynccontextmanager
 async def service_of(
     runtime: Runtime, minting: Minting, identity: ProofIdentity
-) -> AsyncIterator[object]:
+) -> AsyncGenerator[object]:
     """The proof's `Service` for `runtime`, served to callers trusting `minting`."""
     callers = callers_trusting(identity.configuration_path, minting)
     async with serving_over_tcp(runtime, callers) as server:
