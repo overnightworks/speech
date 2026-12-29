@@ -1,0 +1,8 @@
+claim_id = "e7c4ab16accf44db9451c0b1b6158656"
+agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
+role = "builder"
+base = "5d183c08f65a6ef8ac928cc81c3667c94dad3fa9"
+branch = "claude/issue-1065-the-remaining-tests-are-strict-and-the-l"
+scope = ["pyproject.toml", "tests"]
+opened_commit = "60bbff1f0eb7ef6d830eb56cebcf9bef98909ce9"
+whole_reason = "The last files of one directory, whose tests share the same fakes."
