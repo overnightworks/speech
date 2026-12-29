@@ -214,6 +214,8 @@ convention = "google"
 "tests/test_service_hearing.py" = ["TID253"]
 "tests/test_voice_activity.py" = ["TID253"]
 "tests/test_whisper_hearing_language.py" = ["TID253"]
+# A stub is never loaded, so what it imports costs nothing at a start.
+"quality/stubs/**" = ["TID253"]
 # Asserts are the tests' checks; a test function's name is its documentation.
 # The tests start the service and the servers as subprocesses with fixed argv.
 "tests/**" = ["S101", "S603", "D103"]
