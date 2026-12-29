@@ -7,14 +7,17 @@ kept, so the record of a failed cell holds all the page said.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Annotated, NotRequired, TypedDict
 
-from pydantic import ConfigDict, TypeAdapter, with_config
+from pydantic import ConfigDict, Strict, TypeAdapter, with_config
 
 if TYPE_CHECKING:
     from playwright.async_api import Page
 
-PAGE_RECORD = ConfigDict(extra="allow")
+# Strict: a mistyped value fails the read instead of being converted.
+PAGE_RECORD = ConfigDict(extra="allow", strict=True)
+# A page's pair arrives as a list, which strict mode would not take for a tuple.
+_Pair = Annotated[tuple[float, float], Strict(strict=False)]
 
 
 @with_config(PAGE_RECORD)
@@ -143,8 +146,8 @@ class PlayerSnapshot(TypedDict):
     endedAtAction: list[str | None] | None
     playedSeries: list[float]
     heardOnsets: list[float]
-    heardPeaks: list[tuple[float, float]]
-    heardSpikes: list[tuple[float, float]]
+    heardPeaks: list[_Pair]
+    heardSpikes: list[_Pair]
     contextAtAction: float | None
     actions: list[Action]
     ramps: list[Ramp]
