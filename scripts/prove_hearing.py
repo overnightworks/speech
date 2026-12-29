@@ -645,10 +645,10 @@ def recorded_failures(stages: Mapping[str, dict[str, object]]) -> list[str]:
 def record_writer(
     arguments: argparse.Namespace,
     record: dict[str, object],
+    models: dict[str, object],
+    stages: Mapping[str, dict[str, object]],
 ) -> Callable[[], None]:
     """A save that recomputes `not_measured` and `complete` before each write."""
-    models = cast("dict[str, object]", record["models"])
-    stages = {name: cast("dict[str, object]", record[name]) for name in CARD_STAGES}
 
     def save() -> None:
         unmeasured = figures.not_measured(required_models(arguments), models, stages)
@@ -677,7 +677,7 @@ def prove(arguments: argparse.Namespace) -> None:
         "models": models,
         **stages,
     }
-    save = record_writer(arguments, record)
+    save = record_writer(arguments, record, models, stages)
     save()
     try:
         clips = measure_models(arguments, models, save)
