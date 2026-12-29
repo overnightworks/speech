@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 from urllib.parse import urlencode
 
-from pydantic import ConfigDict, TypeAdapter, with_config
+from pydantic import TypeAdapter, with_config
 
 from tests.support.browser_support import (
     MESSAGING_HOP_PATH,
@@ -20,6 +20,7 @@ from tests.support.browser_support import (
     stand_in_app,
 )
 from tests.support.hear_support import FakeHearing
+from tests.support.player_snapshot_support import PAGE_RECORD
 from tests.support.tcp_server_support import serving_asgi, serving_over_tcp
 from tests.support.transcription_support import hear_runtime
 
@@ -36,10 +37,8 @@ FRAMES_BEFORE_STOP = 3
 # The page passes `onMessage`, and the app's route writes messages of its own.
 MESSAGING = {"hop": MESSAGING_HOP_PATH, "messages": "1"}
 
-_KEEP_ADDED_KEYS = ConfigDict(extra="allow")
 
-
-@with_config(_KEEP_ADDED_KEYS)
+@with_config(PAGE_RECORD)
 class MessageRecord(TypedDict):
     """One message the page's `onMessage` was handed."""
 
@@ -48,7 +47,7 @@ class MessageRecord(TypedDict):
     bytes: NotRequired[list[int]]
 
 
-@with_config(_KEEP_ADDED_KEYS)
+@with_config(PAGE_RECORD)
 class CaptureEnd(TypedDict):
     """How the capture ended."""
 
@@ -58,7 +57,7 @@ class CaptureEnd(TypedDict):
     failure: NotRequired[str]
 
 
-@with_config(_KEEP_ADDED_KEYS)
+@with_config(PAGE_RECORD)
 class CaptureSeen(TypedDict):
     """What `tests/fixtures/browser/capture_page.js` keeps in `window.capturePage`."""
 

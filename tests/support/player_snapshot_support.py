@@ -14,10 +14,10 @@ from pydantic import ConfigDict, TypeAdapter, with_config
 if TYPE_CHECKING:
     from playwright.async_api import Page
 
-_KEEP_ADDED_KEYS = ConfigDict(extra="allow")
+PAGE_RECORD = ConfigDict(extra="allow")
 
 
-@with_config(_KEEP_ADDED_KEYS)
+@with_config(PAGE_RECORD)
 class SoundStart(TypedDict):
     """Where a sound started on the context's clock."""
 
@@ -25,7 +25,7 @@ class SoundStart(TypedDict):
     onThePlayersContext: bool
 
 
-@with_config(_KEEP_ADDED_KEYS)
+@with_config(PAGE_RECORD)
 class PageSound(TypedDict):
     """One sound the app handed to the player."""
 
@@ -40,7 +40,7 @@ class PageSound(TypedDict):
     start: SoundStart | None
 
 
-@with_config(_KEEP_ADDED_KEYS)
+@with_config(PAGE_RECORD)
 class LogEntry(TypedDict):
     """A sound's start or end as the page was told of it."""
 
@@ -51,7 +51,7 @@ class LogEntry(TypedDict):
 
 
 # A connection between two audio nodes; `from` is a keyword, so no class syntax.
-Edge = with_config(_KEEP_ADDED_KEYS)(
+Edge = with_config(PAGE_RECORD)(
     TypedDict(
         "Edge",
         {"from": int, "fromKind": str, "to": int | None, "toKind": str},
@@ -59,10 +59,10 @@ Edge = with_config(_KEEP_ADDED_KEYS)(
 )
 
 # The span of the context's clock in which the page's task was blocked.
-Stall = with_config(_KEEP_ADDED_KEYS)(TypedDict("Stall", {"from": float, "to": float}))
+Stall = with_config(PAGE_RECORD)(TypedDict("Stall", {"from": float, "to": float}))
 
 
-@with_config(_KEEP_ADDED_KEYS)
+@with_config(PAGE_RECORD)
 class ByteLengths(TypedDict):
     """The length of bytes the page handed over, before and after."""
 
@@ -70,7 +70,7 @@ class ByteLengths(TypedDict):
     after: int | None
 
 
-@with_config(_KEEP_ADDED_KEYS)
+@with_config(PAGE_RECORD)
 class ScheduledChunk(TypedDict):
     """A source's start call: when it plays and for how long."""
 
@@ -78,7 +78,7 @@ class ScheduledChunk(TypedDict):
     seconds: float
 
 
-@with_config(_KEEP_ADDED_KEYS)
+@with_config(PAGE_RECORD)
 class Action(TypedDict):
     """A switch of the app and when it was thrown."""
 
@@ -86,7 +86,7 @@ class Action(TypedDict):
     at: float
 
 
-@with_config(_KEEP_ADDED_KEYS)
+@with_config(PAGE_RECORD)
 class Ramp(TypedDict):
     """A ramp of the player's volume."""
 
@@ -94,7 +94,7 @@ class Ramp(TypedDict):
     endsAt: float
 
 
-@with_config(_KEEP_ADDED_KEYS)
+@with_config(PAGE_RECORD)
 class StateChange(TypedDict):
     """A state the context entered."""
 
@@ -102,7 +102,7 @@ class StateChange(TypedDict):
     at: float
 
 
-@with_config(_KEEP_ADDED_KEYS)
+@with_config(PAGE_RECORD)
 class PauseAtResult(TypedDict):
     """How a `pauseAt` ended."""
 
@@ -110,7 +110,7 @@ class PauseAtResult(TypedDict):
     playedSeconds: NotRequired[float]
 
 
-@with_config(_KEEP_ADDED_KEYS)
+@with_config(PAGE_RECORD)
 class PauseAtCall(TypedDict):
     """A `pauseAt` the app threw."""
 
@@ -120,7 +120,7 @@ class PauseAtCall(TypedDict):
     resolvedAt: float | None
 
 
-@with_config(_KEEP_ADDED_KEYS)
+@with_config(PAGE_RECORD)
 class PlayerSnapshot(TypedDict):
     """What the page saw, at one instant of the context's clock."""
 
@@ -161,7 +161,7 @@ class PlayerSnapshot(TypedDict):
     hasBeenActive: bool
 
 
-@with_config(_KEEP_ADDED_KEYS)
+@with_config(PAGE_RECORD)
 class StepReply(TypedDict):
     """The frames the stepped context has rendered, at its rate."""
 
