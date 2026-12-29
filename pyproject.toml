@@ -195,8 +195,8 @@ runtime-evaluated-decorators = ["fastapi.FastAPI.get", "fastapi.FastAPI.post"]
 runtime-evaluated-base-classes = ["pydantic.BaseModel", "pydantic_settings.BaseSettings"]
 
 [tool.ruff.lint.flake8-tidy-imports]
-# Piper stays unloaded until the process holds it.
-banned-module-level-imports = ["piper_tts"]
+# These are heavy and load only once a voice or hearing needs them, inside a function.
+banned-module-level-imports = ["ctranslate2", "faster_whisper", "models", "onnxruntime", "piper_tts", "torch"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 # Piper 1.9 keeps `piper` as a deprecated alias of `piper_tts`.
@@ -206,6 +206,14 @@ banned-module-level-imports = ["piper_tts"]
 convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
+# A script or a test that needs a heavy library may load it at its start. Files
+# are named one by one: where TID253 is off, ruff also refuses the import of a
+# listed library inside a function (PLC0415).
+"scripts/hold_card.py" = ["TID253"]
+"tests/support/whisper_support.py" = ["TID253"]
+"tests/test_service_hearing.py" = ["TID253"]
+"tests/test_voice_activity.py" = ["TID253"]
+"tests/test_whisper_hearing_language.py" = ["TID253"]
 # Asserts are the tests' checks; a test function's name is its documentation.
 # The tests start the service and the servers as subprocesses with fixed argv.
 "tests/**" = ["S101", "S603", "D103"]

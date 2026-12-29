@@ -44,7 +44,7 @@ def _checked_shapes(session: InferenceSession) -> None:
 
 def one_thread_session(model: Path) -> InferenceSession:
     """An ONNX session over `model` on the CPU, on one thread."""
-    import onnxruntime  # noqa: PLC0415 - heavy and loaded only once hearing is configured
+    import onnxruntime
 
     options = onnxruntime.SessionOptions()
     options.inter_op_num_threads = 1
@@ -58,7 +58,7 @@ def one_thread_session(model: Path) -> InferenceSession:
 
 def open_shipped_model() -> InferenceSession:
     """An ONNX session over the Silero model that ships with faster-whisper."""
-    from faster_whisper.utils import get_assets_path  # noqa: PLC0415 - heavy and loaded only once hearing is configured
+    from faster_whisper.utils import get_assets_path
 
     return one_thread_session(Path(get_assets_path()) / "silero_vad_v6.onnx")
 

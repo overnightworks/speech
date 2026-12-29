@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from faster_whisper.tokenizer import Tokenizer
+from .tokenizer import Tokenizer
 
 class Segment:
     text: str

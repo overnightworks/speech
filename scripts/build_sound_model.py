@@ -62,8 +62,10 @@ import numpy as np
 
 # onnxruntime reads the switch at import: set after it, its telemetry still connects.
 os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
-
-import onnxruntime
+# Loaded at the start, so a broken install fails before any download. An import
+# statement is refused here: TID253 stays on for the function imports of torch
+# and models (PLC0415).
+onnxruntime = importlib.import_module("onnxruntime")
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -218,8 +220,8 @@ def class_names(source: Path) -> list[str]:
 def pytorch_model(source: Path) -> PredictionsWrapper:
     """The repository's model with its checkpoint, mel front end included."""
     sys.path.insert(0, str(source))
-    import models.prediction_wrapper as wrapper  # noqa: PLC0415 - the source path is added just above
-    from models.frame_mn.Frame_MN_wrapper import FrameMNWrapper  # noqa: PLC0415 - the source path is added just above
+    import models.prediction_wrapper as wrapper
+    from models.frame_mn.Frame_MN_wrapper import FrameMNWrapper
 
     # The repository reads its checkpoint folder from a module constant, and
     # prints its network and its checkpoint where it builds them.
@@ -234,7 +236,7 @@ def pytorch_model(source: Path) -> PredictionsWrapper:
 
 def convert(model: PredictionsWrapper, onnx: Path) -> None:
     """Export the model's scores for one window to `onnx`."""
-    import torch  # noqa: PLC0415 - only the conversion and its check need it
+    import torch
 
     class Scores(torch.nn.Module):
         def forward(self, window: torch.Tensor) -> torch.Tensor:
@@ -287,7 +289,7 @@ def worst_difference(
     model: PredictionsWrapper, onnx: Path, windows: list[Samples], labels: int
 ) -> float:
     """The largest score difference between the ONNX and the PyTorch model."""
-    import torch  # noqa: PLC0415 - torch stays lazy
+    import torch
 
     options = onnxruntime.SessionOptions()
     options.log_severity_level = 4

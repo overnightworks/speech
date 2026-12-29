@@ -586,7 +586,8 @@ def test_the_private_hop_codes_lie_in_the_private_range() -> None:
     private = [code for code in HopClose if code is not HopClose.NORMAL]
 
     assert private
-    assert all(4000 <= code <= 4999 for code in private)  # noqa: PLR2004 - RFC 6455
+    left_to_applications_by_rfc_6455 = range(4000, 5000)
+    assert all(code in left_to_applications_by_rfc_6455 for code in private)
 
 
 def test_the_relay_needs_no_starlette_to_be_imported() -> None:
