@@ -399,7 +399,7 @@ async def hear_utterances(
 ) -> UtteranceOutcome:
     """Hear `browser`'s audio at `service`; see the module."""
     on_moment = _moment_callback(callbacks)
-    session = HearingSession(
+    hearing_session = HearingSession(
         service,
         opening,
         traceparent=traceparent,
@@ -410,10 +410,12 @@ async def hear_utterances(
     )
     on_event = _Mapping(callbacks).on_event
     try:
-        with (callbacks.moments or SustainMoments()).running(session.sustain_from_now):
+        with (callbacks.moments or SustainMoments()).running(
+            hearing_session.sustain_from_now
+        ):
             return await relay(
                 browser,
-                session,
+                hearing_session,
                 app_ended=callbacks.ended,
                 on_event=(
                     on_event
