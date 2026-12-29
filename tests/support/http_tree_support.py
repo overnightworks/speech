@@ -13,6 +13,8 @@ import struct
 import threading
 from typing import TYPE_CHECKING, override
 
+from quiet_handler import QuietRequestHandler
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Sequence
     from pathlib import Path
@@ -68,7 +70,7 @@ def _send_half_a_body(handler: http.server.BaseHTTPRequestHandler) -> None:
     handler.wfile.write(b"half")
 
 
-class _Counting(http.server.SimpleHTTPRequestHandler):
+class _Counting(QuietRequestHandler, http.server.SimpleHTTPRequestHandler):
     """Serves the tree and notes each path it answered."""
 
     requests: list[str]
@@ -84,10 +86,6 @@ class _Counting(http.server.SimpleHTTPRequestHandler):
     @override
     def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
         self.requests.append(self.path)
-
-    @override
-    def log_message(self, format: str, *args: object) -> None:
-        """Keep stderr to the client under test."""
 
 
 @contextlib.contextmanager

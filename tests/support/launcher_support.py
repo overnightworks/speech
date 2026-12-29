@@ -1,6 +1,7 @@
 """A fake `speech-qwen-server` and the readers of what it observed."""
 
 import ast
+import inspect
 import os
 import subprocess
 import sys
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
 
 from pydantic import TypeAdapter
+from quiet_handler import QuietRequestHandler
 
 from speech_service.provider_process import (
     ProviderId,
@@ -65,8 +67,11 @@ def closed_provider(tmp_path: Path, behavior: str = "normal") -> tuple[Path, Pat
     root = tmp_path / "providers"
     entrypoint = provider_launcher(root)
     entrypoint.parent.mkdir(parents=True, exist_ok=True)
+    # The launcher runs from a copy, so it is told where its own import lives.
+    imports = str(Path(inspect.getfile(QuietRequestHandler)).parent)
     entrypoint.write_text(
-        f"#!{sys.executable}\n{_FAKE_LAUNCHER.read_text(encoding='utf-8')}",
+        f"#!{sys.executable}\nimport sys\nsys.path.append({imports!r})\n"
+        f"{_FAKE_LAUNCHER.read_text(encoding='utf-8')}",
         encoding="utf-8",
     )
     entrypoint.chmod(0o700)
