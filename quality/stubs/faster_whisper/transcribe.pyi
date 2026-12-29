@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 from faster_whisper.tokenizer import Tokenizer
 
-@dataclass
 class Segment:
     text: str
     avg_logprob: float
@@ -47,6 +46,7 @@ class WhisperModel:
         self,
         model_size_or_path: str,
         device: str = "auto",
+        *,
         compute_type: str = "default",
         cpu_threads: int = 0,
         local_files_only: bool = False,
