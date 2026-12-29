@@ -52,6 +52,7 @@ class _ServerMessages:
     _SYNC_TAIL = b"\x00\x00\xff\xff"
     _TEXT = 0x1
     _COMPRESSED = 0x40
+    _SHORT_HEADER_BYTES = 2
     _LENGTH_16_BITS = 126
     _LENGTH_64_BITS = 127
 
@@ -79,17 +80,17 @@ class _ServerMessages:
 
     def _take_frame(self) -> tuple[int, bytes] | None:
         buffer = self._buffer
-        if len(buffer) < 2:  # noqa: PLR2004 - the two header bytes
+        if len(buffer) < self._SHORT_HEADER_BYTES:
             return None
-        length, offset = buffer[1] & 0x7F, 2
+        length, offset = buffer[1] & 0x7F, self._SHORT_HEADER_BYTES
         if length == self._LENGTH_16_BITS:
             offset = 4
         elif length == self._LENGTH_64_BITS:
             offset = 10
         if len(buffer) < offset:
             return None
-        if offset > 2:  # noqa: PLR2004 - an extended length follows
-            length = int.from_bytes(buffer[2:offset])
+        if offset > self._SHORT_HEADER_BYTES:
+            length = int.from_bytes(buffer[self._SHORT_HEADER_BYTES : offset])
         if len(buffer) < offset + length:
             return None
         self._buffer = buffer[offset + length :]

@@ -143,8 +143,8 @@ def test_a_drain_reopens_at_the_same_origin_with_the_same_update() -> None:
         Reconnected,
         SessionCreated,
     ]
-    assert len(updates) == 2  # noqa: PLR2004 - the drained session and its successor
-    assert updates[1] == updates[0]
+    drained, successor = updates
+    assert successor == drained
 
 
 @pytest.mark.parametrize(

@@ -111,8 +111,8 @@ class HearingLibraries:
 def installed_libraries() -> HearingLibraries:
     """The installed faster-whisper and CTranslate2, imported only now."""
     prepare_cuda_libraries()
-    import ctranslate2  # noqa: PLC0415 - heavy and loaded only once hearing is configured
-    from faster_whisper import WhisperModel  # noqa: PLC0415 - as above
+    import ctranslate2
+    from faster_whisper import WhisperModel
 
     return HearingLibraries(
         WhisperModel,
@@ -139,7 +139,7 @@ def _decode_options(suppress_tokens: list[int] | None) -> TranscriptionOptions:
     its skip of a window as no speech, which `_heard` applies. A fresh
     object for every decode, because `generate_segments` rewrites its clip timestamps.
     """
-    from faster_whisper.transcribe import TranscriptionOptions  # noqa: PLC0415 - as above
+    from faster_whisper.transcribe import TranscriptionOptions
 
     return TranscriptionOptions(
         beam_size=1,
@@ -263,9 +263,9 @@ class WhisperHearing:
         from that pass and the decode reuses its output. A window that is no speech
         by its measures adds no words.
         """
-        from faster_whisper.audio import pad_or_trim  # noqa: PLC0415 - as above
-        from faster_whisper.tokenizer import Tokenizer  # noqa: PLC0415 - as above
-        from faster_whisper.transcribe import (  # noqa: PLC0415 - as above
+        from faster_whisper.audio import pad_or_trim
+        from faster_whisper.tokenizer import Tokenizer
+        from faster_whisper.transcribe import (
             get_suppressed_tokens,
         )
 

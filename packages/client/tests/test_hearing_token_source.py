@@ -76,7 +76,7 @@ def test_the_source_is_awaited_before_every_opening_and_its_tokens_travel() -> N
 
     calls, sent = asyncio.run(scenario())
 
-    assert calls == len(sent) == 2  # noqa: PLR2004 - the opening and the reopening
+    assert calls == len(sent)
     assert sent == [
         ("workload-1", "Bearer person-1"),
         ("workload-2", "Bearer person-2"),
