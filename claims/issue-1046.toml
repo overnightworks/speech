@@ -1,8 +1,0 @@
-claim_id = "53766ccdf7d547ae828ad98065d169bb"
-agent = "Claude b369204a-3685-49a6-9a49-70afd14e40c0"
-role = "builder"
-base = "b86d6a05c2dc95d6b337a7169d263dc70d79dc2e"
-branch = "claude/issue-1046-the-scripts-are-strict"
-scope = ["pyproject.toml", "quality/stubs", "scripts", "tests"]
-opened_commit = "d6b214123cd3e3ab197d5ef8acf6e6befccb5848"
-whole_reason = "The scripts import each other, so completing one signature moves findings in the next."
