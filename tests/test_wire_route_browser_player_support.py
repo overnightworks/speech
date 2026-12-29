@@ -98,23 +98,36 @@ class AnsweringPage:
         return self.answer
 
 
-async def _taken_on_failure(page: Page, recording: Recording) -> None:
-    await recording.take_if_none(page)
+async def _taken_on_failure(page: AnsweringPage, recording: Recording) -> None:
+    await recording.take_if_none(cast("Page", page))
 
 
-async def _read_by_the_cell(page: Page, recording: Recording) -> None:
+async def _read_by_the_cell(page: AnsweringPage, recording: Recording) -> None:
+    stage = Stage(AppSide.new(), cast("Page", page), "", recording)
     with pytest.raises(ValidationError):
-        await Stage(AppSide.new(), page, "", recording).snapshot()
+        await stage.snapshot()
 
 
-@pytest.mark.parametrize("read", [_taken_on_failure, _read_by_the_cell])
+async def _read_by_a_held_step(page: AnsweringPage, recording: Recording) -> None:
+    stage = SteppedStage(AppSide.new(), cast("Page", page), "", recording)
+    wrong, page.answer = page.answer, json.loads(PAUSED_SOUND.read_text())
+    await stage.snapshot()
+    page.answer = wrong
+    with pytest.raises(ValidationError):
+        await stage.stand_still_for(0.1)
+    await recording.take_if_none(cast("Page", page))
+
+
+@pytest.mark.parametrize(
+    "read", [_taken_on_failure, _read_by_the_cell, _read_by_a_held_step]
+)
 def test_the_record_keeps_all_a_page_said_in_a_snapshot_of_another_shape(
-    tmp_path: Path, read: Callable[[Page, Recording], Awaitable[None]]
+    tmp_path: Path, read: Callable[[AnsweringPage, Recording], Awaitable[None]]
 ) -> None:
     answer = {**json.loads(PAUSED_SOUND.read_text()), "tapRms": "off"}
     recording = Recording(tmp_path)
 
-    asyncio.run(read(cast("Page", AnsweringPage(answer)), recording))
+    asyncio.run(read(AnsweringPage(answer), recording))
 
     record = json.loads(recording.write("cell").read_text())
     assert record["snapshot"] == answer

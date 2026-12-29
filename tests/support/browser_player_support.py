@@ -57,7 +57,6 @@ from tests.support.player_snapshot_support import (
     parse_snapshot,
     play_sounds,
     read_condition,
-    read_snapshot,
     read_step,
     snapshot_answer,
 )
@@ -250,6 +249,20 @@ class Stage:
         """
         await self.page.goto(f"{self.base_url}/player.html?{urlencode(query)}")
 
+    async def _read_snapshot(self, *, keep: bool = False) -> PlayerSnapshot:
+        """The page's snapshot now, its answer kept for the record when `keep`.
+
+        An answer of another shape is always kept: it is what failed the cell.
+        """
+        answer = await snapshot_answer(self.page)
+        if keep:
+            self.recording.seen = answer
+        try:
+            return parse_snapshot(answer)
+        except ValidationError:
+            self.recording.seen = answer
+            raise
+
     async def activate(self) -> None:
         """Click once, which gives the page user activation."""
         await self.page.click("#click")
@@ -289,9 +302,7 @@ class Stage:
 
         Each sound is reported at most once each way, its start before its end.
         """
-        answer = await snapshot_answer(self.page)
-        self.recording.seen = answer
-        seen = parse_snapshot(answer)
+        seen = await self._read_snapshot(keep=True)
         assert seen["errors"] == []
         for sound in seen["sounds"]:
             assert sound["startedCount"] <= 1
@@ -337,7 +348,7 @@ class SteppedStage(Stage):
         # Paused from the start: a timer fires only as the stage runs the clock.
         await self.page.clock.pause_at(1)
         await super().open(**query)
-        seen = await read_snapshot(self.page)
+        seen = await self._read_snapshot()
         self.stepping.sample_rate = seen["sampleRate"]
         self.stepping.quantum_frames = seen["renderQuantumFrames"]
 
@@ -406,7 +417,7 @@ class SteppedStage(Stage):
         page schedules at that time starts one frame later.
         """
         rate, size = self.stepping.sample_rate, self.stepping.quantum_frames
-        now = (await read_snapshot(self.page))["contextNow"]
+        now = (await self._read_snapshot())["contextNow"]
         here = round(now * rate)
         frame = here + (quanta + 1) * size
         while (frame / rate) * rate <= frame:
@@ -418,7 +429,7 @@ class SteppedStage(Stage):
 
         A paused or closed context renders nothing, whatever the stage steps.
         """
-        before = (await read_snapshot(self.page))["contextNow"]
+        before = (await self._read_snapshot())["contextNow"]
         frames = await self.step_for(seconds)
         assert frames == round(before * self.stepping.sample_rate), (
             f"the context ran on from {before} s to {frames} frames"
@@ -452,7 +463,7 @@ class SteppedStage(Stage):
         The decode is the page's own work and needs no page time, so the player holds
         the decoded sound when the call returns, wherever the stage steps next.
         """
-        decoded = (await read_snapshot(self.page))["decodesSettled"]
+        decoded = (await self._read_snapshot())["decodesSettled"]
         await self.prepare_bytes(route, route)
         [sound] = await self.hand_over(bytes_of(route))
         await self.until(f"s.decodesSettled > {decoded}")

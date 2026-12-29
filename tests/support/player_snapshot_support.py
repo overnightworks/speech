@@ -191,11 +191,6 @@ def parse_snapshot(answer: object) -> PlayerSnapshot:
     return _SNAPSHOT.validate_python(answer)
 
 
-async def read_snapshot(page: Page) -> PlayerSnapshot:
-    """The page's snapshot now."""
-    return parse_snapshot(await snapshot_answer(page))
-
-
 async def read_step(page: Page, quanta: int) -> StepReply:
     """Render `quanta` render quanta on the page's stepped context."""
     return _STEP_REPLY.validate_python(
