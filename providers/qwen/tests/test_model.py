@@ -43,16 +43,6 @@ def _hub_finds(monkeypatch: pytest.MonkeyPatch, snapshot: Path) -> None:
     monkeypatch.setattr("huggingface_hub.snapshot_download", snapshot_download)
 
 
-def _command(
-    model: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> list[str]:
-    """Return the command for the fake package and a snapshot the Hub finds."""
-    _fake_vllm_omni(tmp_path)
-    prepend_to_import_path(monkeypatch, tmp_path)
-    _hub_finds(monkeypatch, tmp_path)
-    return model.pinned_server_command(tmp_path, tmp_path / "server.sock")
-
-
 def test_the_command_serves_the_pinned_local_snapshot_on_the_given_socket(
     model: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
