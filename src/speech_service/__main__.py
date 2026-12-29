@@ -13,7 +13,7 @@ import threading
 import time
 from concurrent.futures import Future
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Protocol
 
 import uvicorn
 from logline import configure
@@ -57,6 +57,21 @@ class _ServiceServer(uvicorn.Server):
         yield
 
 
+class ControlServer(Protocol):
+    """The server the service runs: what the serve loop and its stop use of one."""
+
+    @property
+    def should_exit(self) -> bool:
+        """Whether the server has been told to end."""
+        ...
+
+    @should_exit.setter
+    def should_exit(self, value: bool) -> None: ...
+
+    async def serve(self, *, sockets: list[socket.socket] | None = None) -> None:
+        """Serve on `sockets` until `should_exit` is set."""
+
+
 def build_server(app: ASGIApp) -> uvicorn.Server:
     """Build the uvicorn server for the control application."""
     return _ServiceServer(uvicorn.Config(app, log_config=None))
@@ -76,7 +91,7 @@ class StopPolicy:
     install_signals: Callable[[asyncio.Event], None] = install_stop_signals
     grace_seconds: float = _CLOSE_GRACE_SECONDS
     abort: Callable[[int], object] = os._exit
-    make_server: Callable[[ASGIApp], uvicorn.Server] = build_server
+    make_server: Callable[[ASGIApp], ControlServer] = build_server
 
 
 def main() -> None:
@@ -199,7 +214,7 @@ class _Stopping:
     """What the stop winds down."""
 
     runtime: Runtime
-    server: uvicorn.Server
+    server: ControlServer
     server_task: asyncio.Task[None]
     loader: asyncio.Task[None]
     settings: Settings

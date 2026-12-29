@@ -8,10 +8,11 @@ import os
 import threading
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING
 
 import jwt
 import pytest
+from quiet_handler import QuietRequestHandler
 
 import contract_client
 import proof_runtime
@@ -179,7 +180,7 @@ SHORT_FORMAT_WAV = (
 SILENT_WAV = wav_header(SPEAK_SAMPLE_RATE) + b"\x00\x00" * 4
 
 
-class _RecordedPost(http.server.BaseHTTPRequestHandler):
+class _RecordedPost(QuietRequestHandler, http.server.BaseHTTPRequestHandler):
     """A request the recording server answered, with the body it carried."""
 
     body: bytes = b""
@@ -213,10 +214,6 @@ def _recording_speech_service(
             if answer:
                 self.wfile.write(b"%x\r\n%b\r\n" % (len(answer), answer))
             self.wfile.write(b"0\r\n\r\n")
-
-        @override
-        def log_message(self, format: str, *args: object) -> None:
-            del format, args
 
     server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)

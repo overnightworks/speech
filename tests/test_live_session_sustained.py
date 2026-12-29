@@ -315,7 +315,7 @@ def test_the_event_is_sent_while_a_decode_is_held() -> None:
     """WIRE-175: the event waits for no decode."""
     voiced_before_the_decode = 15
 
-    async def scenario() -> tuple[list[object], list[type[ServerEvent]]]:
+    async def scenario() -> tuple[list[SpeechSustained], list[SpeechSustained]]:
         engine = FakeHearing(hold=True)
         session, socket, _, _ = await asking({"duration_ms": 800}, engine)
         await session.on_message(append(voice("v" * voiced_before_the_decode)))
@@ -351,7 +351,9 @@ def test_one_echo_carries_the_sound_ask_and_the_applied_duration(
     socket = asyncio.run(scenario())
 
     (echo,) = socket.of_type(SessionUpdated)
-    assert echo.session.audio.input.sound_detection.model_dump() == ASK_FOR_SOUNDS
+    detection = echo.session.audio.input.sound_detection
+    assert detection is not None
+    assert detection.model_dump() == ASK_FOR_SOUNDS
     assert echo.session.audio.input.sustained_speech == SustainedSpeech(
         duration_ms=FOUR_TENTHS_MS
     )

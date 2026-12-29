@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from pydantic import TypeAdapter
 from speech_provider_contract import QwenSpeaker
 
 from speech_client.wire import Language, VoiceId
@@ -45,6 +46,7 @@ from tests.support.launcher_support import (
     provider_server,
     qwen_voice,
     release_load,
+    replace_spawned,
     wait_for_starts,
 )
 from tests.support.poll_support import poll
@@ -57,6 +59,7 @@ if TYPE_CHECKING:
 
 _SCRATCH_VARIABLES = ("NUMBA_CACHE_DIR", "TMPDIR", "HOME")
 _OWNER = "speech_service.provider_process"
+_COMMAND = TypeAdapter(list[str])
 
 
 def _finishes_within_timeout(target: Callable[[], object]) -> bool:
@@ -100,16 +103,15 @@ def test_the_server_starts_from_a_load_thread_that_ends_and_keeps_serving(
     cublas.mkdir(parents=True)
     monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
     monkeypatch.setenv("PATH", "parent-executable-search-path")
-    real_popen = subprocess.Popen
     launches: list[tuple[list[str], dict[str, object]]] = []
 
-    def recording_popen(
-        arguments: list[str], **keywords: object
+    def record(
+        process: subprocess.Popen[bytes], keywords: dict[str, object]
     ) -> subprocess.Popen[bytes]:
-        launches.append((arguments, keywords))
-        return real_popen(arguments, **keywords)
+        launches.append((_COMMAND.validate_python(process.args), keywords))
+        return process
 
-    monkeypatch.setattr(f"{_OWNER}.subprocess.Popen", recording_popen)
+    replace_spawned(monkeypatch, record)
     server = provider_process(root, cache)
 
     assert _finishes_within_timeout(server.load)
@@ -138,8 +140,8 @@ def test_the_server_starts_from_a_load_thread_that_ends_and_keeps_serving(
 def test_each_server_keeps_its_state_in_a_private_directory_gone_once_reaped(
     tmp_path: Path, behavior: str
 ) -> None:
-    caches = []
-    servers = []
+    caches: list[Path] = []
+    servers: list[ProviderProcess] = []
     for name in ("first", "second"):
         root, cache = closed_provider(tmp_path / name, behavior)
         servers.append(provider_process(root, cache))
@@ -160,7 +162,7 @@ def test_each_start_listens_on_a_fresh_socket_in_a_directory_only_its_user_enter
     tmp_path: Path,
 ) -> None:
     root, cache = closed_provider(tmp_path)
-    sockets = []
+    sockets: list[Path] = []
     for _ in range(2):
         server = provider_process(root, cache)
         server.load()
@@ -365,7 +367,6 @@ def test_a_real_child_is_reaped_when_the_owner_fails_after_the_spawn(
     fatal = threading.Event()
     server = provider_server(tmp_path, "term-resistant")
     server.set_fatal_callback(fatal.set)
-    real_popen = subprocess.Popen
     started: list[int] = []
 
     class WithoutStderr:
@@ -377,13 +378,14 @@ def test_a_real_child_is_reaped_when_the_owner_fails_after_the_spawn(
         def __getattr__(self, name: str) -> object:
             return getattr(self._child, name)
 
-    def recording_popen(*arguments: object, **keywords: object) -> WithoutStderr:
-        child = real_popen(*arguments, **keywords)
+    def record(
+        child: subprocess.Popen[bytes], _keywords: dict[str, object]
+    ) -> WithoutStderr:
         started.append(child.pid)
         return WithoutStderr(child)
 
     monkeypatch.setattr(f"{_OWNER}.TERMINATE_GRACE_SECONDS", 0.05)
-    monkeypatch.setattr(f"{_OWNER}.subprocess.Popen", recording_popen)
+    replace_spawned(monkeypatch, record)
     with pytest.raises(RuntimeError, match="speech provider failed"):
         server.load()
     assert fatal.wait(timeout=5)
@@ -500,6 +502,7 @@ def test_the_server_outlives_a_load_thread_and_dies_with_the_service_process(
         stdout=subprocess.PIPE,
         text=True,
     ) as service:
+        assert service.stdout is not None
         server_pid = int(service.stdout.readline())
         survived_the_load_thread = not has_ended(server_pid, within=0.5)
 

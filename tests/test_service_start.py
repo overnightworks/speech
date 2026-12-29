@@ -308,7 +308,7 @@ def test_shutdown_during_the_start_load_leaves_later_voices_and_hearing_unloaded
 
 def test_a_failing_voice_leaves_the_later_ones_unbuilt_and_closes_the_earlier() -> None:
     events: list[str] = []
-    built: dict[VoiceId, SpeakingEngine] = {}
+    built: dict[VoiceId, _ClosableSpeaking] = {}
 
     def build(voice: VoiceId) -> SpeakingEngine:
         built[voice] = _ClosableSpeaking(fail=voice is VoiceId.NORMAN)

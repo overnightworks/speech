@@ -1,5 +1,7 @@
 """C2's scheduling at its boundaries, with an injected clock and a level detector."""
 
+from typing import TYPE_CHECKING
+
 import pytest
 
 from speech_service.hearing_session import (
@@ -35,6 +37,9 @@ from tests.support.hearing_session_support import (
 
 BYTES_PER_SECOND = SAMPLE_RATE * BYTES_PER_SAMPLE
 PRE_ROLL_MS = int(PRE_ROLL_SECONDS * 1000)
+
+if TYPE_CHECKING:
+    from speech_service.hearing_session import SchedulerEvent
 
 
 def test_speech_starts_a_turn_once_it_is_confirmed_at_the_first_window_of_it() -> None:
@@ -218,7 +223,7 @@ def test_a_chunking_of_the_audio_does_not_change_its_turns() -> None:
 
     for size in (1, 333, WINDOW_SAMPLES * 2, 1999):
         session, _ = level_session()
-        events: list[SpeechStart | TurnEnd] = []
+        events: list[SchedulerEvent] = []
         for start in range(0, len(audio), size):
             events += session.add(audio[start : start + size])
         assert events == expected
@@ -283,10 +288,12 @@ def test_a_commit_ends_the_open_turn_at_once_for_the_client() -> None:
 
     ended = session.commit()
 
+    assert ended is not None
+    assert ended.voiced_seconds == pytest.approx(20 * WINDOW_SECONDS)
     assert ended == TurnEnd(
         pcm=speech(20),
         end_ms=round(20 * WINDOW_SECONDS * 1000),
-        voiced_seconds=pytest.approx(20 * WINDOW_SECONDS),
+        voiced_seconds=ended.voiced_seconds,
         ended_by=TurnEndedBy.CLIENT,
     )
 

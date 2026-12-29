@@ -14,6 +14,7 @@ from speech_service.failures import (
     failure_fields,
     payload_free_chain,
 )
+from tests.support.log_support import log_field
 
 _SENTENCE = "Ein Satz, den nur der Aufrufer kennt"
 
@@ -43,12 +44,13 @@ def _logged(caplog: pytest.LogCaptureFixture, error: Exception) -> str:
     (record,) = caplog.records
     assert not hasattr(record, "failure_chain")
     assert record.getMessage() == "speaking.failed"
-    assert record.error_type == type(error).__name__
+    assert log_field(record, "error_type", str) == type(error).__name__
     return _rendered_exception(record)
 
 
 def _rendered_exception(record: logging.LogRecord) -> str:
     """The chain note logline renders under the message-free exception's type."""
+    assert record.exc_info is not None
     rendered = logging.Formatter().formatException(record.exc_info)
     return rendered.split("\n", 1)[1]
 
@@ -103,7 +105,7 @@ def test_an_error_code_is_labelled_only_when_it_is_a_bounded_int(
     caplog: pytest.LogCaptureFixture, error_code: object, suffix: str
 ) -> None:
     error = RuntimeError(_SENTENCE)
-    error.error_code = error_code
+    vars(error)["error_code"] = error_code
 
     lines = _logged(caplog, _raised(error)).split("\n")
 
@@ -177,4 +179,4 @@ def test_a_failure_logs_the_chain_once_as_a_message_free_exception(
     assert formatted.count("builtins.KeyError") == 1
     assert _SENTENCE not in formatted
     assert _SENTENCE not in vars(record).get("exc_text", "")
-    assert record.error_type == "KeyError"
+    assert log_field(record, "error_type", str) == "KeyError"

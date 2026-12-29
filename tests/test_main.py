@@ -6,7 +6,6 @@ import logging
 import os
 import signal
 import socket
-import subprocess
 import threading
 import traceback
 from typing import TYPE_CHECKING
@@ -33,18 +32,20 @@ from tests.support.launcher_support import (
     closed_provider,
     provider_launcher,
     release_load,
+    replace_spawned,
     server_starts,
 )
+from tests.support.log_support import log_field
 from tests.support.serve_support import RecordedStops, serve_runtime
 from tests.support.tcp_server_support import free_loopback_port, listens_on
 
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
+    import subprocess
     from collections.abc import Callable, Coroutine
     from pathlib import Path
 
-    import uvicorn
     from starlette.types import ASGIApp
 
     from speech_service.service import Runtime
@@ -52,8 +53,8 @@ if TYPE_CHECKING:
 
 def _serving_settings(directory: Path, **changes: object) -> Settings:
     """Settings that start `serve` in `directory` with a valid caller configuration."""
-    return Settings(
-        **{
+    return Settings.model_validate(
+        {
             "port": free_loopback_port(),
             "config_file": write_caller_configuration(directory),
         }
@@ -81,13 +82,13 @@ class _HealthServer:
         release: threading.Event,
         observed: dict[str, object],
     ) -> None:
-        self._app: object | None = None
+        self._app: ASGIApp | None = None
         self._started = started
         self._release = release
         self._observed = observed
         self.should_exit = False
 
-    def use(self, app: object) -> None:
+    def use(self, app: ASGIApp) -> None:
         self._app = app
 
     async def serve(self, *, sockets: list[socket.socket] | None = None) -> None:
@@ -160,7 +161,7 @@ class _StoppedOnceReady(_ShutdownOnlyServer):
 def _serve_until_it_ends(
     settings: Settings,
     runtime: Runtime,
-    make_server: Callable[[ASGIApp], uvicorn.Server],
+    make_server: Callable[[ASGIApp], __main__.ControlServer],
 ) -> int:
     """Serve `runtime` on `make_server`'s server with no signal installed."""
     stop = StopPolicy(install_signals=RecordedStops(), make_server=make_server)
@@ -195,7 +196,7 @@ def test_the_process_writes_its_ready_and_stop_lines(
     events = _events(caplog)
     assert events.index("process.ready") < events.index("process.stopped")
     (stopped,) = [r for r in caplog.records if r.getMessage() == "process.stopped"]
-    assert stopped.exit_code == 0
+    assert log_field(stopped, "exit_code", int) == 0
 
 
 def test_failed_loader_stops_the_server_and_closes_the_listener(tmp_path: Path) -> None:
@@ -226,9 +227,9 @@ def test_an_offered_piper_voice_without_its_files_ends_the_start_naming_the_voic
 
     assert outcome == 1
     (missing,) = [r for r in caplog.records if r.getMessage() == "voice_files.missing"]
-    assert missing.voice == VoiceId.NORMAN.value
-    assert missing.reason == "not_installed"
-    assert missing.missing_file_count > 0
+    assert log_field(missing, "voice", str) == VoiceId.NORMAN.value
+    assert log_field(missing, "reason", str) == "not_installed"
+    assert log_field(missing, "missing_file_count", int) > 0
     assert not hasattr(missing, "hint")
     assert not listens_on(settings.port)
 
@@ -267,10 +268,10 @@ def test_shutdown_closes_a_pending_real_adapter_before_awaiting_its_load(
     spawned = threading.Event()
     closed = threading.Event()
     runtime, cache = _runtime_over_observed_engine(tmp_path, closed)
-    real_popen = subprocess.Popen
 
-    def observed_popen(*args: object, **kwargs: object) -> subprocess.Popen:
-        process = real_popen(*args, **kwargs)
+    def note_the_spawn(
+        process: subprocess.Popen[bytes], _keywords: dict[str, object]
+    ) -> subprocess.Popen[bytes]:
         spawned.set()
         return process
 
@@ -286,9 +287,7 @@ def test_shutdown_closes_a_pending_real_adapter_before_awaiting_its_load(
     # Only a missing close would need it: the load then waits for its release.
     watchdog = threading.Timer(5, release_the_load)
 
-    monkeypatch.setattr(
-        "speech_service.provider_process.subprocess.Popen", observed_popen
-    )
+    replace_spawned(monkeypatch, note_the_spawn)
 
     watchdog.start()
     try:
@@ -362,7 +361,7 @@ def test_orchestrator_serves_health_from_its_loading_runtime(tmp_path: Path) -> 
         memory_probe=lambda: card_memory_mb,
     )
 
-    def healthy_server(app: object) -> _HealthServer:
+    def healthy_server(app: ASGIApp) -> _HealthServer:
         server = _HealthServer(started=started, release=release, observed=observed)
         server.use(app)
         return server
@@ -421,9 +420,11 @@ def _signalled_stop(
     """
     runtime = fake_runtime(hearing=hearing)
     settings = _serving_settings(tmp_path, hearing_final_wait_seconds=0.05)
-    served = dataclasses.replace(
-        policy, make_server=lambda _app: _SignalledServer(after)
-    )
+
+    def signalled_server(_app: ASGIApp) -> _SignalledServer:
+        return _SignalledServer(after)
+
+    served = dataclasses.replace(policy, make_server=signalled_server)
     return serve_runtime(settings, runtime, served)
 
 
@@ -554,7 +555,7 @@ def test_serve_exits_nonzero_naming_the_address_before_any_runtime_work(
 
     assert outcome == 1
     (record,) = [r for r in caplog.records if r.getMessage() == "listener.failed"]
-    assert record.port == port
+    assert log_field(record, "port", int) == port
     assert not hasattr(record, "host")
 
 

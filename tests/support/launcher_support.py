@@ -274,18 +274,34 @@ def fail_every_reap(monkeypatch: pytest.MonkeyPatch) -> list[int]:
             message = "cleanup failed after reap"
             raise RuntimeError(message)
 
-    def noted[**P](
+    def note(
+        process: subprocess.Popen[bytes], _keywords: dict[str, object]
+    ) -> ReapedThenFailing:
+        started.append(process.pid)
+        return ReapedThenFailing(process)
+
+    replace_spawned(monkeypatch, note)
+    return started
+
+
+def replace_spawned[Spawned](
+    monkeypatch: pytest.MonkeyPatch,
+    replacement: Callable[[subprocess.Popen[bytes], dict[str, object]], Spawned],
+) -> None:
+    """Hand the service `replacement`'s answer for each server it starts from now on.
+
+    `replacement` gets the started process and the keywords it was started with.
+    """
+
+    def wrapped[**P](
         spawn: Callable[P, subprocess.Popen[bytes]],
-    ) -> Callable[P, ReapedThenFailing]:
-        def popen(*arguments: P.args, **keywords: P.kwargs) -> ReapedThenFailing:
-            process = spawn(*arguments, **keywords)
-            started.append(process.pid)
-            return ReapedThenFailing(process)
+    ) -> Callable[P, Spawned]:
+        def popen(*arguments: P.args, **keywords: P.kwargs) -> Spawned:
+            return replacement(spawn(*arguments, **keywords), keywords)
 
         return popen
 
     monkeypatch.setattr(
         "speech_service.provider_process.subprocess.Popen",
-        noted(subprocess.Popen[bytes]),
+        wrapped(subprocess.Popen[bytes]),
     )
-    return started

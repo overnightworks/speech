@@ -29,6 +29,7 @@ from tests.support.launcher_support import (
     qwen_voice,
     wait_for_starts,
 )
+from tests.support.log_support import log_field
 
 pytestmark = pytest.mark.integration
 
@@ -59,7 +60,8 @@ def _ended_records(
     return [
         record
         for record in caplog.records
-        if record.getMessage() == "provider.exited" and phase in (None, record.phase)
+        if record.getMessage() == "provider.exited"
+        and phase in (None, log_field(record, "phase", str))
     ]
 
 
@@ -109,8 +111,8 @@ def test_a_launcher_failing_to_import_logs_its_exit_status_and_notes_the_module(
     server.close()
 
     (ended,) = _ended_records(caplog, "before_ready")
-    assert ended.exit_status == 1
-    assert ended.reason == ProviderStartFailure.EXITED
+    assert log_field(ended, "exit_status", int) == 1
+    assert log_field(ended, "reason", str) == ProviderStartFailure.EXITED
     assert (
         "ModuleNotFoundError: No module named 'module_that_is_not_installed'"
         in _failure_text(failed.value)
@@ -141,7 +143,7 @@ def test_a_server_writing_without_end_cannot_grow_the_note_without_limit(
     server.close()
 
     (ended,) = _ended_records(caplog, "before_ready")
-    assert ended.reason == ProviderStartFailure.STDERR_OVERSIZED
+    assert log_field(ended, "reason", str) == ProviderStartFailure.STDERR_OVERSIZED
     assert len(_failure_text(failed.value)) < written // 4
     assert "ROOT CAUSE" not in _failure_text(failed.value)
 
@@ -164,7 +166,7 @@ def test_a_server_stopped_by_the_service_before_it_answers_logs_a_failed_start_r
         loading.join(timeout=5)
 
     (ended,) = _ended_records(caplog, "before_ready")
-    assert ended.reason == ProviderStartFailure.START_FAILED
+    assert log_field(ended, "reason", str) == ProviderStartFailure.START_FAILED
 
 
 def _load_quietly(server: ProviderProcess) -> None:
@@ -218,4 +220,4 @@ def test_a_server_that_dies_after_ready_logs_its_exit_status_and_no_sentence(
 
     assert _SENTENCE not in _logged_everywhere(caplog)
     (ended,) = _ended_records(caplog, "after_ready")
-    assert ended.exit_status == 1
+    assert log_field(ended, "exit_status", int) == 1

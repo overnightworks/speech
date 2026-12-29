@@ -1,8 +1,11 @@
 """Silero over a session's audio: the shipped model, window by window."""
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 import pytest
 from faster_whisper.vad import get_vad_model
+from onnxruntime import InferenceSession
 
 from speech_service.hearing_session import (
     DEFAULT_LIVE_SILENCE_SECONDS,
@@ -22,6 +25,12 @@ from wav_audio import pcm_from_wav
 
 pytestmark = pytest.mark.integration
 
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    import numpy.typing as npt
+    from onnxruntime import NodeArg, RunOptions
+
 MIN_VOICED_SECONDS = 0.5
 LEAD_MS = 900
 
@@ -33,7 +42,7 @@ def detectors() -> SileroDetectors:
     return loaded
 
 
-def _pcm(samples: np.ndarray) -> bytes:
+def _pcm(samples: npt.NDArray[np.float32 | np.float64]) -> bytes:
     return np.clip(samples, -32768, 32767).astype("<i2").tobytes()
 
 
@@ -76,7 +85,7 @@ def test_two_streams_do_not_share_their_state(detectors: SileroDetectors) -> Non
     first, second = detectors.open(), detectors.open()
 
     first.probabilities(_noise(0.5, 3000))
-    interleaved = []
+    interleaved: list[float] = []
     for start in range(0, len(speech), 3200):
         interleaved += second.probabilities(speech[start : start + 3200])
         first.probabilities(_noise(0.1, 3000))
@@ -125,11 +134,14 @@ def test_loud_noise_opens_no_turn(detectors: SileroDetectors) -> None:
     assert events == []
 
 
-class _OtherModel:
-    def get_inputs(self) -> list[object]:
+class _OtherModel(InferenceSession):
+    def __init__(self) -> None:
+        pass
+
+    def get_inputs(self) -> list[NodeArg]:
         return []
 
-    def get_outputs(self) -> list[object]:
+    def get_outputs(self) -> list[NodeArg]:
         return []
 
 
@@ -140,20 +152,30 @@ def test_a_model_of_another_shape_fails_the_load() -> None:
         other.load()
 
 
-class _TwoProbabilitiesPerWindow:
+class _TwoProbabilitiesPerWindow(InferenceSession):
     """The shipped model's shapes, answering two probabilities for one window."""
 
     def __init__(self) -> None:
         self._shipped = open_shipped_model()
 
-    def get_inputs(self) -> list[object]:
+    def get_inputs(self) -> Sequence[NodeArg]:
         return self._shipped.get_inputs()
 
-    def get_outputs(self) -> list[object]:
+    def get_outputs(self) -> Sequence[NodeArg]:
         return self._shipped.get_outputs()
 
-    def run(self, *arguments: object) -> list[np.ndarray]:
-        probabilities, hidden, cell = self._shipped.run(*arguments)
+    def run(
+        self,
+        output_names: Sequence[str] | None,
+        input_feed: Mapping[str, npt.NDArray[np.generic]],
+        run_options: RunOptions | None = None,
+    ) -> list[npt.NDArray[np.generic]]:
+        probabilities, hidden, cell = self._shipped.run(
+            output_names, input_feed, run_options
+        )
+        assert isinstance(probabilities, np.ndarray)
+        assert isinstance(hidden, np.ndarray)
+        assert isinstance(cell, np.ndarray)
         return [np.repeat(probabilities, 2), hidden, cell]
 
 

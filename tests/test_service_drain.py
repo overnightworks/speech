@@ -79,7 +79,7 @@ from wav_audio import pcm_from_wav
 pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Iterator
+    from collections.abc import AsyncGenerator, Callable, Iterator
 
     from websockets.asyncio.client import ClientConnection
 
@@ -161,7 +161,9 @@ def pair(tmp_path: Path) -> Iterator[_Pair]:
 
 
 async def _received(connection: ClientConnection) -> ServerEvent:
-    return read_event(await asyncio.wait_for(connection.recv(), _WAIT_SECONDS))
+    text = await asyncio.wait_for(connection.recv(), _WAIT_SECONDS)
+    assert isinstance(text, str)
+    return read_event(text)
 
 
 async def _until_closed(
@@ -265,7 +267,7 @@ def test_a_stopped_process_finishes_its_turn_and_stream_while_another_takes_work
 def test_a_stopped_process_closes_an_idle_session_at_once(pair: _Pair) -> None:
     """WIRE-146: a session with no open turn closes 1012 when the process is stopped."""
 
-    async def scenario() -> tuple[list[dict[str, object]], int, int]:
+    async def scenario() -> tuple[list[ServerEvent], int, int]:
         hearing = await _open_session(pair, pair.first_port)
         pair.first.send_signal(signal.SIGTERM)
         events, code = await _until_closed(hearing)
@@ -291,11 +293,19 @@ def _transcribe(pair: _Pair, port: int) -> tuple[int, dict[str, object]]:
     return response.status, json.loads(response.read())
 
 
+def _first_port(pair: _Pair) -> int:
+    return pair.first_port
+
+
+def _second_port(pair: _Pair) -> int:
+    return pair.second_port
+
+
 @pytest.mark.parametrize(
     "serving",
     [
-        pytest.param(lambda pair: pair.first_port, id="first process"),
-        pytest.param(lambda pair: pair.second_port, id="second process"),
+        pytest.param(_first_port, id="first process"),
+        pytest.param(_second_port, id="second process"),
     ],
 )
 def test_each_of_two_service_processes_serves_speaking_and_hearing(
@@ -368,8 +378,8 @@ class _Browser:
 class _Hearing:
     """What the app's callbacks of one hearing saw, and when."""
 
-    utterances: list[Utterance] = field(default_factory=list)
-    reconnected: list[Reconnected] = field(default_factory=list)
+    utterances: list[Utterance] = field(default_factory=list[Utterance])
+    reconnected: list[Reconnected] = field(default_factory=list[Reconnected])
     started: asyncio.Event = field(default_factory=asyncio.Event)
     heard: asyncio.Event = field(default_factory=asyncio.Event)
     reconnected_event: asyncio.Event = field(default_factory=asyncio.Event)
@@ -401,7 +411,7 @@ async def _hearing_through_the_balancer(
     pair: _Pair,
     backend_ended: dict[int, float],
     backend_said: Callable[[int, str], None] | None = None,
-) -> AsyncIterator[tuple[_Browser, _Hearing]]:
+) -> AsyncGenerator[tuple[_Browser, _Hearing]]:
     """An app hearing a browser through the balancer, until the block ends."""
     browser, hearing = _Browser(), _Hearing()
     async with balancing(
