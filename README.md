@@ -51,8 +51,10 @@ Every release publishes `ghcr.io/overnightworks/speech:<version>` (small) and
 `:<version>-gpu`, which bakes every catalogue voice and large-v3 and loads Qwen
 and large-v3 at start. It is configured like the small image, except:
 
-- **One GPU**, not shared by assumption: beside Qwen, large-v3 held a 13.2 GB
-  card on an RTX 3090; the service and Qwen server peaked at 12.7 GB of host RAM.
+- **One GPU.** The voice's cache has a fixed size, so other programs may share
+  the card, and all of them together must fit. Beside Qwen, large-v3 held a
+  13.2 GB card on an RTX 3090; the service and Qwen server peaked at 12.7 GB of
+  host RAM.
 - **`/dev/shm`** above Docker's 64 MB default (`--shm-size` or `--ipc=host`):
   the server's stages pass data through it. **`/tmp`** writable for its compile
   caches.
